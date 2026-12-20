@@ -15,6 +15,7 @@ import { createFakeMediaTypeModule, FakeIndexerProvider } from '@arrhub/contract
 import type { LightMyRequestResponse } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asAdmin, createTestApp } from '../testing/app.js';
+import events from '../routes/events/index.js';
 import { defineFeature } from './feature.js';
 
 const problemOf = (response: LightMyRequestResponse) => {
@@ -312,4 +313,50 @@ describe('the web UI', () => {
       expect(response.statusCode).toBeGreaterThanOrEqual(400);
     },
   );
+});
+
+describe('a server without an admin token', () => {
+  const open = { adminToken: undefined };
+  const whoami = defineFeature(({ app }) => {
+    app.get('/api/whoami', ({ caller }) => caller);
+  });
+
+  it('lets anyone in, as the admin', async () => {
+    const { app } = await createTestApp({ config: open, features: { whoami } });
+    expect((await app.inject('/api/whoami')).json()).toEqual({ kind: 'admin' });
+    const sent = await app.inject({ url: '/api/whoami', headers: asAdmin });
+    expect(sent.json()).toEqual({ kind: 'admin' });
+  });
+
+  it('still checks every signed link', async () => {
+    const { app } = await createTestApp({ config: open, features: {} });
+    for (const route of Object.values(routes).flatMap((group) => Object.values<Route>(group))) {
+      const url = route.path.replace(/:\w+/g, id);
+      const { method, auth } = route;
+      const response = await app.inject({ method, url });
+      expect([url, problemOf(response).status]).toEqual([url, auth === 'signed' ? 401 : 501]);
+    }
+    const files = defineFeature(({ route, auth }) => {
+      auth.setSignedVerifier((request) => request.url.endsWith('signature=good'));
+      route(fileRoutes.stream).handle((_input, _request, reply) => reply.send('bytes'));
+    });
+    const signed = await createTestApp({ config: open, features: { files } });
+    const link = `/api/files/${id}/stream?signature=`;
+    expect((await signed.app.inject(`${link}good`)).statusCode).toBe(200);
+    expect((await signed.app.inject(`${link}bad`)).statusCode).toBe(401);
+  });
+
+  it('opens the event stream without a token', async () => {
+    const { app } = await createTestApp({ config: open, features: { events } });
+    const baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
+    const controller = new AbortController();
+    try {
+      const response = await fetch(`${baseUrl}/api/events`, { signal: controller.signal });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('text/event-stream');
+    } finally {
+      controller.abort();
+      await app.close();
+    }
+  });
 });

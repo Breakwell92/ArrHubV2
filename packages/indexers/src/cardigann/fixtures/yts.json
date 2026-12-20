@@ -1,0 +1,66 @@
+{
+  "status": "ok",
+  "status_message": "Query was successful",
+  "data": {
+    "movie_count": 2,
+    "limit": 50,
+    "page_number": 1,
+    "movies": [
+      {
+        "id": 101,
+        "url": "https://yts.mx/movies/big-buck-bunny-2008",
+        "imdb_code": "tt1254207",
+        "title": "Big Buck Bunny: Remastered",
+        "title_english": "Big Buck Bunny: Remastered",
+        "title_long": "Big Buck Bunny: Remastered (2008)",
+        "year": 2008,
+        "language": "en",
+        "large_cover_image": "https://yts.mx/assets/images/movies/big_buck_bunny_2008/large-cover.jpg",
+        "torrents": [
+          {
+            "url": "https://yts.mx/torrent/download/DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD4",
+            "hash": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD4",
+            "quality": "1080p",
+            "type": "bluray",
+            "is_repack": "0",
+            "video_codec": "x264",
+            "bit_depth": "8",
+            "audio_channels": "5.1",
+            "seeds": 120,
+            "peers": 15,
+            "size": "1.60 GB",
+            "size_bytes": 1717986918,
+            "date_uploaded": "2023-11-14 22:13:20",
+            "date_uploaded_unix": 1700000000
+          },
+          {
+            "url": "https://yts.mx/torrent/download/EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE5",
+            "hash": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE5",
+            "quality": "2160p",
+            "type": "web",
+            "is_repack": "0",
+            "video_codec": "x265",
+            "bit_depth": "10",
+            "audio_channels": "2.0",
+            "seeds": 30,
+            "peers": 4,
+            "size": "4.10 GB",
+            "size_bytes": 4402341478,
+            "date_uploaded": "2023-11-15 08:00:00",
+            "date_uploaded_unix": 1700035200
+          }
+        ]
+      },
+      {
+        "id": 102,
+        "url": "https://yts.mx/movies/sintel-2010",
+        "imdb_code": "tt1727587",
+        "title": "Sintel",
+        "title_english": "Sintel",
+        "year": 2010,
+        "language": "en"
+      }
+    ]
+  },
+  "@meta": { "server_time": 1700100000, "api_version": 2 }
+}
