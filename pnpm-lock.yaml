@@ -239,6 +239,9 @@ importers:
       '@arrhub/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@arrhub/media-film':
+        specifier: workspace:*
+        version: link:../../packages/media-film
       '@arrhub/metadata-tmdb':
         specifier: workspace:*
         version: link:../../packages/metadata-tmdb
@@ -428,6 +431,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
 
   packages/media-series:
     dependencies:

@@ -68,7 +68,8 @@ describe('the server', () => {
     expect(entry).toMatchObject({
       msg: 'request',
       req: { method: 'GET', path: '/api/library' },
-      res: { statusCode: 501 },
+      // The library refuses a query it doesn't know.
+      res: { statusCode: 400 },
     });
     expect(lines.join('')).not.toMatch(/private|test-admin-token/);
   });

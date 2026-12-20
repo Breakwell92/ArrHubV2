@@ -1,0 +1,321 @@
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PluginError } from '@arrhub/contracts';
+import type { LibraryTitle, LibraryTitleDetail, MetadataTitle, Problem } from '@arrhub/contracts';
+import { FakeMetadataProvider } from '@arrhub/contracts/fakes';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Feature } from '../../../app/feature.js';
+import type { Registry } from '../../../registry/registry.js';
+import { asAdmin, createTestApp } from '../../../testing/app.js';
+import library from '../index.js';
+
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+const matrix: MetadataTitle = {
+  mediaType: 'film',
+  title: 'The Matrix',
+  year: 1999,
+  externalIds: { tmdb: '603', imdb: 'tt0133093' },
+  alternativeTitles: ['Matrix'],
+  posterUrl: 'https://image.tmdb.org/t/p/w500/matrix.jpg',
+  backdropUrl: 'https://image.tmdb.org/t/p/w1280/matrix-back.jpg',
+};
+const heat: MetadataTitle = {
+  mediaType: 'film',
+  title: 'Heat',
+  originalTitle: 'Heat',
+  year: 1995,
+  externalIds: { tmdb: '949', imdb: 'tt0113277' },
+  alternativeTitles: [],
+};
+
+const start = async ({ tmdb = true, mediaRoots = [] as string[] } = {}) => {
+  const metadata = new FakeMetadataProvider({ entries: [{ title: matrix }, { title: heat }] });
+  let registry: Registry | undefined;
+  const features: Record<string, Feature> = {
+    library,
+    probe: (context) => {
+      registry = context.registry;
+    },
+  };
+  // Registered after the library, as the real TMDB feature is.
+  if (tmdb) {
+    features['metadata-tmdb'] = (context) => {
+      context.registry.metadata.register(metadata);
+    };
+  }
+  const server = await createTestApp({ features, config: { mediaRoots } });
+  cleanups.push(() => server.app.close());
+  const send = async (method: string, url: string, payload?: object) => {
+    const response = await server.app.inject({
+      method: method as 'GET',
+      url,
+      headers: asAdmin,
+      ...(payload && { payload }),
+    });
+    return {
+      status: response.statusCode,
+      body: response.body ? response.json<unknown>() : undefined,
+      text: response.body,
+    };
+  };
+  const add = async (payload: object) => send('POST', '/api/library', payload);
+  return { ...server, registry, metadata, send, add };
+};
+
+const problem = ({ body }: { body: unknown }) => body as Problem;
+
+describe('adding a film', () => {
+  it('adds it from TMDB, with images served from here', async () => {
+    const { add, database } = await start();
+    database.settings.setLanguage({
+      libraryDefault: 'english_preferred',
+      animeDefault: 'english_required',
+      confidenceThreshold: 0.8,
+    });
+    const profile = database.qualityProfiles.create({
+      name: 'HD',
+      allowedQualities: ['Bluray-1080p'],
+      sizeLimits: [],
+      allowUpgrades: false,
+    });
+
+    const added = await add({
+      mediaType: 'film',
+      externalIds: { tmdb: '603' },
+      qualityProfileId: profile.id,
+      rootFolder: join(tmpdir(), 'films'),
+    });
+    expect(added.status).toBe(201);
+    expect(added.body).toMatchObject({
+      mediaType: 'film',
+      title: 'The Matrix',
+      sortTitle: 'Matrix',
+      year: 1999,
+      externalIds: { tmdb: '603', imdb: 'tt0133093' },
+      monitored: true,
+      waitForMatch: false,
+      qualityProfileId: profile.id,
+      rootFolder: join(tmpdir(), 'films'),
+      languagePreference: 'english_preferred',
+      status: 'wanted',
+      seasons: [],
+      episodes: [],
+      files: [],
+    });
+    const film = added.body as LibraryTitleDetail;
+    expect(film.posterUrl).toMatch(/^\/api\/images\/[\w-]+$/);
+    expect(film.backdropUrl).toMatch(/^\/api\/images\/[\w-]+$/);
+    expect(added.text).not.toContain('tmdb.org');
+    // Stored with TMDB's address, which only the image route uses.
+    expect(database.titles.get(film.id)?.posterUrl).toBe(matrix.posterUrl);
+  });
+
+  it('adds by IMDb id, unmonitored, with its own language preference', async () => {
+    const { add } = await start();
+    const added = await add({
+      mediaType: 'film',
+      externalIds: { imdb: 'tt0113277' },
+      monitored: false,
+      languagePreference: 'original_preferred',
+    });
+    expect(added).toMatchObject({
+      status: 201,
+      body: { title: 'Heat', status: 'missing', languagePreference: 'original_preferred' },
+    });
+    expect(added.body).not.toHaveProperty('rootFolder');
+    expect(added.body).not.toHaveProperty('posterUrl');
+  });
+
+  it('refuses a film already in the library, by either id', async () => {
+    const { add } = await start();
+    expect((await add({ mediaType: 'film', externalIds: { tmdb: '603' } })).status).toBe(201);
+    for (const externalIds of [{ tmdb: '603' }, { imdb: 'tt0133093' }]) {
+      const again = await add({ mediaType: 'film', externalIds });
+      expect(again.status).toBe(409);
+      expect(problem(again)).toMatchObject({
+        type: 'urn:arrhub:problem:already-in-library',
+        title: 'The Matrix is already in the library',
+      });
+    }
+  });
+
+  it('answers 404 for a film TMDB does not know', async () => {
+    const { add } = await start();
+    expect((await add({ mediaType: 'film', externalIds: { tmdb: '1' } })).status).toBe(404);
+  });
+
+  it('refuses what cannot be right', async () => {
+    const { add } = await start({ mediaRoots: [join(tmpdir(), 'media')] });
+    const cases = [
+      [{ externalIds: { tvdb: '1' } }, 'body.externalIds: a film needs a TMDB or IMDb id'],
+      [
+        { externalIds: { tmdb: '603' }, qualityProfileId: '6f1d3c8e-2b4a-4c1e-9a7d-0e5b8f2c1a90' },
+        'body.qualityProfileId: no such quality profile',
+      ],
+      [
+        { externalIds: { tmdb: '603' }, rootFolder: 'films' },
+        'body.rootFolder: must be an absolute path',
+      ],
+      [
+        { externalIds: { tmdb: '603' }, rootFolder: join(tmpdir(), 'elsewhere') },
+        'body.rootFolder: must be inside one of the media roots',
+      ],
+    ] as const;
+    for (const [body, error] of cases) {
+      const response = await add({ mediaType: 'film', ...body });
+      expect(response.status).toBe(400);
+      expect(problem(response).errors?.map(({ path, message }) => `${path}: ${message}`)).toEqual([
+        error,
+      ]);
+    }
+    const inside = await add({
+      mediaType: 'film',
+      externalIds: { tmdb: '603' },
+      rootFolder: join(tmpdir(), 'media', 'Films'),
+    });
+    expect(inside.status).toBe(201);
+  });
+
+  it('says when TMDB is not set up or does not answer', async () => {
+    const without = await start({ tmdb: false });
+    const missing = await without.add({ mediaType: 'film', externalIds: { tmdb: '603' } });
+    expect(missing).toMatchObject({
+      status: 503,
+      body: { title: 'There is no TMDB key, so films cannot be looked up' },
+    });
+
+    const { add, metadata } = await start();
+    metadata.fail('get', new PluginError('unreachable', 'TMDB did not answer in time'));
+    expect(await add({ mediaType: 'film', externalIds: { tmdb: '603' } })).toMatchObject({
+      status: 502,
+      body: { title: 'TMDB did not answer in time' },
+    });
+  });
+
+  it('leaves other media types to their own modules', async () => {
+    const { add, registry } = await start();
+    expect(registry?.mediaTypes.get('film')?.id).toBe('film');
+    const series = await add({ mediaType: 'series', externalIds: { tvdb: '81189' } });
+    expect(series.status).toBe(501);
+  });
+});
+
+describe('the library', () => {
+  const filled = async () => {
+    const server = await start();
+    const film = async (externalIds: object, monitored = true) =>
+      (await server.add({ mediaType: 'film', externalIds, monitored })).body as LibraryTitleDetail;
+    const theMatrix = await film({ tmdb: '603' });
+    const theHeat = await film({ tmdb: '949' }, false);
+    server.database.titles.create({
+      mediaType: 'series',
+      title: 'Breaking Bad',
+      externalIds: { tvdb: '81189' },
+      alternativeTitles: [],
+      monitored: true,
+      waitForMatch: false,
+    });
+    return { ...server, theMatrix, theHeat };
+  };
+  const namesOf = ({ body }: { body: unknown }) =>
+    (body as { items: LibraryTitle[] }).items.map(({ title }) => title);
+
+  it('lists films with their status, filtered, sorted and paged', async () => {
+    const { send, database, theMatrix } = await filled();
+    database.files.create({
+      titleId: theMatrix.id,
+      episodeIds: [],
+      path: join(tmpdir(), 'The Matrix (1999).mkv'),
+      sizeBytes: 1,
+    });
+
+    const all = await send('GET', '/api/library');
+    expect(all.status).toBe(200);
+    // By sort title, so The Matrix comes after Heat. The series has no module yet.
+    expect(namesOf(all)).toEqual(['Heat', 'The Matrix']);
+    expect((all.body as { total: number }).total).toBe(2);
+    expect(all.text).not.toContain('tmdb.org');
+
+    expect(namesOf(await send('GET', '/api/library?status=downloaded'))).toEqual(['The Matrix']);
+    expect(namesOf(await send('GET', '/api/library?status=missing&status=wanted'))).toEqual([
+      'Heat',
+    ]);
+    expect(namesOf(await send('GET', '/api/library?search=matrix'))).toEqual(['The Matrix']);
+    expect(namesOf(await send('GET', '/api/library?mediaType=series'))).toEqual([]);
+    expect(namesOf(await send('GET', '/api/library?sort=-year&pageSize=1'))).toEqual([
+      'The Matrix',
+    ]);
+    expect(namesOf(await send('GET', '/api/library?sort=-year&pageSize=1&page=2'))).toEqual([
+      'Heat',
+    ]);
+  });
+
+  it('gets a film with its files', async () => {
+    const { send, database, theMatrix } = await filled();
+    const file = database.files.create({
+      titleId: theMatrix.id,
+      episodeIds: [],
+      path: join(tmpdir(), 'The Matrix (1999).mkv'),
+      sizeBytes: 1,
+    });
+    expect(await send('GET', `/api/library/${theMatrix.id}`)).toMatchObject({
+      status: 200,
+      body: { title: 'The Matrix', status: 'downloaded', files: [file] },
+    });
+    const unknown = '6f1d3c8e-2b4a-4c1e-9a7d-0e5b8f2c1a90';
+    expect((await send('GET', `/api/library/${unknown}`)).status).toBe(404);
+  });
+
+  it('changes monitoring and the quality profile', async () => {
+    const { send, database, theMatrix } = await filled();
+    const profile = database.qualityProfiles.create({
+      name: 'HD',
+      allowedQualities: ['Bluray-1080p'],
+      sizeLimits: [],
+      allowUpgrades: false,
+    });
+    const changed = await send('PATCH', `/api/library/${theMatrix.id}`, {
+      monitored: false,
+      qualityProfileId: profile.id,
+    });
+    expect(changed).toMatchObject({
+      status: 200,
+      body: { monitored: false, status: 'missing', qualityProfileId: profile.id, year: 1999 },
+    });
+    const wrong = await send('PATCH', `/api/library/${theMatrix.id}`, {
+      qualityProfileId: '6f1d3c8e-2b4a-4c1e-9a7d-0e5b8f2c1a90',
+    });
+    expect(wrong.status).toBe(400);
+    const unknown = '6f1d3c8e-2b4a-4c1e-9a7d-0e5b8f2c1a90';
+    expect((await send('PATCH', `/api/library/${unknown}`, { monitored: true })).status).toBe(404);
+  });
+
+  it('removes a film, and its files when asked', async () => {
+    const { send, database, theMatrix, theHeat } = await filled();
+    const root = await mkdtemp(join(tmpdir(), 'arrhub-films-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const folder = join(root, 'The Matrix (1999)');
+    await mkdir(folder);
+    const path = join(folder, 'The Matrix (1999) Bluray-1080p.mkv');
+    await writeFile(path, 'film');
+    database.titles.update(theMatrix.id, { rootFolder: root });
+    database.files.create({ titleId: theMatrix.id, episodeIds: [], path, sizeBytes: 4 });
+
+    expect((await send('DELETE', `/api/library/${theMatrix.id}?deleteFiles=true`)).status).toBe(
+      204,
+    );
+    expect(existsSync(path)).toBe(false);
+    expect(existsSync(folder)).toBe(false);
+    expect(existsSync(root)).toBe(true);
+    expect(database.titles.get(theMatrix.id)).toBeUndefined();
+    expect((await send('DELETE', `/api/library/${theMatrix.id}`)).status).toBe(404);
+
+    expect((await send('DELETE', `/api/library/${theHeat.id}`)).status).toBe(204);
+  });
+});
