@@ -15,6 +15,9 @@ All notable changes to `@arrhub/contracts` are documented here.
 - Library files, history, indexers, download client, AI and language settings
   and reputation are here too, so the API and the database share one shape.
   Secrets never appear in them, only `has...` flags.
+- Plugin interfaces in `src/plugins/**` for media type modules, metadata providers,
+  indexers, download clients, language stages and the AI client, with `PluginError`
+  for their failures. In-memory fakes are in `@arrhub/contracts/fakes`.
 
 ## Rules
 
