@@ -10,6 +10,10 @@ const lifetimeSeconds = 180 * day;
 /** The only images the server fetches, by host and path. Add a provider's image host here. */
 const knownImages: readonly { host: string; path: RegExp }[] = [
   { host: 'image.tmdb.org', path: /^\/t\/p\/w\d{2,4}\/[\w-]+\.(?:jpe?g|png|webp)$/i },
+  {
+    host: 's4.anilist.co',
+    path: /^\/file\/anilistcdn\/media\/anime\/(?:cover\/(?:extraLarge|large|medium|small)|banner)\/[\w-]+\.(?:jpe?g|png|webp)$/i,
+  },
 ];
 
 const EntrySchema = z.object({ url: z.string(), savedAt: z.number() });

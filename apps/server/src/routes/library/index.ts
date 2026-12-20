@@ -1,0 +1,119 @@
+import { rm, rmdir } from 'node:fs/promises';
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { libraryRoutes, mergePatch, TitleSchema } from '@arrhub/contracts';
+import type { MediaType, Title } from '@arrhub/contracts';
+import { defineFeature } from '../../app/feature.js';
+import { fail } from '../../app/problem.js';
+import { filmLibrary } from './film/index.js';
+import { inside, invalid, libraryTitle } from './kind.js';
+import type { LibraryKind, LibraryKindFactory } from './kind.js';
+
+/** The media types the library serves. Series and anime add theirs here. */
+const kinds: Partial<Record<MediaType, LibraryKindFactory>> = { film: filmLibrary };
+
+const sortValue = {
+  title: (title: Title) => (title.sortTitle ?? title.title).toLowerCase(),
+  year: (title: Title) => title.year ?? 0,
+  createdAt: (title: Title) => title.createdAt,
+};
+
+/**
+ * Deletes a title's files, and the folders they leave empty, but never the root folder or a media
+ * root. A file outside every media root is left alone, so a wrong path can't delete anything else.
+ */
+const deleteFiles = async (
+  paths: readonly string[],
+  rootFolder: string | undefined,
+  mediaRoots: readonly string[],
+) => {
+  const keep = [...mediaRoots, ...(rootFolder === undefined ? [] : [rootFolder])].map((folder) =>
+    resolve(folder),
+  );
+  for (const path of paths.filter((file) => isAbsolute(file))) {
+    if (!mediaRoots.some((root) => inside(root, path) && resolve(root) !== resolve(path))) continue;
+    await rm(path, { force: true });
+    const folder = dirname(path);
+    if (keep.includes(resolve(folder))) continue;
+    // Fails, as it should, while the folder still holds something.
+    await rmdir(folder).catch(() => undefined);
+  }
+};
+
+/**
+ * The library of every media type behind one set of routes. Each route finds the title's kind
+ * and lets it do what is particular to that type.
+ */
+export default defineFeature((context) => {
+  const { route, database } = context;
+  const served = new Map<MediaType, LibraryKind>();
+  for (const [mediaType, factory] of Object.entries(kinds) as [MediaType, LibraryKindFactory][]) {
+    served.set(mediaType, factory(context));
+  }
+
+  const kindOf = (mediaType: MediaType) =>
+    served.get(mediaType) ?? fail(501, `The ${mediaType} library is not built yet`);
+  const titleOf = (titleId: Title['id']) =>
+    database.titles.get(titleId) ?? fail(404, 'No such title');
+
+  route(libraryRoutes.list).handle(({ query }) => {
+    const search = query.search?.toLowerCase();
+    const items = database.titles
+      .list()
+      .flatMap((title) => {
+        const kind = served.get(title.mediaType);
+        return kind ? [libraryTitle(database, title, kind.status(title))] : [];
+      })
+      .filter(
+        (title) =>
+          (query.mediaType === undefined || query.mediaType.includes(title.mediaType)) &&
+          (query.status === undefined || query.status.includes(title.status)) &&
+          (search === undefined ||
+            [title.title, title.originalTitle, ...title.alternativeTitles].some((name) =>
+              name?.toLowerCase().includes(search),
+            )),
+      );
+    const field = query.sort.replace(/^-/, '') as keyof typeof sortValue;
+    const direction = query.sort.startsWith('-') ? -1 : 1;
+    const sorted = items.toSorted((left, right) => {
+      const a = sortValue[field](left);
+      const b = sortValue[field](right);
+      return a === b ? 0 : (a < b ? -1 : 1) * direction;
+    });
+    const { page, pageSize } = query;
+    return { items: sorted.slice((page - 1) * pageSize, page * pageSize), total: items.length };
+  });
+
+  route(libraryRoutes.get).handle(({ params }) => {
+    const title = titleOf(params.titleId);
+    return kindOf(title.mediaType).detail(title);
+  });
+
+  route(libraryRoutes.add).handle(({ body }) => kindOf(body.mediaType).add(body));
+
+  route(libraryRoutes.update).handle(({ params, body }) => {
+    const current = titleOf(params.titleId);
+    const kind = kindOf(current.mediaType);
+    const next = TitleSchema.parse(mergePatch(current, body));
+    if (
+      next.qualityProfileId !== undefined &&
+      !database.qualityProfiles.get(next.qualityProfileId)
+    ) {
+      invalid('body.qualityProfileId', 'no such quality profile');
+    }
+    const saved =
+      database.titles.update(current.id, {
+        monitored: next.monitored,
+        waitForMatch: next.waitForMatch,
+        qualityProfileId: next.qualityProfileId ?? null,
+      }) ?? fail(404, 'No such title');
+    return kind.detail(saved);
+  });
+
+  route(libraryRoutes.remove).handle(async ({ params, query }) => {
+    const title = titleOf(params.titleId);
+    const files = database.files.listByTitle(title.id).map(({ path }) => path);
+    if (!database.titles.delete(title.id)) fail(404, 'No such title');
+    if (query.deleteFiles === true)
+      await deleteFiles(files, title.rootFolder, context.config.mediaRoots);
+  });
+});

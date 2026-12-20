@@ -15,7 +15,10 @@
   "dependencies": {
     "@arrhub/contracts": "workspace:*",
     "@arrhub/db": "workspace:*",
+    "@arrhub/download-qbittorrent": "workspace:*",
     "@arrhub/indexers": "workspace:*",
+    "@arrhub/media-film": "workspace:*",
+    "@arrhub/metadata-anilist": "workspace:*",
     "@arrhub/metadata-tmdb": "workspace:*",
     "@arrhub/search": "workspace:*",
     "@fastify/static": "^11.0.0",
