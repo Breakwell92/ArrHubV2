@@ -15,6 +15,7 @@
   "dependencies": {
     "@arrhub/contracts": "workspace:*",
     "@arrhub/db": "workspace:*",
+    "@arrhub/media-film": "workspace:*",
     "@arrhub/metadata-anilist": "workspace:*",
     "@arrhub/metadata-tmdb": "workspace:*",
     "@arrhub/search": "workspace:*",
