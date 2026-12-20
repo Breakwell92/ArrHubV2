@@ -1,6 +1,7 @@
 import type { Context } from '../context.js';
 import { DeviceRepository } from './access.js';
 import { AttentionRepository } from './attention.js';
+import { CacheRepository } from './cache.js';
 import { BlocklistRepository, DownloadItemRepository, GrabRepository } from './downloads.js';
 import { EpisodeRepository, SeasonRepository } from './episodes.js';
 import { IndexerRepository } from './indexers.js';
@@ -31,6 +32,7 @@ export const createRepositories = (context: Context) => ({
   blocklist: new BlocklistRepository(context),
   attention: new AttentionRepository(context),
   reputation: new ReputationRepository(context),
+  cache: new CacheRepository(context),
   devices: new DeviceRepository(context),
 });
 
