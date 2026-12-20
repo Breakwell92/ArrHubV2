@@ -1,0 +1,134 @@
+import { createMockApi, type MockApi } from '@arrhub/contracts/mock';
+import { flushPromises, mount } from '@vue/test-utils';
+import { setupServer } from 'msw/node';
+import { createPinia } from 'pinia';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createMemoryHistory, RouterView } from 'vue-router';
+import { api } from '@/api';
+import { createAppRouter } from '@/router';
+
+/** Answers the app's API from the contract's mock server for each test, with fresh data. */
+const useMockServer = () => {
+  const server = setupServer();
+  const current: { mock?: MockApi } = {};
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(api, 'subscribe').mockReturnValue(() => undefined);
+    current.mock = createMockApi({ tickMs: 0 });
+    server.listen({ onUnhandledFrame: 'error' });
+    server.resetHandlers(...current.mock.handlers);
+  });
+  afterEach(() => {
+    current.mock?.stop();
+    server.close();
+  });
+  return server;
+};
+
+let unmount: (() => void) | undefined;
+afterEach(() => {
+  unmount?.();
+  unmount = undefined;
+});
+
+/** Opens a path in the whole app, as on a phone unless `wide`. */
+const openApp = async (path: string) => {
+  const router = createAppRouter(createMemoryHistory());
+  await router.push(path);
+  const wrapper = mount(RouterView, {
+    global: { plugins: [createPinia(), router] },
+    attachTo: document.body,
+  });
+  unmount = () => {
+    wrapper.unmount();
+  };
+  await flushPromises();
+  return { wrapper, router };
+};
+
+/** Waits until something is there, for answers that take a few turns. */
+const waitFor = <T>(check: () => T) =>
+  vi.waitFor(() => {
+    const value = check();
+    if (value === undefined || value === null || value === false) throw new Error('not yet');
+    return value;
+  });
+
+useMockServer();
+
+const idOf = async (name: string) => {
+  const { items } = await api.library.list({ query: { search: name } });
+  const found = items.find((title) => title.title === name);
+  if (!found) throw new Error(`${name} is not in the mock`);
+  return found.id;
+};
+
+const openTitle = async (name: string) => {
+  const opened = await openApp(`/library/${await idOf(name)}`);
+  await waitFor(() => opened.wrapper.find('h1').text() === name);
+  return opened;
+};
+
+it('shows a series with its seasons, episodes and files', async () => {
+  const { wrapper } = await openTitle('Severance');
+  expect(wrapper.text()).toContain('Seasons');
+  expect(wrapper.text()).toContain('Season 2');
+  expect(wrapper.text()).toMatch(/S02E01/);
+  expect(wrapper.text()).toMatch(/Files\s*\d+ files/);
+  expect(wrapper.find('[data-testid="language-preference-slot"]').exists()).toBe(true);
+  expect(document.title).toBe('Severance · ArrHub');
+});
+
+it('monitors and stops monitoring an episode', async () => {
+  const update = vi.spyOn(api.library, 'setEpisodeMonitored');
+  const { wrapper } = await openTitle('Severance');
+  const episode = wrapper.get('[aria-label="Monitor S02E04"]');
+  expect(episode.attributes('aria-checked')).toBe('true');
+  await episode.trigger('click');
+  await waitFor(() => update.mock.calls.length === 1);
+  await flushPromises();
+  expect(wrapper.get('[aria-label="Monitor S02E04"]').attributes('aria-checked')).toBe('false');
+  const saved = await api.library.get({ params: { titleId: await idOf('Severance') } });
+  expect(
+    saved.episodes.find((item) => item.seasonNumber === 2 && item.episodeNumber === 4),
+  ).toMatchObject({ monitored: false });
+});
+
+it('changes the quality profile and monitoring of the title', async () => {
+  const { wrapper } = await openTitle('Dune: Part Two');
+  const select = wrapper.get<HTMLSelectElement>('#title-quality');
+  await waitFor(() => select.element.options.length > 1);
+  const other = [...select.element.options].find((option) => !option.selected && !option.disabled);
+  await select.setValue(other?.value);
+  // One change at a time: the switch waits for the profile to save.
+  await waitFor(() => !select.element.disabled);
+  await wrapper.get('#title-monitored').trigger('click');
+  await flushPromises();
+  const saved = await api.library.get({ params: { titleId: await idOf('Dune: Part Two') } });
+  expect(saved.qualityProfileId).toBe(other?.value);
+  expect(saved.monitored).toBe(false);
+  expect(wrapper.text()).toContain('Not monitored');
+});
+
+it('links to search, and shows play and download as coming until their screens exist', async () => {
+  const { wrapper } = await openTitle('Dune: Part Two');
+  const search = wrapper.get('a[href^="/search"]');
+  expect(search.attributes('href')).toMatch(/titleId=/);
+  const play = wrapper.get('[aria-label="Play (coming soon)"]');
+  expect(play.attributes('disabled')).toBeDefined();
+  expect(wrapper.find('[aria-label="Download (coming soon)"]').exists()).toBe(true);
+});
+
+it('starts an automatic search', async () => {
+  const automatic = vi.spyOn(api.search, 'automatic');
+  const { wrapper } = await openTitle('Flow');
+  const button = wrapper.findAll('button').find((item) => item.text().includes('Auto search'));
+  await button?.trigger('click');
+  await waitFor(() => wrapper.text().includes('Searching in the background'));
+  expect(automatic).toHaveBeenCalledWith({ body: { titleId: await idOf('Flow') } });
+});
+
+it('says when the title is not in the library', async () => {
+  const { wrapper } = await openApp('/library/00000000-0000-4000-8000-0000000000ff');
+  await waitFor(() => wrapper.text().includes('Not in the library'));
+});
