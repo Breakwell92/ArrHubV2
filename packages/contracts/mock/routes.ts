@@ -237,7 +237,9 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         const title = LibraryTitleDetailSchema.parse({
           ...result,
           id: simulation.newId('title'),
+          alternativeTitles: [],
           monitored: body.monitored ?? true,
+          waitForMatch: false,
           rootFolder:
             body.rootFolder ??
             mediaFolders.find((folder) => folder.mediaType === body.mediaType)?.path,
@@ -432,7 +434,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         }
         if (body.action === 'grab') {
           const release = find(item.releases, body.releaseId);
-          simulation.grab(find(state.titles, item.titleId), release);
+          simulation.grab(find(state.titles, item.titleId ?? ''), release);
         }
         simulation.resolveAttention(item);
         return item;

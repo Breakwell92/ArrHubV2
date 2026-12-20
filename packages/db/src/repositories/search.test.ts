@@ -27,7 +27,7 @@ describe('ShortlistRepository', () => {
           meetsRequirements: true,
         },
       ],
-      rejected: [{ releaseId: other.id, reason: 'Too big' }],
+      rejected: [{ releaseId: other.id, code: 'too_big', reason: 'Too big' }],
     });
     expect(database.shortlists.get(shortlist.id)).toEqual(shortlist);
   });

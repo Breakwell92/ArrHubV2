@@ -9,11 +9,11 @@ export class ReputationRepository {
   constructor(private readonly context: Context) {}
 
   /** Undefined until the first outcome is recorded. */
-  get(kind: Reputation['kind'], key: string): Reputation | undefined {
+  get(kind: Reputation['kind'], key: string, claim: string): Reputation | undefined {
     const row = this.context.db
       .select()
       .from(reputation)
-      .where(and(eq(reputation.kind, kind), eq(reputation.key, key)))
+      .where(and(eq(reputation.kind, kind), eq(reputation.key, key), eq(reputation.claim, claim)))
       .get();
     return row && fromRow(ReputationSchema, row);
   }
@@ -22,16 +22,20 @@ export class ReputationRepository {
     return this.context.db
       .select()
       .from(reputation)
-      .orderBy(asc(reputation.kind), asc(reputation.key))
+      .orderBy(asc(reputation.kind), asc(reputation.key), asc(reputation.claim))
       .all()
       .map((row) => fromRow(ReputationSchema, row));
   }
 
   /** Counts one more correct or wrong language claim. */
-  record(kind: Reputation['kind'], key: string, outcome: 'correct' | 'wrong'): Reputation {
+  record(
+    { kind, key, claim }: Pick<Reputation, 'kind' | 'key' | 'claim'>,
+    outcome: 'correct' | 'wrong',
+  ): Reputation {
     const first = ReputationSchema.parse({
       kind,
       key,
+      claim,
       correct: outcome === 'correct' ? 1 : 0,
       wrong: outcome === 'wrong' ? 1 : 0,
       updatedAt: this.context.now(),
@@ -40,7 +44,7 @@ export class ReputationRepository {
       .insert(reputation)
       .values(first)
       .onConflictDoUpdate({
-        target: [reputation.kind, reputation.key],
+        target: [reputation.kind, reputation.key, reputation.claim],
         set: {
           correct: sql`correct + ${first.correct}`,
           wrong: sql`wrong + ${first.wrong}`,

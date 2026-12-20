@@ -84,6 +84,7 @@ describe('BlocklistRepository', () => {
 
   it('blocks the info hash everywhere and the name at that indexer', () => {
     const entry = block();
+    expect(entry).toMatchObject({ infoHash, indexerId });
     const find = database.blocklist.find.bind(database.blocklist);
     expect(find({ infoHash, releaseName: 'Renamed', indexerId: otherIndexerId })).toEqual(entry);
     expect(find({ releaseName, indexerId })).toEqual(entry);

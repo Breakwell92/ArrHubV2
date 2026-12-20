@@ -30,6 +30,12 @@ All notable changes to `@arrhub/contracts` are documented here.
 - Plugin interfaces in `src/plugins/**` for media type modules, metadata providers,
   indexers, download clients, language stages and the AI client, with `PluginError`
   for their failures. In-memory fakes are in `@arrhub/contracts/fakes`.
+- `ParsedRelease` gained `alternativeTitles`, `complete`, `special`, `version` and
+  `languageTokens`; `Title` gained `alternativeTitles`, `posterUrl`, `backdropUrl` and
+  `waitForMatch`; `Release` gained `categories` and `attributes` (DEV-395).
+- `LibraryItem.alternativeTitles` is gone: they are on the title.
+- A rejected release has a `code` to group by, a Needs attention item can be about the server
+  instead of a title, and reputation is kept per language claim (DEV-395).
 
 ## Rules
 

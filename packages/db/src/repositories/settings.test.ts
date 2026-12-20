@@ -37,7 +37,12 @@ describe('SettingsRepository', () => {
 });
 
 describe('DownloadClientRepository', () => {
-  const input = { baseUrl: 'http://qbittorrent:8080', username: 'admin', vpnInterface: 'wg0' };
+  const input = {
+    baseUrl: 'http://qbittorrent:8080',
+    username: 'admin',
+    vpnInterface: 'wg0',
+    categories: {},
+  };
 
   it('gives the password only when asked for it by name', () => {
     expect(database.downloadClient.get()).toBeUndefined();
@@ -50,8 +55,15 @@ describe('DownloadClientRepository', () => {
 
   it('keeps the password unless given another, and clears it on null', () => {
     database.downloadClient.save({ ...input, password: 'secret' });
-    const changed = database.downloadClient.save({ baseUrl: 'http://other:8080' });
-    expect(changed).toEqual({ baseUrl: 'http://other:8080', hasPassword: true });
+    const changed = database.downloadClient.save({
+      baseUrl: 'http://other:8080',
+      categories: { film: 'v2-film' },
+    });
+    expect(changed).toEqual({
+      baseUrl: 'http://other:8080',
+      categories: { film: 'v2-film' },
+      hasPassword: true,
+    });
     expect(database.downloadClient.get()).toEqual(changed);
     expect(database.downloadClient.getPassword()).toBe('secret');
     expect(database.downloadClient.save({ ...input, password: null }).hasPassword).toBe(false);
@@ -66,8 +78,16 @@ describe('AiSettingsRepository', () => {
     autoGrab: 'when_confident',
     autoPickClosest: true,
   } as const;
-  const local = { baseUrl: 'http://localhost:8000/v1', model: 'local-model' };
-  const frontier = { baseUrl: 'https://ai.example/v1', model: 'big-model' };
+  const local = {
+    protocol: 'openai',
+    baseUrl: 'http://localhost:8000/v1',
+    model: 'local-model',
+  } as const;
+  const frontier = {
+    protocol: 'anthropic',
+    baseUrl: 'https://ai.example/v1',
+    model: 'big-model',
+  } as const;
   const input: AiSettingsInput = {
     ...general,
     local: { ...local, apiKey: 'local-key' },

@@ -46,7 +46,7 @@ A test also fails when the schema and the migrations don't match.
 | Title                | External ids, seasons, episodes, file records, shortlists, picks, grabs, download items, history, Needs attention items | Releases, blocklist                         |
 | Season               |                                                                                                                         | Releases, and its episodes                  |
 | Episode              | Its link to a file                                                                                                      | The file record                             |
-| Indexer              | Its health                                                                                                              | Releases and blocklist, which keep its id   |
+| Indexer              | Its health, Needs attention items about it                                                                              | Releases and blocklist, which keep its id   |
 | Quality profile      | Refused while a title uses it                                                                                           |                                             |
 | Release              | Refused while a pick, grab or download item uses it                                                                     | File records, history, attention, blocklist |
 | Grab                 | Download items                                                                                                          | History                                     |

@@ -36,24 +36,31 @@ export const film: NewTitle = {
   mediaType: 'film',
   title: 'The Matrix',
   externalIds: { tmdb: '603', imdb: 'tt0133093' },
+  alternativeTitles: [],
   monitored: true,
+  waitForMatch: false,
 };
 
 export const series: NewTitle = {
   mediaType: 'series',
   title: 'Breaking Bad',
   externalIds: { tvdb: '81189' },
+  alternativeTitles: [],
   monitored: true,
+  waitForMatch: false,
 };
 
 export const sighting: SeenRelease = {
   parsed: {
     rawTitle: 'The.Matrix.1999.1080p.BluRay.x264-GRP',
+    alternativeTitles: [],
     seasons: [],
     episodes: [],
     absoluteEpisodes: [],
+    complete: false,
     audioLanguages: [english],
     subtitleLanguages: [],
+    languageTokens: [],
     proper: false,
     repack: false,
   },
@@ -64,6 +71,8 @@ export const sighting: SeenRelease = {
   infoHash,
   sizeBytes: 12_345_678_901,
   seeders: 10,
+  categories: [2000],
+  attributes: { language: ['English'] },
 };
 
 export const episode = (episodeNumber: number, seasonNumber = 1) => ({

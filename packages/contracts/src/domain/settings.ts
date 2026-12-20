@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ConfidenceSchema, IsoDateTimeSchema, NonEmptyStringSchema, UrlSchema } from './common.js';
 import { IndexerIdSchema } from './ids.js';
 import { LanguagePreferenceSchema } from './language.js';
+import { MediaTypeSchema } from './media.js';
 
 // These shapes reach the web UI, so a stored secret shows only as a has... flag.
 
@@ -30,6 +31,8 @@ export const IndexerHealthSchema = z.strictObject({
   lastSuccessAt: IsoDateTimeSchema.optional(),
   lastFailureAt: IsoDateTimeSchema.optional(),
   lastError: z.string().min(1).optional(),
+  // How long the latest answer took.
+  responseMs: z.number().int().min(0).optional(),
 });
 export type IndexerHealth = z.infer<typeof IndexerHealthSchema>;
 
@@ -39,6 +42,8 @@ export const DownloadClientSettingsSchema = z.strictObject({
   hasPassword: z.boolean(),
   // When set, nothing is grabbed unless the client is bound to this interface and it is up.
   vpnInterface: z.string().min(1).optional(),
+  // The client's category for each media type. Never one that Radarr or Sonarr uses.
+  categories: z.partialRecord(MediaTypeSchema, NonEmptyStringSchema),
 });
 export type DownloadClientSettings = z.infer<typeof DownloadClientSettingsSchema>;
 
@@ -46,7 +51,7 @@ export const AiFallbackSchema = z.enum(['none', 'frontier']);
 export type AiFallback = z.infer<typeof AiFallbackSchema>;
 
 export const AiEndpointSettingsSchema = z.strictObject({
-  // An OpenAI-compatible API.
+  protocol: z.enum(['openai', 'anthropic']),
   baseUrl: UrlSchema,
   model: NonEmptyStringSchema,
   hasApiKey: z.boolean(),
@@ -86,8 +91,11 @@ export const ReputationSchema = z.strictObject({
   kind: z.enum(['release_group', 'indexer']),
   // A release group's name, or an indexer's id.
   key: NonEmptyStringSchema,
-  correct: z.number().int().min(0),
-  wrong: z.number().int().min(0),
+  // What the release name said, such as "dual_audio".
+  claim: NonEmptyStringSchema,
+  // Not whole numbers, because old outcomes fade.
+  correct: z.number().min(0),
+  wrong: z.number().min(0),
   updatedAt: IsoDateTimeSchema,
 });
 export type Reputation = z.infer<typeof ReputationSchema>;

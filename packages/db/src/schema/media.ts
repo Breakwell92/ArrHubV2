@@ -33,8 +33,15 @@ export const titles = sqliteTable(
     releaseDate: text('release_date'),
     runtimeMinutes: integer('runtime_minutes'),
     originalLanguage: text('original_language').$type<LanguageCode>(),
+    alternativeTitles: text('alternative_titles', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
     overview: text('overview'),
+    posterUrl: text('poster_url'),
+    backdropUrl: text('backdrop_url'),
     monitored: integer('monitored', { mode: 'boolean' }).notNull(),
+    waitForMatch: integer('wait_for_match', { mode: 'boolean' }).notNull().default(false),
     rootFolder: text('root_folder'),
     // A profile that titles still use can't be deleted.
     qualityProfileId: text('quality_profile_id')

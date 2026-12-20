@@ -48,6 +48,32 @@ describe('AttentionRepository', () => {
     expect(database.attention.countOpen()).toBe(1);
   });
 
+  it("keeps items about the server, and drops an indexer's along with it", () => {
+    const indexer = database.indexers.create({
+      name: 'Nyaa',
+      kind: 'torznab',
+      baseUrl: 'https://nyaa.example',
+      enabled: true,
+      priority: 1,
+      minSeeders: 0,
+      useFlareSolverr: false,
+    });
+    const disk = database.attention.create({
+      kind: 'disk_space_low',
+      message: '2 GB left',
+      offers: [],
+    });
+    const failing = database.attention.create({
+      kind: 'indexer_failing',
+      indexerId: indexer.id,
+      message: 'No answer for a day',
+      offers: [],
+    });
+    expect(database.attention.listOpen()).toEqual([failing, disk]);
+    database.indexers.delete(indexer.id);
+    expect(database.attention.listOpen()).toEqual([disk]);
+  });
+
   it('updates an item in place', () => {
     const { attention } = addGrabbedFilm(database);
     const updated = database.attention.update(attention.id, { message: 'Still wrong' });

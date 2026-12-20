@@ -31,11 +31,13 @@ export const attentionActions: Readonly<
   nothing_meets_requirements: ['grab', 'search_again', 'wait_for_match', 'dismiss'],
   approval_required: ['grab', 'search_again', 'wait_for_match', 'dismiss'],
   vpn_check_failed: ['search_again', 'dismiss'],
+  indexer_failing: ['dismiss'],
+  disk_space_low: ['dismiss'],
 };
 
 /** `releases` holds the details of `releaseId` and every offer. */
 export const AttentionEntrySchema = AttentionItemSchema.safeExtend({
-  titleName: NonEmptyStringSchema,
+  titleName: NonEmptyStringSchema.optional(),
   releases: z.array(SearchReleaseSchema),
 });
 export type AttentionEntry = z.infer<typeof AttentionEntrySchema>;

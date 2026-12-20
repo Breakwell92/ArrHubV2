@@ -7,7 +7,6 @@ import type { ReleaseParser } from './parser.js';
 /** A library title with what a module needs to search for it and recognise it. */
 export interface LibraryItem {
   title: Title;
-  alternativeTitles: readonly string[];
   /** Every known episode, not only the wanted ones. Empty for anything without episodes. */
   episodes: readonly Episode[];
   /** The platform wanted, for games. */

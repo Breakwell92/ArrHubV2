@@ -91,6 +91,7 @@ describe('IndexerRepository', () => {
       status: 'healthy' as const,
       consecutiveFailures: 0,
       lastSuccessAt: '2026-01-02T04:04:05.000Z',
+      responseMs: 640,
     };
     database.indexers.saveHealth(healthy);
     expect(database.indexers.getHealth(id)).toEqual(healthy);

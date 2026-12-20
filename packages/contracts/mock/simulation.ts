@@ -212,9 +212,18 @@ export const createSimulation = (state: MockState) => {
     grab,
 
     blocklist: (item: QueueItem) => {
-      const { releaseId, titleId, torrentName: releaseName } = item;
-      const entry = { id: newId('blocklist'), releaseId, releaseName, titleId, reason: 'manual' };
-      state.blocklist.unshift(BlocklistEntrySchema.parse({ ...entry, createdAt: now() }));
+      const { releaseId, titleId, infoHash, torrentName: releaseName } = item;
+      state.blocklist.unshift(
+        BlocklistEntrySchema.parse({
+          id: newId('blocklist'),
+          releaseId,
+          releaseName,
+          infoHash,
+          titleId,
+          reason: 'manual',
+          createdAt: now(),
+        }),
+      );
       addHistory('blocklisted', item, releaseName);
     },
 

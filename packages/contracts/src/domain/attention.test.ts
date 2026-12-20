@@ -84,6 +84,16 @@ describe('AttentionItemSchema', () => {
       false,
     );
   });
+  it('needs a title unless it is about the server', () => {
+    const untitled = { ...item, titleId: undefined };
+    expect(AttentionItemSchema.safeParse(untitled).success).toBe(false);
+    for (const kind of ['vpn_check_failed', 'disk_space_low']) {
+      expect(AttentionItemSchema.safeParse({ ...untitled, kind }).success).toBe(true);
+    }
+    const failing = { ...untitled, kind: 'indexer_failing' };
+    expect(AttentionItemSchema.safeParse(failing).success).toBe(false);
+    expect(AttentionItemSchema.safeParse({ ...failing, indexerId: uuid }).success).toBe(true);
+  });
   it('rejects resolved items without resolvedAt and unresolved items with one', () => {
     expect(AttentionItemSchema.safeParse({ ...item, resolved: true }).success).toBe(false);
     expect(AttentionItemSchema.safeParse({ ...item, resolvedAt: now }).success).toBe(false);

@@ -6,11 +6,14 @@ const now = '2026-01-02T03:04:05Z';
 
 const parsed = {
   rawTitle: 'Show.S01E02.1080p.WEB-DL.x264-GRP',
+  alternativeTitles: [],
   seasons: [1],
   episodes: [2],
   absoluteEpisodes: [],
+  complete: false,
   audioLanguages: ['en'],
   subtitleLanguages: ['en'],
+  languageTokens: [],
   proper: false,
   repack: false,
 };
@@ -22,6 +25,8 @@ const release = {
   indexerId: uuid,
   downloadUrl: 'https://indexer.example/t/1.torrent',
   sizeBytes: 1000,
+  categories: [],
+  attributes: {},
   createdAt: now,
 };
 
@@ -46,6 +51,19 @@ describe('ParsedReleaseSchema', () => {
   it('accepts a known game platform and rejects others', () => {
     expect(ParsedReleaseSchema.safeParse({ ...parsed, platform: 'switch' }).success).toBe(true);
     expect(ParsedReleaseSchema.safeParse({ ...parsed, platform: 'stadium' }).success).toBe(false);
+  });
+  it('describes an anime batch and a corrected special', () => {
+    const batch = {
+      ...parsed,
+      alternativeTitles: ['Sousou no Frieren'],
+      complete: true,
+      languageTokens: ['Dual-Audio'],
+    };
+    expect(ParsedReleaseSchema.safeParse(batch).success).toBe(true);
+    const ova = { ...parsed, special: 'ova', version: 2 };
+    expect(ParsedReleaseSchema.safeParse(ova).success).toBe(true);
+    expect(ParsedReleaseSchema.safeParse({ ...ova, special: 'trailer' }).success).toBe(false);
+    expect(ParsedReleaseSchema.safeParse({ ...ova, version: 0 }).success).toBe(false);
   });
   it('accepts proper and repack flags', () => {
     expect(ParsedReleaseSchema.safeParse({ ...parsed, proper: true, repack: true }).success).toBe(

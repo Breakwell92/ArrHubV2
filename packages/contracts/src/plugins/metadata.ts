@@ -4,7 +4,6 @@ import {
   NonEmptyStringSchema,
   SeasonSchema,
   TitleSchema,
-  UrlSchema,
   type ExternalIds,
   type MediaType,
   type Title,
@@ -30,14 +29,13 @@ const catalogueFields = TitleSchema.pick({
   originalLanguage: true,
   overview: true,
   externalIds: true,
+  alternativeTitles: true,
+  posterUrl: true,
+  backdropUrl: true,
 });
 
 /** A title as a provider describes it, which may not be in the library. */
 export const MetadataTitleSchema = catalogueFields.extend({
-  // Includes romaji, English and synonym titles for anime.
-  alternativeTitles: z.array(NonEmptyStringSchema),
-  posterUrl: UrlSchema.optional(),
-  backdropUrl: UrlSchema.optional(),
   format: z.enum(['tv', 'movie', 'ova', 'ona', 'special']).optional(),
   episodeCount: z.number().int().min(0).optional(),
   studios: z.array(NonEmptyStringSchema).optional(),

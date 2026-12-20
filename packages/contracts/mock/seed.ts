@@ -103,7 +103,9 @@ export const createSeed = (now: Date) => {
     runtimeMinutes: 110,
     originalLanguage: 'en',
     externalIds: { tmdb },
+    alternativeTitles: [],
     monitored: true,
+    waitForMatch: false,
     rootFolder: '/media/films',
     qualityProfileId: id('profile', 1),
     posterUrl: `/api/images/title-${String(number)}`,
@@ -168,7 +170,9 @@ export const createSeed = (now: Date) => {
       runtimeMinutes: mediaType === 'anime' ? 24 : 50,
       originalLanguage: mediaType === 'anime' ? 'ja' : 'en',
       externalIds,
+      alternativeTitles: [],
       monitored: true,
+      waitForMatch: false,
       rootFolder: `/media/${mediaType}`,
       qualityProfileId: id('profile', mediaType === 'anime' ? 2 : 1),
       posterUrl: `/api/images/title-${String(number)}`,
@@ -288,7 +292,7 @@ export const createSeed = (now: Date) => {
               lastFailureAt: ago(1),
               lastError: 'Cloudflare challenge: FlareSolverr did not answer',
             }
-          : { status: 'healthy', consecutiveFailures: 0, lastSuccessAt: ago(1) },
+          : { status: 'healthy', consecutiveFailures: 0, lastSuccessAt: ago(1), responseMs: 640 },
     })),
     {
       id: id('indexer', 7),
@@ -320,11 +324,14 @@ export const createSeed = (now: Date) => {
     releaseName,
     parsed: {
       rawTitle: releaseName,
+      alternativeTitles: [],
       seasons: [],
       episodes: [],
       absoluteEpisodes: [],
+      complete: false,
       audioLanguages: [],
       subtitleLanguages: [],
+      languageTokens: [],
       proper: false,
       repack: false,
       ...parsed,
@@ -493,8 +500,8 @@ export const createSeed = (now: Date) => {
         ),
       ]),
     rejected: z.array(ShortlistRejectedSchema).parse([
-      { releaseId: id('release', 4), reason: 'Wrong language' },
-      { releaseId: id('release', 5), reason: 'Too big' },
+      { releaseId: id('release', 4), code: 'language', reason: 'Wrong language' },
+      { releaseId: id('release', 5), code: 'too_big', reason: 'Too big' },
     ]),
   };
 
@@ -592,6 +599,15 @@ export const createSeed = (now: Date) => {
       resolvedAt: ago(50),
       ...stamps(52),
     },
+    {
+      id: id('attention', 5),
+      kind: 'disk_space_low',
+      message: '/downloads has 95 GB left.',
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(12),
+    },
   ]);
 
   const history = z.array(HistoryEntrySchema).parse(
@@ -621,6 +637,8 @@ export const createSeed = (now: Date) => {
       id: id('blocklist', 1),
       releaseId: id('release', 4),
       releaseName: findRelease(4).releaseName,
+      infoHash: findRelease(4).infoHash,
+      indexerId: findRelease(4).indexerId,
       titleId: id('title', 7),
       reason: 'bad_language',
       note: 'Subtitles only',
@@ -630,6 +648,8 @@ export const createSeed = (now: Date) => {
       id: id('blocklist', 2),
       releaseId: id('release', 7),
       releaseName: findRelease(7).releaseName,
+      infoHash: findRelease(7).infoHash,
+      indexerId: findRelease(7).indexerId,
       titleId: id('title', 2),
       reason: 'no_seeds',
       createdAt: ago(36),
@@ -731,10 +751,38 @@ export const createSeed = (now: Date) => {
       profile(2, '1080p', ['WEBRip-1080p', 'WEBDL-1080p', 'Bluray-1080p'], 'Bluray-1080p'),
     ]),
     reputation: z.array(ReputationSchema).parse([
-      { kind: 'release_group', key: 'Judas', correct: 41, wrong: 1, updatedAt: ago(30) },
-      { kind: 'release_group', key: 'Yameii', correct: 18, wrong: 0, updatedAt: ago(60) },
-      { kind: 'release_group', key: 'FakeSubs', correct: 2, wrong: 9, updatedAt: ago(20) },
-      { kind: 'indexer', key: id('indexer', 6), correct: 120, wrong: 14, updatedAt: ago(20) },
+      {
+        kind: 'release_group',
+        key: 'Judas',
+        claim: 'dual_audio',
+        correct: 41,
+        wrong: 1,
+        updatedAt: ago(30),
+      },
+      {
+        kind: 'release_group',
+        key: 'Yameii',
+        claim: 'dual_audio',
+        correct: 18,
+        wrong: 0,
+        updatedAt: ago(60),
+      },
+      {
+        kind: 'release_group',
+        key: 'FakeSubs',
+        claim: 'dual_audio',
+        correct: 2,
+        wrong: 9,
+        updatedAt: ago(20),
+      },
+      {
+        kind: 'indexer',
+        key: id('indexer', 6),
+        claim: 'dual_audio',
+        correct: 120,
+        wrong: 14,
+        updatedAt: ago(20),
+      },
     ]),
     devices: z.array(DeviceSchema).parse([
       {
@@ -780,7 +828,12 @@ export const createSeed = (now: Date) => {
       categories: { film: 'v2-film', series: 'v2-series', anime: 'v2-anime' },
     }),
     ai: AiConfigSchema.parse({
-      local: { baseUrl: 'http://192.168.1.20:11434/v1', model: 'qwen3:14b', hasApiKey: false },
+      local: {
+        protocol: 'openai',
+        baseUrl: 'http://192.168.1.20:11434/v1',
+        model: 'qwen3:14b',
+        hasApiKey: false,
+      },
       fallback: 'none',
       timeoutSeconds: 30,
       autoGrab: 'when_confident',

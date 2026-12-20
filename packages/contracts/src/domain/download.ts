@@ -11,6 +11,7 @@ import {
   DownloadItemIdSchema,
   GrabIdSchema,
   ImportResultIdSchema,
+  IndexerIdSchema,
   ReleaseIdSchema,
   ReleasePickIdSchema,
   TitleIdSchema,
@@ -149,6 +150,9 @@ export const BlocklistEntrySchema = z.strictObject({
   id: BlocklistEntryIdSchema,
   releaseId: ReleaseIdSchema.optional(),
   releaseName: NonEmptyStringSchema,
+  // What it blocks: this torrent, or this name at this indexer, or at any when there is none.
+  infoHash: InfoHashSchema.optional(),
+  indexerId: IndexerIdSchema.optional(),
   titleId: TitleIdSchema.optional(),
   reason: BlocklistReasonSchema,
   note: z.string().min(1).optional(),
