@@ -51,11 +51,17 @@ describe('ShortlistEntrySchema', () => {
 describe('ShortlistRejectedSchema', () => {
   it('accepts a rejected release with a reason', () => {
     expect(
-      ShortlistRejectedSchema.safeParse({ releaseId: uuid, reason: 'wrong language' }).success,
+      ShortlistRejectedSchema.safeParse({
+        releaseId: uuid,
+        code: 'language',
+        reason: 'wrong language',
+      }).success,
     ).toBe(true);
   });
   it('rejects an empty reason', () => {
-    expect(ShortlistRejectedSchema.safeParse({ releaseId: uuid, reason: '' }).success).toBe(false);
+    expect(
+      ShortlistRejectedSchema.safeParse({ releaseId: uuid, code: 'language', reason: '' }).success,
+    ).toBe(false);
   });
 });
 
@@ -81,14 +87,14 @@ describe('ShortlistSchema', () => {
     expect(
       ShortlistSchema.safeParse({
         ...shortlist,
-        rejected: [{ releaseId: uuid, reason: 'bad' }],
+        rejected: [{ releaseId: uuid, code: 'quality', reason: 'bad' }],
       }).success,
     ).toBe(false);
     expect(
       ShortlistSchema.safeParse({
         ...shortlist,
         entries: [{ ...entry, releaseId: otherUuid }],
-        rejected: [{ releaseId: uuid, reason: 'bad' }],
+        rejected: [{ releaseId: uuid, code: 'quality', reason: 'bad' }],
       }).success,
     ).toBe(true);
   });

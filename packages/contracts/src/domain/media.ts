@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IsoDateSchema, IsoDateTimeSchema, NonEmptyStringSchema } from './common.js';
+import { IsoDateSchema, IsoDateTimeSchema, NonEmptyStringSchema, UrlSchema } from './common.js';
 import { EpisodeIdSchema, QualityProfileIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
 import { LanguageCodeSchema, LanguagePreferenceSchema } from './language.js';
 
@@ -34,9 +34,16 @@ export const TitleSchema = z.strictObject({
   // A film's length, or a typical episode's. Size limits are per minute.
   runtimeMinutes: z.number().int().positive().optional(),
   originalLanguage: LanguageCodeSchema.optional(),
+  // Other names releases may use, such as romaji, English and regional titles.
+  alternativeTitles: z.array(z.string().min(1)),
   overview: z.string().optional(),
+  // Where the metadata provider keeps them. The API serves its own copies instead.
+  posterUrl: UrlSchema.optional(),
+  backdropUrl: UrlSchema.optional(),
   externalIds: ExternalIdsSchema,
   monitored: z.boolean(),
+  // Keep searching until something meets the requirements, without asking.
+  waitForMatch: z.boolean(),
   rootFolder: z.string().min(1).optional(),
   qualityProfileId: QualityProfileIdSchema.optional(),
   languagePreference: LanguagePreferenceSchema.optional(),

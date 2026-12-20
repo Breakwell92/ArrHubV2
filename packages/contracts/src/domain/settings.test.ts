@@ -49,7 +49,12 @@ describe('IndexerHealthSchema', () => {
 
 describe('DownloadClientSettingsSchema', () => {
   it('accepts settings but no password', () => {
-    const client = { baseUrl: 'http://127.0.0.1:8080', hasPassword: true, vpnInterface: 'wg0' };
+    const client = {
+      baseUrl: 'http://127.0.0.1:8080',
+      hasPassword: true,
+      vpnInterface: 'wg0',
+      categories: { film: 'v2-film' },
+    };
     expect(DownloadClientSettingsSchema.safeParse(client).success).toBe(true);
     expect(DownloadClientSettingsSchema.safeParse({ ...client, password: 'x' }).success).toBe(
       false,
@@ -64,7 +69,12 @@ describe('AiSettingsSchema', () => {
     autoGrab: 'when_confident',
     autoPickClosest: true,
   };
-  const frontier = { baseUrl: 'https://ai.example/v1', model: 'some-model', hasApiKey: true };
+  const frontier = {
+    protocol: 'anthropic',
+    baseUrl: 'https://ai.example/v1',
+    model: 'some-model',
+    hasApiKey: true,
+  };
 
   it('accepts no AI at all', () => {
     expect(AiSettingsSchema.safeParse(ai).success).toBe(true);
@@ -95,8 +105,15 @@ describe('LanguageSettingsSchema', () => {
 });
 
 describe('ReputationSchema', () => {
-  it('accepts counts and rejects negative ones', () => {
-    const group = { kind: 'release_group', key: 'Judas', correct: 4, wrong: 1, updatedAt: now };
+  it('accepts faded counts and rejects negative ones', () => {
+    const group = {
+      kind: 'release_group',
+      key: 'Judas',
+      claim: 'dual_audio',
+      correct: 3.7,
+      wrong: 1,
+      updatedAt: now,
+    };
     expect(ReputationSchema.safeParse(group).success).toBe(true);
     expect(ReputationSchema.safeParse({ ...group, wrong: -1 }).success).toBe(false);
   });

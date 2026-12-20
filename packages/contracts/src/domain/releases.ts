@@ -21,12 +21,20 @@ export const ParsedReleaseSchema = z
   .strictObject({
     rawTitle: NonEmptyStringSchema,
     title: z.string().min(1).optional(),
+    // Further titles in the same name, such as English beside romaji.
+    alternativeTitles: z.array(z.string().min(1)),
     year: z.number().int().min(1800).max(9999).optional(),
     seasons: uniqueNumbers(0),
     episodes: uniqueNumbers(1),
     absoluteEpisodes: uniqueNumbers(1),
     // For daily shows, which are named by date instead of episode number.
     airDate: IsoDateSchema.optional(),
+    // Everything there is: a whole season, or every episode of an anime.
+    complete: z.boolean(),
+    // Only for anime extras. Absent for normal episodes and films.
+    special: z.enum(['ova', 'ona', 'special', 'movie']).optional(),
+    // A corrected release of the same episode, such as 2 for v2.
+    version: z.number().int().min(1).optional(),
     quality: z.string().min(1).optional(),
     resolution: z.number().int().positive().optional(),
     source: z.string().min(1).optional(),
@@ -35,6 +43,9 @@ export const ParsedReleaseSchema = z
     releaseGroup: z.string().min(1).optional(),
     audioLanguages: UniqueLanguageCodesSchema,
     subtitleLanguages: UniqueLanguageCodesSchema,
+    // The words in the name about language, as written, such as "Dual-Audio". The language engine
+    // decides what they mean.
+    languageTokens: z.array(z.string().min(1)),
     edition: z.string().min(1).optional(),
     platform: GamePlatformSchema.optional(),
     audioChannels: z.number().int().min(0).optional(),
@@ -79,6 +90,11 @@ export const ReleaseSchema = z.strictObject({
   leechers: z.number().int().min(0).optional(),
   publishDate: IsoDateTimeSchema.optional(),
   guid: NonEmptyStringSchema.optional(),
+  // The indexer's own category ids.
+  categories: z.array(z.number().int()),
+  // Extra facts, such as Torznab attributes. A name can repeat, so each has a list of values.
+  // Indexer providers leave out any that hold a link or a key.
+  attributes: z.record(z.string(), z.array(z.string())),
   createdAt: IsoDateTimeSchema,
 });
 export type Release = z.infer<typeof ReleaseSchema>;

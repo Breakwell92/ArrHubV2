@@ -65,6 +65,7 @@ export class DownloadClientRepository {
         baseUrl: downloadClient.baseUrl,
         username: downloadClient.username,
         vpnInterface: downloadClient.vpnInterface,
+        categories: downloadClient.categories,
         hasPassword: sql<number>`${downloadClient.password} is not null`,
       })
       .from(downloadClient)
@@ -121,6 +122,7 @@ export class AiSettingsRepository {
     const endpoints = this.context.db
       .select({
         slot: aiEndpoints.slot,
+        protocol: aiEndpoints.protocol,
         baseUrl: aiEndpoints.baseUrl,
         model: aiEndpoints.model,
         hasApiKey: sql<number>`${aiEndpoints.apiKey} is not null`,
@@ -162,8 +164,8 @@ export class AiSettingsRepository {
       this.context.db.delete(aiEndpoints).where(eq(aiEndpoints.slot, slot)).run();
       return;
     }
-    const { baseUrl, model, apiKey = this.getApiKey(slot) } = endpoint;
-    const row = { slot, baseUrl, model, apiKey: apiKey || null };
+    const { protocol, baseUrl, model, apiKey = this.getApiKey(slot) } = endpoint;
+    const row = { slot, protocol, baseUrl, model, apiKey: apiKey || null };
     this.context.db
       .insert(aiEndpoints)
       .values(row)

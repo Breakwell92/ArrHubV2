@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import {
   ReleaseSchema,
   type ExternalIds,
@@ -54,11 +54,8 @@ export const IndexerResultSchema = ReleaseSchema.pick({
   leechers: true,
   publishDate: true,
   guid: true,
-}).extend({
-  // The indexer's own category ids.
-  categories: z.array(z.number().int()),
-  // Extra facts, such as Torznab attributes. A name can repeat, so each has a list of values.
-  attributes: z.record(z.string(), z.array(z.string())),
+  categories: true,
+  attributes: true,
 });
 export type IndexerResult = z.infer<typeof IndexerResultSchema>;
 

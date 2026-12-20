@@ -14,9 +14,6 @@ import { defineRoute } from './route.js';
 /** `baseUrl` is absent until the download client is set up. */
 export const DownloadClientConfigSchema = DownloadClientSettingsSchema.partial({
   baseUrl: true,
-}).extend({
-  // The qBittorrent category for each media type.
-  categories: z.partialRecord(MediaTypeSchema, NonEmptyStringSchema),
 });
 export type DownloadClientConfig = z.infer<typeof DownloadClientConfigSchema>;
 

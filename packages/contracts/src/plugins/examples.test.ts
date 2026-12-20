@@ -78,11 +78,14 @@ class YearParser implements ReleaseParser {
       rawTitle: releaseName,
       ...(match?.[1] && { title: match[1].replaceAll('.', ' ') }),
       ...(match?.[2] && { year: Number(match[2]) }),
+      alternativeTitles: [],
       seasons: [],
       episodes: [],
       absoluteEpisodes: [],
+      complete: false,
       audioLanguages: [],
       subtitleLanguages: [],
+      languageTokens: [],
       proper: /\bPROPER\b/.test(releaseName),
       repack: /\bREPACK\b/.test(releaseName),
     };
@@ -356,16 +359,16 @@ function createFilmModule(metadata: MetadataProvider, parser: ReleaseParser): Me
     id: 'film',
     metadata,
     parser,
-    buildQueries: ({ title, alternativeTitles }) =>
-      [title.title, ...alternativeTitles].map((name) => ({
+    buildQueries: ({ title }) =>
+      [title.title, ...title.alternativeTitles].map((name) => ({
         mediaType: 'film',
         kind: 'film',
         title: name,
         ...(title.year !== undefined && { year: title.year }),
         externalIds: title.externalIds,
       })),
-    matchRelease: (release, { title, alternativeTitles }) => {
-      const names = [title.title, ...alternativeTitles].map((name) => name.toLowerCase());
+    matchRelease: (release, { title }) => {
+      const names = [title.title, ...title.alternativeTitles].map((name) => name.toLowerCase());
       if (!names.includes(release.title?.toLowerCase() ?? '')) {
         return { matches: false, reason: 'different title' };
       }
@@ -394,7 +397,9 @@ const film = TitleSchema.parse({
   year: 2016,
   originalLanguage: 'ja',
   externalIds: { tmdb: '372058' },
+  alternativeTitles: [],
   monitored: true,
+  waitForMatch: false,
   createdAt: now,
   updatedAt: now,
 });
@@ -519,6 +524,8 @@ describe('the example implementations', () => {
           releaseName,
           parsed: new FakeReleaseParser().parse(releaseName),
           sizeBytes: 1,
+          categories: [],
+          attributes: {},
           createdAt: now,
         },
         context,
@@ -549,7 +556,7 @@ describe('the example implementations', () => {
 
   it('describe films', () => {
     const films = createFilmModule(new FakeMetadataProvider(), new YearParser());
-    const item = { title: film, alternativeTitles: ['Kimi no Na wa'], episodes: [] };
+    const item = { title: { ...film, alternativeTitles: ['Kimi no Na wa'] }, episodes: [] };
     const release = films.parser.parse('Kimi.no.Na.wa.2016.1080p.BluRay.x264-GRP');
     expect(films.buildQueries(item, { kind: 'title' })).toHaveLength(2);
     expect(films.matchRelease(release, item)).toEqual({ matches: true, episodes: [] });

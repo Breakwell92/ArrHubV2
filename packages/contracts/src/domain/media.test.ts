@@ -17,7 +17,9 @@ const title = {
   title: 'Arrival',
   year: 2016,
   externalIds: { tmdb: '329865' },
+  alternativeTitles: [],
   monitored: true,
+  waitForMatch: false,
   createdAt: now,
   updatedAt: now,
 };

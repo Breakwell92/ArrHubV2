@@ -1,6 +1,7 @@
 import type {
   AttentionItemId,
   AttentionKind,
+  IndexerId,
   LanguageVerdict,
   ReleaseId,
   ShortlistEntry,
@@ -10,6 +11,7 @@ import type {
 import { sql } from 'drizzle-orm';
 import { index, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { dateTime } from './columns.js';
+import { indexers } from './indexers.js';
 import { titles } from './media.js';
 import { releases } from './releases.js';
 import { shortlists } from './search.js';
@@ -21,8 +23,10 @@ export const attentionItems = sqliteTable(
     id: text('id').$type<AttentionItemId>().primaryKey().notNull(),
     titleId: text('title_id')
       .$type<TitleId>()
-      .notNull()
       .references(() => titles.id, { onDelete: 'cascade' }),
+    indexerId: text('indexer_id')
+      .$type<IndexerId>()
+      .references(() => indexers.id, { onDelete: 'cascade' }),
     kind: text('kind').$type<AttentionKind>().notNull(),
     releaseId: text('release_id')
       .$type<ReleaseId>()
@@ -43,6 +47,7 @@ export const attentionItems = sqliteTable(
       .on(table.createdAt)
       .where(sql`resolved_at is null`),
     index('attention_items_title_idx').on(table.titleId),
+    index('attention_items_indexer_idx').on(table.indexerId),
     index('attention_items_release_idx').on(table.releaseId),
     index('attention_items_shortlist_idx').on(table.shortlistId),
   ],

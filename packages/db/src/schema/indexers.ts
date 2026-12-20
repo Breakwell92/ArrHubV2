@@ -29,4 +29,5 @@ export const indexerHealth = sqliteTable('indexer_health', {
   lastSuccessAt: dateTime('last_success_at'),
   lastFailureAt: dateTime('last_failure_at'),
   lastError: text('last_error'),
+  responseMs: integer('response_ms'),
 });

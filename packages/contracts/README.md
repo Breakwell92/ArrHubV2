@@ -69,11 +69,14 @@ class YearParser implements ReleaseParser {
       rawTitle: releaseName,
       ...(match?.[1] && { title: match[1].replaceAll('.', ' ') }),
       ...(match?.[2] && { year: Number(match[2]) }),
+      alternativeTitles: [],
       seasons: [],
       episodes: [],
       absoluteEpisodes: [],
+      complete: false,
       audioLanguages: [],
       subtitleLanguages: [],
+      languageTokens: [],
       proper: /\bPROPER\b/.test(releaseName),
       repack: /\bREPACK\b/.test(releaseName),
     };
@@ -371,16 +374,16 @@ function createFilmModule(metadata: MetadataProvider, parser: ReleaseParser): Me
     id: 'film',
     metadata,
     parser,
-    buildQueries: ({ title, alternativeTitles }) =>
-      [title.title, ...alternativeTitles].map((name) => ({
+    buildQueries: ({ title }) =>
+      [title.title, ...title.alternativeTitles].map((name) => ({
         mediaType: 'film',
         kind: 'film',
         title: name,
         ...(title.year !== undefined && { year: title.year }),
         externalIds: title.externalIds,
       })),
-    matchRelease: (release, { title, alternativeTitles }) => {
-      const names = [title.title, ...alternativeTitles].map((name) => name.toLowerCase());
+    matchRelease: (release, { title }) => {
+      const names = [title.title, ...title.alternativeTitles].map((name) => name.toLowerCase());
       if (!names.includes(release.title?.toLowerCase() ?? '')) {
         return { matches: false, reason: 'different title' };
       }

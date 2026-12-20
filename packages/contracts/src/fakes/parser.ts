@@ -11,11 +11,14 @@ export class FakeReleaseParser implements ReleaseParser {
 
   parse(releaseName: string): ParsedRelease {
     return {
+      alternativeTitles: [],
       seasons: [],
       episodes: [],
       absoluteEpisodes: [],
+      complete: false,
       audioLanguages: [],
       subtitleLanguages: [],
+      languageTokens: [],
       proper: false,
       repack: false,
       ...this.#known[releaseName],

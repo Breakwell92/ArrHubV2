@@ -34,7 +34,9 @@ const film = TitleSchema.parse({
   title: 'Arrival',
   year: 2016,
   externalIds: { tmdb: '329865' },
+  alternativeTitles: [],
   monitored: true,
+  waitForMatch: false,
   createdAt: now,
   updatedAt: now,
 });
@@ -257,6 +259,8 @@ describe('FakeLanguageStage', () => {
       releaseName: 'x',
       parsed: new FakeReleaseParser().parse('x'),
       sizeBytes: 1,
+      categories: [],
+      attributes: {},
       createdAt: now,
     };
     const result = { findings: { description: 'Audio: English' } };
@@ -286,7 +290,7 @@ describe('FakeAiClient', () => {
 });
 
 describe('createFakeMediaTypeModule', () => {
-  const item = { title: film, alternativeTitles: [], episodes: [] };
+  const item = { title: film, episodes: [] };
 
   it('has simple film rules', () => {
     const module = createFakeMediaTypeModule();

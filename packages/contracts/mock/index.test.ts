@@ -242,7 +242,7 @@ describe('the mock', () => {
     stop();
     for (const event of events) ServerEventSchema.parse(event);
     const added = events.find((event) => event.type === 'attention_added');
-    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 4 });
+    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 5 });
   });
 
   it('replays missed events, or asks for a resync when it cannot', async () => {

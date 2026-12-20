@@ -17,7 +17,7 @@ import type { SQL } from 'drizzle-orm';
 import type { Context } from '../context.js';
 import { blocklist, downloadItems, grabs } from '../schema/downloads.js';
 import { releases } from '../schema/releases.js';
-import { applyPatch, columnsExcept, filters, fromRow, toRow } from './rows.js';
+import { applyPatch, filters, fromRow, toRow } from './rows.js';
 import type { Patch } from './rows.js';
 
 export type NewGrab = Omit<Grab, 'id' | 'createdAt' | 'updatedAt'>;
@@ -149,24 +149,22 @@ export class DownloadItemRepository {
 export class BlocklistRepository {
   constructor(private readonly context: Context) {}
 
-  /** Remembers the release's info hash and indexer too, so `find` works after it changes. */
+  /** Copies the release's info hash and indexer unless given, so `find` works after it changes. */
   add(input: NewBlocklistEntry): BlocklistEntry {
-    const entry = BlocklistEntrySchema.parse({
+    const release =
+      input.releaseId &&
+      this.context.db
+        .select({ infoHash: releases.infoHash, indexerId: releases.indexerId })
+        .from(releases)
+        .where(eq(releases.id, input.releaseId))
+        .get();
+    const entry = fromRow(BlocklistEntrySchema, {
+      ...release,
       ...input,
       id: this.context.newId(),
       createdAt: this.context.now(),
     });
-    const release =
-      entry.releaseId &&
-      this.context.db
-        .select({ infoHash: releases.infoHash, indexerId: releases.indexerId })
-        .from(releases)
-        .where(eq(releases.id, entry.releaseId))
-        .get();
-    this.context.db
-      .insert(blocklist)
-      .values(toRow(blocklist, { ...entry, ...release }))
-      .run();
+    this.context.db.insert(blocklist).values(toRow(blocklist, entry)).run();
     return entry;
   }
 
@@ -203,7 +201,7 @@ export class BlocklistRepository {
 
   private select(where: SQL | undefined): BlocklistEntry[] {
     return this.context.db
-      .select(columnsExcept(blocklist, 'infoHash', 'indexerId'))
+      .select()
       .from(blocklist)
       .where(where)
       .orderBy(desc(blocklist.createdAt), sql`rowid desc`)

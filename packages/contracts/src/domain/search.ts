@@ -15,8 +15,22 @@ export const ShortlistEntrySchema = z.strictObject({
 });
 export type ShortlistEntry = z.infer<typeof ShortlistEntrySchema>;
 
+export const RejectionCodeSchema = z.enum([
+  'wrong_title',
+  'quality',
+  'too_big',
+  'too_small',
+  'seeders',
+  'blocklisted',
+  'language',
+]);
+export type RejectionCode = z.infer<typeof RejectionCodeSchema>;
+
 export const ShortlistRejectedSchema = z.strictObject({
   releaseId: ReleaseIdSchema,
+  // The filter that rejected it, to group by.
+  code: RejectionCodeSchema,
+  // The same in words, with the numbers.
   reason: NonEmptyStringSchema,
 });
 export type ShortlistRejected = z.infer<typeof ShortlistRejectedSchema>;

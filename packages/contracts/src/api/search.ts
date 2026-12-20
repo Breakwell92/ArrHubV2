@@ -22,8 +22,13 @@ export const SearchTargetSchema = z.strictObject({
 });
 export type SearchTarget = z.infer<typeof SearchTargetSchema>;
 
-/** A release without its download address and guid, which can hold an indexer key. */
-export const SearchReleaseSchema = ReleaseSchema.omit({ downloadUrl: true, guid: true }).extend({
+/** A release without the fields that can hold an indexer key. */
+export const SearchReleaseSchema = ReleaseSchema.omit({
+  downloadUrl: true,
+  guid: true,
+  categories: true,
+  attributes: true,
+}).extend({
   // The most the title's quality profile allows for this release, when there is a limit.
   maxSizeBytes: z.number().int().min(0).optional(),
 });

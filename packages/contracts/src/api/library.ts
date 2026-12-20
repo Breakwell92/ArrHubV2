@@ -25,6 +25,7 @@ export type TitleStatus = z.infer<typeof TitleStatusSchema>;
 export const LibraryTitleSchema = TitleSchema.extend({
   status: TitleStatusSchema,
   posterUrl: ServerPathSchema.optional(),
+  backdropUrl: ServerPathSchema.optional(),
 });
 export type LibraryTitle = z.infer<typeof LibraryTitleSchema>;
 
@@ -54,6 +55,7 @@ export const AddTitleSchema = TitleSchema.pick({
 /** The language preference has its own route, see `language.setTitlePreference`. */
 export const UpdateTitleSchema = TitleSchema.pick({
   monitored: true,
+  waitForMatch: true,
   qualityProfileId: true,
 }).partial();
 
@@ -94,7 +96,7 @@ export const libraryRoutes = {
   update: defineRoute({
     method: 'PATCH',
     path: '/api/library/:titleId',
-    summary: "Change a title's monitoring or quality profile",
+    summary: "Change a title's monitoring, quality profile or whether to wait for a match",
     auth: 'device',
     params: titleParams,
     body: UpdateTitleSchema,

@@ -2,6 +2,7 @@ import type {
   IndexerId,
   LanguageVerdict,
   ParsedRelease,
+  Release,
   ReleaseId,
   SeasonId,
   TitleId,
@@ -33,6 +34,11 @@ export const releases = sqliteTable(
     leechers: integer('leechers'),
     publishDate: dateTime('publish_date'),
     guid: text('guid'),
+    categories: text('categories', { mode: 'json' }).$type<number[]>().notNull().default([]),
+    attributes: text('attributes', { mode: 'json' })
+      .$type<Release['attributes']>()
+      .notNull()
+      .default({}),
     // The language engine's cached answer. Seeing the release again keeps it.
     verdict: text('verdict', { mode: 'json' }).$type<LanguageVerdict>(),
     createdAt: dateTime('created_at').notNull(),

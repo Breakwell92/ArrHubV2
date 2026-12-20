@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { ConfidenceSchema, IsoDateTimeSchema, NonEmptyStringSchema } from './common.js';
-import { AttentionItemIdSchema, ReleaseIdSchema, ShortlistIdSchema, TitleIdSchema } from './ids.js';
+import {
+  AttentionItemIdSchema,
+  IndexerIdSchema,
+  ReleaseIdSchema,
+  ShortlistIdSchema,
+  TitleIdSchema,
+} from './ids.js';
 import { LanguageVerdictSchema } from './language.js';
 import { ShortlistEntrySchema } from './search.js';
 
@@ -11,13 +17,24 @@ export const AttentionKindSchema = z.enum([
   'nothing_meets_requirements',
   'approval_required',
   'vpn_check_failed',
+  'indexer_failing',
+  'disk_space_low',
 ]);
 export type AttentionKind = z.infer<typeof AttentionKindSchema>;
+
+const aboutTheServer: readonly AttentionKind[] = [
+  'vpn_check_failed',
+  'indexer_failing',
+  'disk_space_low',
+];
 
 export const AttentionItemSchema = z
   .strictObject({
     id: AttentionItemIdSchema,
-    titleId: TitleIdSchema,
+    // Absent when it is about the server rather than one title.
+    titleId: TitleIdSchema.optional(),
+    // The indexer that is failing.
+    indexerId: IndexerIdSchema.optional(),
     kind: AttentionKindSchema,
     releaseId: ReleaseIdSchema.optional(),
     shortlistId: ShortlistIdSchema.optional(),
@@ -31,6 +48,16 @@ export const AttentionItemSchema = z
     updatedAt: IsoDateTimeSchema,
   })
   .superRefine((value, ctx) => {
+    if (value.titleId === undefined && !aboutTheServer.includes(value.kind)) {
+      ctx.addIssue({ code: 'custom', path: ['titleId'], message: 'this kind is about a title' });
+    }
+    if (value.kind === 'indexer_failing' && value.indexerId === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['indexerId'],
+        message: 'indexer_failing must name the indexer',
+      });
+    }
     if (value.kind === 'low_confidence' && value.confidence === undefined) {
       ctx.addIssue({
         code: 'custom',
