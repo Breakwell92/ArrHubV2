@@ -3,7 +3,7 @@
   "info": {
     "title": "ArrHub",
     "version": "2",
-    "description": "Every screen, the desktop app and the MCP server use this API.\n\n**Signing in.** Send `Authorization: Bearer <device token>`, from `POST /api/pairing/claims`. The token never goes in a URL, where logs and browser history would keep it. A `<video>` tag and a download link can't send a header, so ask for links with `POST /api/files/{fileId}/links`. Each link carries a signature for one file and one device that soon expires.\n\n**Events.** `GET /api/events` is a server-sent event stream. Read it with `fetch`, because the browser's `EventSource` can't send the Authorization header. Each event is JSON with a `type`. The server first sends its current event id, then events with ids of their own, and a comment at least every 15 seconds. Reconnect with the last id in `Last-Event-ID` to get what was missed. If the server can't replay it, it sends a `resync` event: fetch again whatever is on screen. Ids have no other meaning.\n\n**Lists.** Every list takes `page` (from 1), `pageSize` (up to 200) and `sort` (a field, or `-field` for descending), and returns `items` and the `total` over all pages. Other parameters filter. Repeat one to match any of its values.\n\n**Changes.** A `PATCH` body works like JSON Merge Patch (RFC 7396): left out means unchanged, null clears, objects merge, and arrays are replaced.\n\n**Secrets.** Passwords and keys are only ever sent to the server. Responses say whether one is stored with a `has...` flag. Leave a secret out to keep it, or send null to clear it.\n\n**Errors.** Every error is a problem details object (RFC 9457). `type` is `about:blank` when the status says it all."
+    "description": "Every screen, the desktop app and the MCP server use this API.\n\n**Signing in.** Send `Authorization: Bearer <device token>`, from `POST /api/pairing/claims`. The token never goes in a URL, where logs and browser history would keep it. A `<video>` tag and a download link can't send a header, so ask for links with `POST /api/files/{fileId}/links`. Each link carries a signature for one file and one device that soon expires.\n\n**Events.** `GET /api/events` is a server-sent event stream. Read it with `fetch`, because the browser's `EventSource` can't send the Authorization header. Each event is JSON with a `type`. The server first sends its current event id, then events with ids of their own, and a comment at least every 15 seconds. Reconnect with the last id in `Last-Event-ID` to get what was missed. If the server can't replay it, it sends a `resync` event: fetch again whatever is on screen. Ids have no other meaning.\n\n**Lists.** Every list takes `page` (from 1), `pageSize` (up to 200) and `sort` (a field, or `-field` for descending), and returns `items` and the `total` over all pages. Other parameters filter. Repeat one to match any of its values.\n\n**Changes.** A `PATCH` body works like JSON Merge Patch (RFC 7396): left out means unchanged, null clears, objects merge, and arrays are replaced.\n\n**Secrets.** Passwords and keys are only ever sent to the server. Responses say whether one is stored with a `has...` flag. Leave a secret out to keep it, or send null to clear it. A stored secret only goes to the address it was saved for: saving or testing a different host, port or scheme without sending the secret again is a 400.\n\n**Errors.** Every error is a problem details object (RFC 9457). `type` is `about:blank` when the status says it all."
   },
   "paths": {
     "/api/pairing/offers": {
@@ -1234,7 +1234,7 @@
                     "rows": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/DiscoverRow"
+                        "$ref": "#/components/schemas/DiscoverSection"
                       }
                     }
                   },
@@ -5630,7 +5630,7 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "DiscoverRow": {
+      "DiscoverSection": {
         "oneOf": [
           {
             "type": "object",

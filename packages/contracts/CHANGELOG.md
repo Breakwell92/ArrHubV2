@@ -27,6 +27,9 @@ All notable changes to `@arrhub/contracts` are documented here.
   devDependency, so use the mock only in development and tests.
 - `pnpm build` writes `openapi.json`. In CI it fails when the committed file is out of date, and so
   does a test.
+- Plugin interfaces in `src/plugins/**` for media type modules, metadata providers,
+  indexers, download clients, language stages and the AI client, with `PluginError`
+  for their failures. In-memory fakes are in `@arrhub/contracts/fakes`.
 
 ## Rules
 

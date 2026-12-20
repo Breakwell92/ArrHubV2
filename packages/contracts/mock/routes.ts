@@ -3,7 +3,7 @@ import {
   attentionActions,
   type CalendarEntry,
   DeviceSchema,
-  type DiscoverRow,
+  type DiscoverSection,
   DownloadClientConfigSchema,
   type ExternalIds,
   IndexerEntrySchema,
@@ -321,7 +321,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
       }),
       discover: () => {
         const all = metadata();
-        const rows: DiscoverRow[] = [
+        const rows: DiscoverSection[] = [
           { kind: 'trending', items: all.slice(0, 8) },
           { kind: 'popular', items: all.slice(3, 12) },
           { kind: 'upcoming', items: all.filter((result) => (result.year ?? 0) >= 2025) },

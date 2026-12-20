@@ -15,7 +15,7 @@ const description = `Every screen, the desktop app and the MCP server use this A
 
 **Changes.** A \`PATCH\` body works like JSON Merge Patch (RFC 7396): left out means unchanged, null clears, objects merge, and arrays are replaced.
 
-**Secrets.** Passwords and keys are only ever sent to the server. Responses say whether one is stored with a \`has...\` flag. Leave a secret out to keep it, or send null to clear it.
+**Secrets.** Passwords and keys are only ever sent to the server. Responses say whether one is stored with a \`has...\` flag. Leave a secret out to keep it, or send null to clear it. A stored secret only goes to the address it was saved for: saving or testing a different host, port or scheme without sending the secret again is a 400.
 
 **Errors.** Every error is a problem details object (RFC 9457). \`type\` is \`about:blank\` when the status says it all.`;
 

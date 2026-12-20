@@ -21,7 +21,12 @@
       "types": "./dist/mock/index.d.ts",
       "default": "./dist/mock/index.js"
     },
-    "./openapi.json": "./openapi.json"
+    "./openapi.json": "./openapi.json",
+    "./fakes": {
+      "@arrhub/source": "./src/fakes/index.ts",
+      "types": "./dist/fakes/index.d.ts",
+      "default": "./dist/fakes/index.js"
+    }
   },
   "files": [
     "dist",

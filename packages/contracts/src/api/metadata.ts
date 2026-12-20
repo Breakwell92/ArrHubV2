@@ -23,7 +23,7 @@ export const MetadataResultSchema = TitleSchema.pick({
 });
 export type MetadataResult = z.infer<typeof MetadataResultSchema>;
 
-export const DiscoverRowSchema = z.discriminatedUnion('kind', [
+export const DiscoverSectionSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.enum(['trending', 'popular', 'upcoming']),
     items: z.array(MetadataResultSchema),
@@ -35,7 +35,7 @@ export const DiscoverRowSchema = z.discriminatedUnion('kind', [
     items: z.array(MetadataResultSchema),
   }),
 ]);
-export type DiscoverRow = z.infer<typeof DiscoverRowSchema>;
+export type DiscoverSection = z.infer<typeof DiscoverSectionSchema>;
 
 export const metadataRoutes = {
   search: defineRoute({
@@ -52,7 +52,7 @@ export const metadataRoutes = {
     path: '/api/discover',
     summary: 'Rows of titles to browse',
     auth: 'device',
-    responses: { 200: z.strictObject({ rows: z.array(DiscoverRowSchema) }) },
+    responses: { 200: z.strictObject({ rows: z.array(DiscoverSectionSchema) }) },
     errors: [502],
   }),
   image: defineRoute({
