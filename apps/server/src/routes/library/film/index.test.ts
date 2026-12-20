@@ -201,8 +201,8 @@ describe('adding a film', () => {
   it('leaves other media types to their own modules', async () => {
     const { add, registry } = await start();
     expect(registry?.mediaTypes.get('film')?.id).toBe('film');
-    const series = await add({ mediaType: 'series', externalIds: { tvdb: '81189' } });
-    expect(series.status).toBe(501);
+    const anime = await add({ mediaType: 'anime', externalIds: { anilist: '1535' } });
+    expect(anime.status).toBe(501);
   });
 });
 
@@ -214,9 +214,9 @@ describe('the library', () => {
     const theMatrix = await film({ tmdb: '603' });
     const theHeat = await film({ tmdb: '949' }, false);
     server.database.titles.create({
-      mediaType: 'series',
-      title: 'Breaking Bad',
-      externalIds: { tvdb: '81189' },
+      mediaType: 'anime',
+      title: 'Death Note',
+      externalIds: { anilist: '1535' },
       alternativeTitles: [],
       monitored: true,
       waitForMatch: false,
@@ -237,7 +237,7 @@ describe('the library', () => {
 
     const all = await send('GET', '/api/library');
     expect(all.status).toBe(200);
-    // By sort title, so The Matrix comes after Heat. The series has no module yet.
+    // By sort title, so The Matrix comes after Heat. The anime has no module yet.
     expect(namesOf(all)).toEqual(['Heat', 'The Matrix']);
     expect((all.body as { total: number }).total).toBe(2);
     expect(all.text).not.toContain('tmdb.org');
@@ -247,7 +247,7 @@ describe('the library', () => {
       'Heat',
     ]);
     expect(namesOf(await send('GET', '/api/library?search=matrix'))).toEqual(['The Matrix']);
-    expect(namesOf(await send('GET', '/api/library?mediaType=series'))).toEqual([]);
+    expect(namesOf(await send('GET', '/api/library?mediaType=anime'))).toEqual([]);
     expect(namesOf(await send('GET', '/api/library?sort=-year&pageSize=1'))).toEqual([
       'The Matrix',
     ]);

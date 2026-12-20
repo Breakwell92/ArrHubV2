@@ -248,6 +248,9 @@ importers:
       '@arrhub/media-film':
         specifier: workspace:*
         version: link:../../packages/media-film
+      '@arrhub/media-series':
+        specifier: workspace:*
+        version: link:../../packages/media-series
       '@arrhub/metadata-anilist':
         specifier: workspace:*
         version: link:../../packages/metadata-anilist
@@ -467,6 +470,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
 
   packages/metadata-anilist:
     dependencies:

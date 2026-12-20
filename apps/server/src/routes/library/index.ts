@@ -5,11 +5,15 @@ import type { MediaType, Title } from '@arrhub/contracts';
 import { defineFeature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { filmLibrary } from './film/index.js';
+import { seriesLibrary } from './series/index.js';
 import { inside, invalid, libraryTitle } from './kind.js';
 import type { LibraryKind, LibraryKindFactory } from './kind.js';
 
 /** The media types the library serves. Series and anime add theirs here. */
-const kinds: Partial<Record<MediaType, LibraryKindFactory>> = { film: filmLibrary };
+const kinds: Partial<Record<MediaType, LibraryKindFactory>> = {
+  film: filmLibrary,
+  series: seriesLibrary,
+};
 
 const sortValue = {
   title: (title: Title) => (title.sortTitle ?? title.title).toLowerCase(),
