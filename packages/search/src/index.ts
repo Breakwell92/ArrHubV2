@@ -37,3 +37,38 @@ export { nearestOffers, qualityTier } from './shortlist/offers.js';
 export type { Offer } from './shortlist/offers.js';
 export { buildShortlist, shortlistLength } from './shortlist/shortlist.js';
 export type { ShortlistOptions, ShortlistResult } from './shortlist/shortlist.js';
+export {
+  evaluate,
+  outsideScope,
+  runtimeOf,
+  scopeEpisodes,
+  toSearchRelease,
+} from './orchestrator/evaluate.js';
+export type { EvaluateContext, Evaluation, Found } from './orchestrator/evaluate.js';
+export {
+  grabTag,
+  maxSearches,
+  searchLifetimeMs,
+  SearchOrchestrator,
+} from './orchestrator/orchestrator.js';
+export type { AutomaticOutcome } from './orchestrator/orchestrator.js';
+export { rulePick, toPickRelease } from './orchestrator/pick.js';
+export type {
+  PickCandidate,
+  PickDecision,
+  PickInput,
+  PickRelease,
+  PickStep,
+  RulePickOptions,
+} from './orchestrator/pick.js';
+export { OrchestratorError } from './orchestrator/ports.js';
+export type {
+  DownloadPort,
+  FanOut,
+  FanOutOutcome,
+  NewAttention,
+  OrchestratorDeps,
+  OrchestratorLog,
+  OrchestratorStore,
+} from './orchestrator/ports.js';
+export { wantedTargets } from './orchestrator/wanted.js';

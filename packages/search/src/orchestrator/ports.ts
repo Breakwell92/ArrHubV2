@@ -1,0 +1,134 @@
+// What the orchestrator needs from the server. Each is a part of the database, the registry or the
+// download client checks, so the server can pass its own objects as they are.
+import type {
+  AttentionItem,
+  AttentionItemId,
+  BlocklistEntry,
+  CallOptions,
+  CheckResult,
+  DownloadClient,
+  DownloadItem,
+  Episode,
+  Grab,
+  GrabId,
+  GrabStatus,
+  Indexer,
+  IndexerId,
+  IndexerProvider,
+  IndexerQuery,
+  IndexerResult,
+  InfoHash,
+  MediaFile,
+  MediaType,
+  MediaTypeModule,
+  QualityProfile,
+  QualityProfileId,
+  Release,
+  ReleasePick,
+  Season,
+  SeasonId,
+  ServerEvent,
+  Shortlist,
+  ShortlistEntry,
+  ShortlistId,
+  Title,
+  TitleId,
+} from '@arrhub/contracts';
+import type { PickStep } from './pick.js';
+
+export type NewAttention = Omit<
+  AttentionItem,
+  'id' | 'resolved' | 'resolvedAt' | 'createdAt' | 'updatedAt'
+>;
+
+/** The repositories it uses. `Database` from `@arrhub/db` fits. */
+export interface OrchestratorStore {
+  titles: {
+    get(id: TitleId): Title | undefined;
+    list(filter?: { mediaType?: MediaType; monitored?: boolean }): Title[];
+  };
+  seasons: { get(id: SeasonId): Season | undefined };
+  episodes: { listByTitle(titleId: TitleId): Episode[] };
+  files: { listByTitle(titleId: TitleId): MediaFile[] };
+  qualityProfiles: {
+    get(id: QualityProfileId): QualityProfile | undefined;
+    list(): QualityProfile[];
+  };
+  indexers: { get(id: IndexerId): Indexer | undefined };
+  blocklist: { list(): BlocklistEntry[] };
+  releases: { record(seen: Omit<Release, 'id' | 'createdAt'>): Release };
+  shortlists: { create(input: Omit<Shortlist, 'id' | 'createdAt'>): Shortlist };
+  picks: { create(input: Omit<ReleasePick, 'id' | 'createdAt'>): ReleasePick };
+  grabs: {
+    create(input: Omit<Grab, 'id' | 'createdAt' | 'updatedAt'>): Grab;
+    update(
+      id: GrabId,
+      patch: { status: GrabStatus; infoHash?: InfoHash; error?: string },
+    ): Grab | undefined;
+    list(filter?: { titleId?: TitleId }): Grab[];
+  };
+  downloads: { list(filter?: { grabId?: GrabId }): DownloadItem[] };
+  attention: {
+    create(input: NewAttention): AttentionItem;
+    update(
+      id: AttentionItemId,
+      patch: { message: string; offers: ShortlistEntry[]; shortlistId: ShortlistId },
+    ): AttentionItem | undefined;
+    listOpen(titleId?: TitleId): AttentionItem[];
+    countOpen(): number;
+  };
+}
+
+/** How one indexer's part of a search ended, as `searchAll` in `@arrhub/indexers` reports it. */
+export interface FanOutOutcome {
+  indexerId: IndexerId;
+  status: 'done' | 'skipped' | 'failed';
+  error?: Error;
+}
+
+/** Searches every indexer at once. `searchAll` from `@arrhub/indexers` fits. */
+export type FanOut = (
+  providers: readonly IndexerProvider[],
+  query: IndexerQuery,
+  options: CallOptions & { onOutcome?: (outcome: FanOutOutcome) => void },
+) => Promise<{ results: IndexerResult[] }>;
+
+export interface DownloadPort {
+  /** Undefined until a download client is set up. */
+  client(): DownloadClient | undefined;
+  /** The VPN check. Nothing is sent unless it is ok. */
+  beforeGrab(options?: CallOptions): Promise<CheckResult>;
+  /** The client's category for a media type. */
+  category(mediaType: MediaType): string | undefined;
+}
+
+export interface OrchestratorLog {
+  warn(details: object, message: string): void;
+  info(details: object, message: string): void;
+}
+
+export interface OrchestratorDeps {
+  /** The registry's media modules. */
+  modules: { get(id: MediaType): MediaTypeModule | undefined; list(): MediaTypeModule[] };
+  /** The registry's indexer providers. */
+  indexers: { list(): IndexerProvider[] };
+  fanOut: FanOut;
+  store: OrchestratorStore;
+  downloads: DownloadPort;
+  pick: PickStep;
+  events: { publish(event: ServerEvent): void };
+  log?: OrchestratorLog;
+  now?: () => Date;
+}
+
+/** A search or grab that can't go ahead, with a message to show. */
+export class OrchestratorError extends Error {
+  override readonly name = 'OrchestratorError';
+
+  constructor(
+    readonly kind: 'not_found' | 'unsupported' | 'conflict' | 'vpn' | 'unreachable',
+    message: string,
+  ) {
+    super(message);
+  }
+}

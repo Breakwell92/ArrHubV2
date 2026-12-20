@@ -1,0 +1,59 @@
+import { problemTypes } from '@arrhub/contracts';
+import { searchAll } from '@arrhub/indexers';
+import { OrchestratorError, rulePick, SearchOrchestrator } from '@arrhub/search';
+import type { PickStep } from '@arrhub/search';
+import type { FeatureContext } from '../../app/feature.js';
+import { fail } from '../../app/problem.js';
+import { defaultCategories } from '../download-client/settings.js';
+
+const instances = new WeakMap<FeatureContext['registry'], SearchOrchestrator>();
+
+/**
+ * The one orchestrator of a server, shared by the search and grab features. `pick` is for tests:
+ * by default it is the phase 1 rule pick, which the AI pick replaces in phase 2.
+ */
+export const orchestratorOf = (
+  { registry, database, events, app, log }: FeatureContext,
+  pick?: PickStep,
+): SearchOrchestrator => {
+  const existing = instances.get(registry);
+  if (existing) return existing;
+  const orchestrator = new SearchOrchestrator({
+    modules: registry.mediaTypes,
+    indexers: registry.indexers,
+    fanOut: searchAll,
+    store: database,
+    downloads: {
+      client: () => registry.downloadClient,
+      beforeGrab: async (options) =>
+        app.hasDecorator('downloadClientChecks')
+          ? app.downloadClientChecks.beforeGrab(options)
+          : { ok: false, message: 'No download client is set up' },
+      category: (mediaType) =>
+        database.downloadClient.get()?.categories[mediaType] ?? defaultCategories[mediaType],
+    },
+    pick: pick ?? rulePick({ autoPickClosest: () => database.ai.get()?.autoPickClosest ?? true }),
+    events,
+    log: log.child({ part: 'search' }),
+  });
+  instances.set(registry, orchestrator);
+  app.addHook('onClose', () => orchestrator.close());
+  return orchestrator;
+};
+
+/** Answers an orchestrator's refusal as a problem. */
+export const answerRefusal = (error: unknown): never => {
+  if (!(error instanceof OrchestratorError)) throw error;
+  switch (error.kind) {
+    case 'not_found':
+      return fail(404, error.message);
+    case 'unsupported':
+      return fail(501, error.message);
+    case 'conflict':
+      return fail(409, error.message);
+    case 'vpn':
+      return fail(409, error.message, problemTypes.vpnCheckFailed);
+    case 'unreachable':
+      return fail(502, error.message);
+  }
+};
