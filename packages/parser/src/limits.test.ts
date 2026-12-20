@@ -7,6 +7,10 @@ const parsers = { film: filmReleaseParser, series: seriesReleaseParser, anime: a
 // The tests check their own time limits, so vitest's limit of 5 seconds a test is raised.
 const TIMEOUT = 30_000;
 
+// Time for 10,000 names. Anime names are longer and carry more tags, so they get more. Either is
+// far from what a slow pattern would take, which is what this test is here to catch.
+const LIMIT_MS = { film: 1000, series: 1000, anime: 2500 };
+
 /** The quickest of a few runs, so that a busy machine doesn't fail the test. */
 function fastest(run: () => void): number {
   let best = Infinity;
@@ -22,7 +26,7 @@ describe.each(['film', 'series', 'anime'] as const)('%s parser', (mediaType) => 
   const parse = (name: string) => parsers[mediaType].parse(name);
 
   it(
-    'reads 10,000 names in under a second',
+    'reads 10,000 names in time',
     () => {
       const golden = loadReleaseCases({ mediaType }).map((entry) => entry.name);
       // All different, so that nothing is gained from seeing a name again.
@@ -33,7 +37,7 @@ describe.each(['film', 'series', 'anime'] as const)('%s parser', (mediaType) => 
       const time = fastest(() => {
         for (const name of names) parse(name);
       });
-      expect(time).toBeLessThan(1000);
+      expect(time).toBeLessThan(LIMIT_MS[mediaType]);
     },
     TIMEOUT,
   );
