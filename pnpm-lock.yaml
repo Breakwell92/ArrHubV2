@@ -245,6 +245,9 @@ importers:
       '@arrhub/indexers':
         specifier: workspace:*
         version: link:../../packages/indexers
+      '@arrhub/media-anime':
+        specifier: workspace:*
+        version: link:../../packages/media-anime
       '@arrhub/media-film':
         specifier: workspace:*
         version: link:../../packages/media-film
@@ -449,6 +452,12 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@arrhub/media-series':
+        specifier: workspace:*
+        version: link:../media-series
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
 
   packages/media-files:
     dependencies:

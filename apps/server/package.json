@@ -17,6 +17,7 @@
     "@arrhub/db": "workspace:*",
     "@arrhub/download-qbittorrent": "workspace:*",
     "@arrhub/indexers": "workspace:*",
+    "@arrhub/media-anime": "workspace:*",
     "@arrhub/media-film": "workspace:*",
     "@arrhub/media-series": "workspace:*",
     "@arrhub/metadata-anilist": "workspace:*",
