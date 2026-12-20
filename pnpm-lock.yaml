@@ -251,6 +251,9 @@ importers:
       '@arrhub/media-anime':
         specifier: workspace:*
         version: link:../../packages/media-anime
+      '@arrhub/media-files':
+        specifier: workspace:*
+        version: link:../../packages/media-files
       '@arrhub/media-film':
         specifier: workspace:*
         version: link:../../packages/media-film
@@ -474,6 +477,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/media-film:
     dependencies:
