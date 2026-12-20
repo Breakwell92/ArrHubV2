@@ -26,6 +26,11 @@
       "@arrhub/source": "./src/fakes/index.ts",
       "types": "./dist/fakes/index.d.ts",
       "default": "./dist/fakes/index.js"
+    },
+    "./testing": {
+      "@arrhub/source": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
     }
   },
   "files": [
