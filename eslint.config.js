@@ -30,6 +30,18 @@ export default defineConfig(
     plugins: { arrhub: { rules: { 'package-boundaries': packageBoundaries } } },
     rules: { 'arrhub/package-boundaries': 'error' },
   },
+  {
+    // Scripts that the browser runs as they are.
+    files: ['apps/web/{public,pwa}/**/*.js'],
+    languageOptions: {
+      globals: { ...globals.browser, ...globals.serviceworker, __FILES__: 'readonly' },
+    },
+  },
+  {
+    // Written by the shadcn-vue CLI, and kept as it writes them.
+    files: ['apps/web/src/components/ui/**'],
+    rules: { 'vue/multi-word-component-names': 'off', 'vue/require-default-prop': 'off' },
+  },
   { files: ['**/*.js'], extends: [ts.configs.disableTypeChecked] },
   prettier,
 );

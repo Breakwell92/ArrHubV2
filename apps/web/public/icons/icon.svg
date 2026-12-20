@@ -1,0 +1,8 @@
+<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <mask id="cut">
+    <rect width="512" height="512" fill="white" />
+    <path d="M256 256V36.6M256 256l190 109.7M256 256L66 365.7" stroke="black" stroke-width="14" stroke-linecap="round" />
+    <circle cx="256" cy="256" r="19.9" fill="black" />
+  </mask>
+  <path d="M256 36.6L446 365.7H66z" fill="#22c55e" mask="url(#cut)" />
+</svg>
