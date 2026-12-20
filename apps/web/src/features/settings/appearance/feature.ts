@@ -6,7 +6,7 @@ export default defineFeature({
     path: 'appearance',
     label: 'Appearance',
     icon: DropletIcon,
-    order: 10,
+    order: 60,
     component: () => import('./AppearanceSettings.vue'),
   },
 });

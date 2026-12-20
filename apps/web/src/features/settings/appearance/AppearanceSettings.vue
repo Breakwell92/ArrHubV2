@@ -33,7 +33,7 @@ const chosenClass = 'ring-2 ring-foreground ring-offset-2 ring-offset-card';
 <template>
   <Card>
     <CardHeader>
-      <CardTitle as="h2">Appearance</CardTitle>
+      <CardTitle><h2>Appearance</h2></CardTitle>
       <CardDescription>Theme and accent colour for ArrHub on this device.</CardDescription>
     </CardHeader>
     <CardContent class="flex flex-col gap-5">
