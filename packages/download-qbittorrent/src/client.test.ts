@@ -86,8 +86,10 @@ describe.each(['4.6.7', '5.0.5', '5.3.1'] as const)('with qBittorrent %s', (vers
       { index: 1, path: 'plain/notes.txt', sizeBytes: 11, wanted: true },
     ]);
     expect(await client.listByTag('grab-1')).toMatchObject([
-      { infoHash: plain.v1, status: 'paused', category: 'arrhub-film', tags: ['grab-1'] },
+      { infoHash: plain.v1, status: 'checking', category: 'arrhub-film', tags: ['grab-1'] },
     ]);
+    server.settle();
+    expect((await client.listByTag('grab-1'))[0]?.status).toBe('paused');
 
     await client.setWantedFiles(plain.v1, [1]);
     expect((await client.getFiles(plain.v1))?.map(({ wanted }) => wanted)).toEqual([false, true]);

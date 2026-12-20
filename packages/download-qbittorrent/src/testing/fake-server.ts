@@ -19,6 +19,8 @@ interface FakeTorrent {
   source: TestTorrent;
   hasMetadata: boolean;
   stopOnMetadata: boolean;
+  /** The state it reaches once qBittorrent has caught up. */
+  settlesTo?: string;
   priorities: number[];
   limits: Params;
 }
@@ -107,6 +109,19 @@ export class FakeQbittorrent {
       this.torrents.set(torrent.row.hash, torrent);
     }
     this.#applyMetadata(torrent);
+    // qBittorrent stops it by reloading it into libtorrent, which checks it again first.
+    if (torrent.row.state !== 'metaDL' && torrent.stopOnMetadata) {
+      torrent.settlesTo = torrent.row.state;
+      torrent.row.state = 'checkingResumeData';
+    }
+  }
+
+  /** Finishes the checks that follow metadata. */
+  settle(): void {
+    for (const torrent of this.torrents.values()) {
+      if (torrent.settlesTo) torrent.row.state = torrent.settlesTo;
+      delete torrent.settlesTo;
+    }
   }
 
   update(v1: string, change: Partial<Torrent>): void {

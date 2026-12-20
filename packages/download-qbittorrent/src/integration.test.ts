@@ -19,6 +19,9 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
   const peer = at(peerUrl);
   const run = randomBytes(4).toString('hex');
   const tag = `grab-${run}`;
+  // A test of its own, so a torrent left by a failed test doesn't fail the next one too.
+  const hybridTag = `hybrid-${run}`;
+  const fileTag = `file-${run}`;
   const category = `arrhub-${run}`;
   const plain = makeTorrent(`plain-${run}`);
   const hybrid = makeHybridTorrent(`hybrid-${run}`);
@@ -42,11 +45,11 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
       await peer.remove(hash, { deleteData: true });
     }
     await raw(clientUrl, 'torrents/removeCategories', { categories: category });
-    await raw(clientUrl, 'torrents/deleteTags', { tags: tag });
+    await raw(clientUrl, 'torrents/deleteTags', { tags: [tag, hybridTag, fileTag].join(',') });
   }, 30_000);
 
   /** The peer has the torrent but none of its files, which is enough to pass on the metadata. */
-  async function addFromPeer(torrent: TestTorrent): Promise<string> {
+  async function addFromPeer(torrent: TestTorrent, tags = [tag]): Promise<string> {
     added.push(torrent.v1);
     await peer.add({
       source: { kind: 'file', content: torrent.content },
@@ -57,7 +60,7 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
       source: { kind: 'magnet', magnetUri: `${torrent.magnetUri}&x.pe=${peerAddress}` },
       mode: 'metadata_only',
       category,
-      tags: [tag],
+      tags,
     });
     expect(alreadyPresent).toBe(false);
     // `add` may already return a hybrid's later id, so always use the hash from the magnet link.
@@ -85,8 +88,10 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
     const files = await client.getFiles(hash, { waitMs: 90_000 });
     expect(files).toEqual(plain.files.map((file, index) => ({ ...file, index, wanted: true })));
     expect(await client.listByTag(tag)).toMatchObject([
-      { infoHash: hash, status: 'paused', category, tags: [tag], savePath: '/downloads' },
+      { infoHash: hash, category, tags: [tag], savePath: '/downloads' },
     ]);
+    // qBittorrent stops it by reloading it, and checks it again before it shows as stopped.
+    await settles(/^paused$/);
 
     await client.setWantedFiles(hash, [1]);
     expect((await client.getFiles(hash))?.map(({ wanted }) => wanted)).toEqual([false, true]);
@@ -100,9 +105,7 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
     expect((await client.listByTag(tag))[0]?.tags).toEqual([tag]);
 
     await client.start(hash);
-    await expect
-      .poll(async () => (await client.listByTag(tag))[0]?.status, { timeout: 10_000 })
-      .toMatch(/^(downloading|stalled)$/);
+    await settles(/^(downloading|stalled)$/);
 
     const again = await client.add({
       source: { kind: 'file', content: plain.content },
@@ -115,12 +118,13 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
   }, 120_000);
 
   it('still finds a hybrid torrent by the hash it was added with', async () => {
-    const hash = await addFromPeer(hybrid);
+    const hash = await addFromPeer(hybrid, [hybridTag]);
     expect(await client.getFiles(hash, { waitMs: 90_000 })).toEqual([
       { ...hybrid.files[0], index: 0, wanted: true },
     ]);
+    await settles(/^paused$/, hybridTag);
     await client.remove(hash, { deleteData: true });
-    expect(await client.listByTag(tag)).toEqual([]);
+    expect(await client.listByTag(hybridTag)).toEqual([]);
   }, 120_000);
 
   it('gives up on metadata that never arrives', async () => {
@@ -139,11 +143,9 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
   it('stops a torrent file at once, and rejects a broken one', async () => {
     const { content, v1 } = makeTorrent(`file-${run}`);
     added.push(v1);
-    await client.add({ source: { kind: 'file', content }, mode: 'metadata_only', tags: [tag] });
+    await client.add({ source: { kind: 'file', content }, mode: 'metadata_only', tags: [fileTag] });
     expect(await client.getFiles(v1)).toHaveLength(2);
-    await expect
-      .poll(async () => (await client.listByTag(tag))[0]?.status, { timeout: 10_000 })
-      .toBe('paused');
+    await settles(/^paused$/, fileTag);
     await client.remove(v1, { deleteData: true });
 
     // It has an info hash, but nothing else a torrent needs.
@@ -152,6 +154,26 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
       client.add({ source: { kind: 'file', content: broken }, mode: 'start', tags: [tag] }),
     ).rejects.toMatchObject({ kind: 'bad_response' });
   }, 30_000);
+
+  /** Waits for the tag's one torrent to reach a status, and names qBittorrent's states if not. */
+  async function settles(status: RegExp, byTag = tag): Promise<void> {
+    const end = Date.now() + 30_000;
+    let seen: string[] = [];
+    while (Date.now() < end) {
+      const statuses = (await client.listByTag(byTag)).map((item) => item.status);
+      if (statuses.length === 1 && status.test(statuses[0] ?? '')) {
+        // Shows in the CI log what qBittorrent went through on the way.
+        if (seen.length > 0) console.info(`${byTag} was ${seen.join(', ')} first`);
+        return;
+      }
+      const { body } = await raw(clientUrl ?? '', 'torrents/info');
+      seen = (JSON.parse(body) as { hash: string; state: string }[]).map(
+        (torrent) => `${torrent.hash.slice(0, 8)}: ${torrent.state}`,
+      );
+      await sleep(250);
+    }
+    throw new Error(`${byTag} never reached ${String(status)}. States: ${seen.join(', ')}`);
+  }
 
   it('reports the network interface', async () => {
     expect(await client.getNetworkBinding()).toEqual({ interfaceName: 'eth0', isUp: true });
