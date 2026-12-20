@@ -1,0 +1,125 @@
+// A server with the queue, history, film library and a fake qBittorrent, for the tests of both.
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { IndexerIdSchema, InfoHashSchema } from '@arrhub/contracts';
+import type { SearchTarget, ServerEvent } from '@arrhub/contracts';
+import { FakeDownloadClient } from '@arrhub/contracts/fakes';
+import { grabTag } from '@arrhub/search';
+import { asAdmin, createTestApp } from '../../testing/app.js';
+import { createDownloadClientFeature } from '../download-client/index.js';
+import history from '../history/index.js';
+import library from '../library/index.js';
+import { generalSettingsKey } from './importer.js';
+import { createQueueFeature } from './index.js';
+
+export const hash = InfoHashSchema.parse('5d3f4a2b1c0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a');
+const releaseName = 'Heat.1995.1080p.BluRay.x264-GRP';
+
+/** Nothing here reaches the network: qBittorrent is a fake, and the folders are temporary. */
+export const startQueueServer = async (cleanups: (() => unknown)[]) => {
+  const folder = await mkdtemp(join(tmpdir(), 'arrhub-queue-'));
+  cleanups.push(() => rm(folder, { recursive: true, force: true }));
+  const downloads = join(folder, 'downloads');
+  const library_ = join(folder, 'library');
+  const client = new FakeDownloadClient();
+  const searches: SearchTarget[] = [];
+  const events: ServerEvent[] = [];
+  const server = await createTestApp({
+    config: { mediaRoots: [library_] },
+    features: {
+      'download-client': createDownloadClientFeature(() => ({
+        client,
+        vpn: { check: () => Promise.resolve({ ok: true, message: 'Bound', checkedHere: true }) },
+      })),
+      history,
+      library,
+      queue: (context) => {
+        context.events.subscribe(({ event }) => events.push(event));
+        return createQueueFeature({ searchAgain: (target) => searches.push(target) })(context);
+      },
+    },
+  });
+  const { app, database } = server;
+  cleanups.push(() => app.close());
+
+  const send = async (method: 'GET' | 'PATCH' | 'DELETE', url: string, payload?: object) => {
+    const response = await app.inject({
+      method,
+      url,
+      headers: asAdmin,
+      ...(payload && { payload }),
+    });
+    const body: unknown = response.body === '' ? undefined : response.json();
+    return { status: response.statusCode, body };
+  };
+  await send('PATCH', '/api/download-client', { baseUrl: 'http://127.0.0.1:8080' });
+  database.settings.set(generalSettingsKey, {
+    pathMappings: [{ downloadClientPath: '/data/torrents', serverPath: downloads }],
+    mediaFolders: [{ mediaType: 'film', path: join(library_, 'Films') }],
+  });
+
+  const title = database.titles.create({
+    mediaType: 'film',
+    title: 'Heat',
+    year: 1995,
+    alternativeTitles: [],
+    externalIds: { tmdb: '949' },
+    monitored: true,
+    waitForMatch: false,
+  });
+  const release = database.releases.record({
+    parsed: {
+      rawTitle: releaseName,
+      title: 'Heat',
+      year: 1995,
+      alternativeTitles: [],
+      seasons: [],
+      episodes: [],
+      absoluteEpisodes: [],
+      complete: false,
+      quality: 'bluray-1080p',
+      audioLanguages: [],
+      subtitleLanguages: [],
+      languageTokens: [],
+      proper: false,
+      repack: false,
+    },
+    titleId: title.id,
+    releaseName,
+    indexerId: IndexerIdSchema.parse('00000000-0000-4000-8000-00000000000a'),
+    downloadUrl: `magnet:?xt=urn:btih:${hash}`,
+    infoHash: hash,
+    sizeBytes: 10,
+    categories: [2000],
+    attributes: {},
+  });
+  const grab = database.grabs.create({
+    titleId: title.id,
+    releaseId: release.id,
+    magnetUri: `magnet:?xt=urn:btih:${hash}`,
+    infoHash: hash,
+    status: 'sent',
+  });
+  await client.add({
+    source: { kind: 'magnet', magnetUri: `magnet:?xt=urn:btih:${hash}` },
+    mode: 'start',
+    category: 'arrhub-films',
+    tags: [grabTag(grab.id)],
+  });
+  const files = [
+    { path: `${releaseName}/${releaseName}.mkv`, sizeBytes: 9 },
+    { path: `${releaseName}/${releaseName}.sample.mkv`, sizeBytes: 1 },
+  ];
+  client.setFiles(hash, files);
+  client.update(hash, { torrentName: releaseName, savePath: '/data/torrents', progress: 0.2 });
+  for (const file of files) {
+    const path = join(downloads, ...file.path.split('/'));
+    await mkdir(join(path, '..'), { recursive: true });
+    await writeFile(path, 'video');
+  }
+  const finish = () => {
+    client.update(hash, { status: 'seeding', progress: 1, sizeBytes: 10, downloadedBytes: 10 });
+  };
+  return { ...server, send, client, events, searches, title, grab, library: library_, finish };
+};

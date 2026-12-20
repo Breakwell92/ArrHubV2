@@ -242,6 +242,9 @@ importers:
       '@arrhub/download-qbittorrent':
         specifier: workspace:*
         version: link:../../packages/download-qbittorrent
+      '@arrhub/importer':
+        specifier: workspace:*
+        version: link:../../packages/importer
       '@arrhub/indexers':
         specifier: workspace:*
         version: link:../../packages/indexers
@@ -404,6 +407,13 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@arrhub/search':
+        specifier: workspace:*
+        version: link:../search
+    devDependencies:
+      '@arrhub/db':
+        specifier: workspace:*
+        version: link:../db
 
   packages/indexers:
     dependencies:

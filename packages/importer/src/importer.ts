@@ -1,0 +1,572 @@
+// Watches ArrHub's torrents, and imports each one that finishes. Nothing here knows one media type
+// from another: the media module chooses and names the files.
+import { randomUUID } from 'node:crypto';
+import { rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ImportResultIdSchema, PluginError } from '@arrhub/contracts';
+import type {
+  CallOptions,
+  DownloadClient,
+  DownloadItem,
+  DownloadItemId,
+  Grab,
+  ImportResult,
+  ImportStatus,
+  LanguageStageRelease,
+  LanguageVerdict,
+  QueueItem,
+  Release,
+  SearchTarget,
+  TorrentStatus,
+} from '@arrhub/contracts';
+import { grabTag } from '@arrhub/search';
+import { continueImport } from './hook.js';
+import type {
+  ImportCandidate,
+  PostImportDecision,
+  PostImportHook,
+  PostImportInput,
+} from './hook.js';
+import { inside, mapPath, strictlyInside } from './paths.js';
+import type { ImporterDeps, ImporterSettings } from './ports.js';
+import { placeFile } from './transfer.js';
+
+/** A failed import is tried again after this long, in case the cause has gone. */
+export const retryFailedMs = 60 * 60_000;
+
+/** An import that can't go ahead, with a message to show. */
+class ImportProblem extends Error {
+  constructor(
+    message: string,
+    readonly status: Extract<ImportStatus, 'failed' | 'skipped'> = 'failed',
+  ) {
+    super(message);
+  }
+}
+
+const problem = (message: string, status?: 'failed' | 'skipped'): never => {
+  throw new ImportProblem(message, status);
+};
+
+/** A remove that can't go ahead. */
+export class QueueError extends Error {
+  override readonly name = 'QueueError';
+
+  constructor(
+    readonly kind: 'not_found' | 'unreachable',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error && error.message ? error.message : 'Something went wrong';
+
+// qBittorrent reports both as finished: `complete` has also stopped seeding.
+const isFinished = ({ status }: TorrentStatus) => status === 'seeding' || status === 'complete';
+
+const sameHash = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+interface Live {
+  downloadBytesPerSecond: number;
+  etaSeconds?: number;
+}
+
+interface Plan {
+  input: PostImportInput;
+  root: string;
+}
+
+export class Importer {
+  readonly #deps: ImporterDeps;
+  readonly #live = new Map<DownloadItemId, Live>();
+  #clientFailing = false;
+  #hook: PostImportHook;
+
+  constructor(deps: ImporterDeps) {
+    this.#deps = deps;
+    this.#hook = deps.hook ?? continueImport;
+  }
+
+  /** Replaces the post-import hook. The language engine's stage 5 calls this in phase 2. */
+  useHook(hook: PostImportHook): void {
+    this.#hook = hook;
+  }
+
+  get #now(): Date {
+    return this.#deps.now?.() ?? new Date();
+  }
+
+  /**
+   * Reads every torrent of a grab still downloading, updates its download items, imports those
+   * that have finished, and sends what changed on the events stream.
+   */
+  async poll(options: CallOptions = {}): Promise<void> {
+    const client = this.#deps.client();
+    if (!client) return;
+    for (const grab of this.#deps.store.grabs.list({ status: 'sent' })) {
+      options.signal?.throwIfAborted();
+      let torrents: TorrentStatus[];
+      try {
+        torrents = await client.listByTag(grabTag(grab.id), options);
+      } catch (error) {
+        if (!(error instanceof PluginError)) throw error;
+        // Once, not every few seconds while it is down.
+        if (!this.#clientFailing)
+          this.#deps.log?.warn({ err: error }, 'qBittorrent did not answer');
+        this.#clientFailing = true;
+        return;
+      }
+      this.#clientFailing = false;
+      await this.#pollGrab(grab, torrents, client, options);
+    }
+  }
+
+  /** Imports a held download, without asking the post-import hook again. */
+  async resume(
+    downloadItemId: DownloadItemId,
+    options: CallOptions & { verdict?: LanguageVerdict } = {},
+  ): Promise<ImportResult | undefined> {
+    const { store } = this.#deps;
+    const item =
+      store.downloads.get(downloadItemId) ?? fail('not_found', 'No such download in the queue');
+    const client = this.#deps.client() ?? fail('unreachable', 'No download client is set up');
+    const torrent = (await client.listByTag(grabTag(item.grabId), options)).find((t) =>
+      sameHash(t.infoHash, item.infoHash),
+    );
+    if (!torrent) return fail('not_found', 'The torrent is no longer in qBittorrent');
+    return this.#import(item, torrent, client, options, { resume: true, verdict: options.verdict });
+  }
+
+  /** A download as the queue shows it. */
+  queueItem(item: DownloadItem): QueueItem {
+    const { store } = this.#deps;
+    const live = this.#live.get(item.id);
+    const record = store.imports.get(item.id);
+    return {
+      ...item,
+      titleName: store.titles.get(item.titleId)?.title ?? item.torrentName,
+      downloadBytesPerSecond: live?.downloadBytesPerSecond ?? 0,
+      ...(live?.etaSeconds !== undefined && { etaSeconds: live.etaSeconds }),
+      ...(record && 'result' in record && { importResult: record.result }),
+    };
+  }
+
+  /**
+   * Removes a download from qBittorrent with its data, and from the queue. The library keeps
+   * what was imported: those files are links or copies. Only a torrent that carries the grab's
+   * tag is touched, so one that Radarr or Sonarr added never is.
+   */
+  async remove(
+    downloadItemId: DownloadItemId,
+    choices: { blocklist?: boolean; searchAgain?: boolean },
+    options: CallOptions = {},
+  ): Promise<void> {
+    const { store, events } = this.#deps;
+    const item =
+      store.downloads.get(downloadItemId) ?? fail('not_found', 'No such download in the queue');
+    const client = this.#deps.client();
+    if (client) {
+      try {
+        const tagged = await client.listByTag(grabTag(item.grabId), options);
+        if (tagged.some((torrent) => sameHash(torrent.infoHash, item.infoHash))) {
+          await client.remove(item.infoHash, { ...options, deleteData: true });
+        }
+      } catch (error) {
+        if (error instanceof PluginError) fail('unreachable', error.message);
+        throw error;
+      }
+    }
+    const release = store.releases.get(item.releaseId);
+    store.transaction(() => {
+      if (choices.blocklist && release) {
+        store.blocklist.add({
+          releaseId: release.id,
+          releaseName: release.releaseName,
+          titleId: item.titleId,
+          reason: 'manual',
+        });
+        store.history.add({
+          type: 'blocklisted',
+          titleId: item.titleId,
+          releaseId: release.id,
+          grabId: item.grabId,
+          message: `Blocklisted ${release.releaseName}`,
+        });
+      }
+      const grab = store.grabs.get(item.grabId);
+      if (grab?.status === 'sent') {
+        store.grabs.update(grab.id, { status: 'failed', error: 'Removed from the queue' });
+      }
+      store.downloads.delete(item.id);
+    });
+    this.#live.delete(item.id);
+    events.publish({ type: 'queue_progress', items: [], removed: [item.id] });
+    if (choices.searchAgain) this.#deps.searchAgain(this.#targetOf(item, release));
+  }
+
+  async #pollGrab(
+    grab: Grab,
+    torrents: readonly TorrentStatus[],
+    client: DownloadClient,
+    options: CallOptions,
+  ): Promise<void> {
+    const { store } = this.#deps;
+    const { pathMappings } = this.#deps.settings();
+    const changed = new Map<DownloadItemId, DownloadItem>();
+    const items = store.downloads.list({ grabId: grab.id });
+
+    for (const torrent of torrents) {
+      const existing = items.find((item) => sameHash(item.infoHash, torrent.infoHash));
+      if (existing?.status === 'imported') continue;
+      const before = existing && JSON.stringify(this.queueItem(existing));
+      const fields = {
+        torrentName: torrent.torrentName,
+        sizeBytes: torrent.sizeBytes,
+        downloadedBytes: torrent.downloadedBytes,
+        progress: torrent.progress,
+        seeders: torrent.seeders,
+        leechers: torrent.leechers,
+        status: torrent.status,
+        downloadPath: mapPath(torrent.contentPath ?? torrent.savePath, pathMappings),
+        error: torrent.error ?? this.#importMessage(existing),
+      };
+      let item: DownloadItem;
+      if (existing) {
+        const same = Object.entries(fields).every(
+          ([key, value]) => existing[key as keyof DownloadItem] === value,
+        );
+        item = same
+          ? existing
+          : (store.downloads.update(existing.id, nullsFor(fields)) ?? existing);
+      } else {
+        item = store.downloads.create({
+          ...withoutUndefined(fields),
+          grabId: grab.id,
+          titleId: grab.titleId,
+          releaseId: grab.releaseId,
+          infoHash: torrent.infoHash,
+        });
+      }
+      this.#live.set(item.id, {
+        downloadBytesPerSecond: torrent.downloadBytesPerSecond,
+        ...(torrent.etaSeconds !== undefined && { etaSeconds: torrent.etaSeconds }),
+      });
+      if (torrent.status === 'error' && existing?.status !== 'error') {
+        store.history.add({
+          type: 'download_failed',
+          titleId: item.titleId,
+          releaseId: item.releaseId,
+          grabId: grab.id,
+          message: `${item.torrentName}: ${torrent.error ?? 'qBittorrent reported an error'}`,
+        });
+      }
+      if (isFinished(torrent) && this.#shouldImport(item)) {
+        await this.#import(item, torrent, client, options);
+        item = store.downloads.get(item.id) ?? item;
+      }
+      if (before !== JSON.stringify(this.queueItem(item))) changed.set(item.id, item);
+    }
+
+    // Removed in qBittorrent before it was imported.
+    for (const item of items) {
+      if (item.status === 'imported' || item.status === 'error') continue;
+      if (torrents.some((torrent) => sameHash(torrent.infoHash, item.infoHash))) continue;
+      const message = 'The torrent is no longer in qBittorrent';
+      const gone = store.downloads.update(item.id, { status: 'error', error: message }) ?? item;
+      store.history.add({
+        type: 'download_failed',
+        titleId: item.titleId,
+        releaseId: item.releaseId,
+        grabId: grab.id,
+        message: `${item.torrentName}: ${message}`,
+      });
+      changed.set(item.id, gone);
+    }
+
+    const now = store.downloads.list({ grabId: grab.id });
+    if (now.length > 0 && now.every(({ status }) => status === 'imported')) {
+      store.grabs.update(grab.id, { status: 'grabbed' });
+    } else if (torrents.length === 0 && now.length > 0) {
+      // A torrent in qBittorrent may recover from an error, but one that is gone won't.
+      store.grabs.update(grab.id, {
+        status: 'failed',
+        error: 'The torrent is no longer in qBittorrent',
+      });
+    }
+    if (changed.size > 0) {
+      this.#deps.events.publish({
+        type: 'queue_progress',
+        items: [...changed.values()].map((item) => this.queueItem(item)),
+        removed: [],
+      });
+    }
+  }
+
+  /** Not while held, nor once it has ended, except a failure that is old enough to try again. */
+  #shouldImport(item: DownloadItem): boolean {
+    const record = this.#deps.store.imports.get(item.id);
+    if (!record) return true;
+    if (!('result' in record) || record.result.status !== 'failed') return false;
+    return this.#now.getTime() - Date.parse(record.updatedAt) >= retryFailedMs;
+  }
+
+  #importMessage(item: DownloadItem | undefined): string | undefined {
+    const record = item && this.#deps.store.imports.get(item.id);
+    if (!record) return undefined;
+    if (!('result' in record)) return `Import paused: ${record.heldReason}`;
+    return record.result.error && `Import failed: ${record.result.error}`;
+  }
+
+  async #import(
+    item: DownloadItem,
+    torrent: TorrentStatus,
+    client: DownloadClient,
+    options: CallOptions,
+    resumed?: { resume: true; verdict: LanguageVerdict | undefined },
+  ): Promise<ImportResult | undefined> {
+    const { store, log } = this.#deps;
+    const settings = this.#deps.settings();
+    let plan: Plan;
+    try {
+      plan = await this.#plan(item, torrent, client, settings, options);
+    } catch (error) {
+      return this.#end(item, error);
+    }
+    let verdict = resumed?.verdict;
+    if (!resumed) {
+      let decision: PostImportDecision;
+      try {
+        decision = await this.#hook(plan.input, options);
+      } catch (error) {
+        return this.#end(item, error);
+      }
+      if (decision.action === 'pause') {
+        store.transaction(() => {
+          store.imports.hold(item.id, decision.reason);
+          store.downloads.update(item.id, { error: `Import paused: ${decision.reason}` });
+        });
+        log?.info({ downloadItemId: item.id, reason: decision.reason }, 'import paused');
+        return undefined;
+      }
+      verdict = decision.verdict;
+    }
+
+    const { files } = plan.input;
+    try {
+      for (const file of files) {
+        await placeFile(file.sourcePath, file.destinationPath, this.#deps.fileSystem);
+      }
+    } catch (error) {
+      return this.#end(item, error);
+    }
+    const superseded = this.#record(plan, verdict);
+    await this.#deleteSuperseded(superseded, files, settings);
+    return this.#end(item, undefined, { files, verdict });
+  }
+
+  /** Chooses and names the files, and checks each source is there. */
+  async #plan(
+    item: DownloadItem,
+    torrent: TorrentStatus,
+    client: DownloadClient,
+    settings: ImporterSettings,
+    options: CallOptions,
+  ): Promise<Plan> {
+    const { store, modules } = this.#deps;
+    const title =
+      store.titles.get(item.titleId) ?? problem('The title is no longer in the library');
+    const module =
+      modules.get(title.mediaType) ?? problem(`Importing ${title.mediaType} is not built yet`);
+    const release = store.releases.get(item.releaseId) ?? problem('The release is not known');
+    const files =
+      (await client.getFiles(item.infoHash, options)) ??
+      problem('qBittorrent has no file list for this torrent');
+    const libraryItem = { title, episodes: store.episodes.listByTitle(title.id) };
+    const chosen = module.selectFiles(
+      files.filter(({ wanted }) => wanted),
+      libraryItem,
+    );
+    if (chosen.length === 0) problem('The download has no files worth importing', 'skipped');
+
+    const root =
+      title.rootFolder ??
+      settings.rootFolder(title.mediaType) ??
+      problem(`There is no root folder for this title, nor a ${title.mediaType} media folder`);
+    if (!settings.mediaRoots.some((mediaRoot) => inside(mediaRoot, root))) {
+      problem(`The root folder ${root} is not inside a media root, so nothing is written there`);
+    }
+    const savePath = mapPath(torrent.savePath, settings.pathMappings);
+    const candidates: ImportCandidate[] = [];
+    for (const { file, episodes } of chosen) {
+      const sourcePath = join(savePath, ...file.path.split('/'));
+      if (!strictlyInside(savePath, sourcePath)) problem(`${file.path} is outside the download`);
+      const named = module.buildPath({
+        file,
+        episodes,
+        item: libraryItem,
+        release: release.parsed,
+      });
+      const destinationPath = join(root, ...named.split('/'));
+      if (!strictlyInside(root, destinationPath)) problem(`${named} is outside the root folder`);
+      if (candidates.some((other) => other.destinationPath === destinationPath)) {
+        problem(`Two files would both be named ${named}`);
+      }
+      const found = await stat(sourcePath).catch(() =>
+        problem(
+          `${sourcePath} is not there. If qBittorrent sees its files under another path, add a path mapping`,
+        ),
+      );
+      candidates.push({ sourcePath, destinationPath, sizeBytes: found.size, episodes });
+    }
+    // Without its link, which can hold an indexer key.
+    const safeRelease: Partial<Release> = { ...release };
+    delete safeRelease.downloadUrl;
+    return {
+      input: {
+        title,
+        release: safeRelease as LanguageStageRelease,
+        download: item,
+        files: candidates,
+      },
+      root,
+    };
+  }
+
+  /** Records the files in the library, and returns the paths of the files they replace. */
+  #record({ input }: Plan, verdict: LanguageVerdict | undefined): string[] {
+    const { store } = this.#deps;
+    const { title, release, files } = input;
+    const destinations = new Set(files.map(({ destinationPath }) => destinationPath));
+    return store.transaction(() => {
+      const superseded: string[] = [];
+      for (const old of store.files.listByTitle(title.id)) {
+        if (destinations.has(old.path)) continue;
+        const overlaps = files.some(({ episodes }) =>
+          episodes.length === 0
+            ? old.episodeIds.length === 0
+            : episodes.some(({ id }) => old.episodeIds.includes(id)),
+        );
+        if (!overlaps) continue;
+        store.files.delete(old.id);
+        superseded.push(old.path);
+      }
+      for (const file of files) {
+        const record = {
+          titleId: title.id,
+          episodeIds: file.episodes.map(({ id }) => id),
+          path: file.destinationPath,
+          sizeBytes: file.sizeBytes,
+          quality: release.parsed.quality ?? null,
+          releaseGroup: release.parsed.releaseGroup ?? null,
+          releaseId: release.id,
+          verdict: verdict ?? null,
+        };
+        const existing = store.files.findByPath(file.destinationPath);
+        if (existing) store.files.update(existing.id, record);
+        else store.files.create(withoutUndefined(nullsToUndefined(record)));
+      }
+      return superseded;
+    });
+  }
+
+  /** Only inside a media root, and never a file just imported from. */
+  async #deleteSuperseded(
+    paths: readonly string[],
+    files: readonly ImportCandidate[],
+    { mediaRoots }: ImporterSettings,
+  ): Promise<void> {
+    for (const path of paths) {
+      if (!mediaRoots.some((root) => strictlyInside(root, path))) continue;
+      if (files.some(({ sourcePath }) => sourcePath === path)) continue;
+      await rm(path, { force: true }).catch((error: unknown) => {
+        this.#deps.log?.warn({ err: error, path }, 'a replaced library file was not deleted');
+      });
+    }
+  }
+
+  /** Stores how the import ended, writes its history, and announces it. */
+  #end(
+    item: DownloadItem,
+    error: unknown,
+    done?: { files: readonly ImportCandidate[]; verdict: LanguageVerdict | undefined },
+  ): ImportResult {
+    const { store, events } = this.#deps;
+    const status: ImportStatus = done
+      ? 'imported'
+      : error instanceof ImportProblem
+        ? error.status
+        : 'failed';
+    const message = done ? undefined : messageOf(error);
+    const result: ImportResult = {
+      id: ImportResultIdSchema.parse(randomUUID()),
+      downloadItemId: item.id,
+      grabId: item.grabId,
+      titleId: item.titleId,
+      status,
+      files: (done?.files ?? []).map(({ sourcePath, destinationPath, sizeBytes }) => ({
+        sourcePath,
+        destinationPath,
+        sizeBytes,
+      })),
+      ...(done?.verdict && { verdict: done.verdict }),
+      ...(message !== undefined && { error: message }),
+      createdAt: this.#now.toISOString(),
+    };
+    const count = result.files.length;
+    store.transaction(() => {
+      store.imports.finish(result);
+      store.downloads.update(
+        item.id,
+        done ? { status: 'imported', error: null } : { error: `Import failed: ${message ?? ''}` },
+      );
+      store.history.add({
+        type: done ? 'imported' : 'import_failed',
+        titleId: item.titleId,
+        releaseId: item.releaseId,
+        grabId: item.grabId,
+        message: done
+          ? `Imported ${String(count)} ${count === 1 ? 'file' : 'files'} from ${item.torrentName}`
+          : `${item.torrentName}: ${message ?? 'the import failed'}`,
+      });
+    });
+    events.publish({ type: 'import_done', result });
+    return result;
+  }
+
+  /** The narrowest search that covers the release: its episode, its season, or the title. */
+  #targetOf(item: DownloadItem, release: Release | undefined): SearchTarget {
+    const target: SearchTarget = { titleId: item.titleId };
+    if (!release) return target;
+    const { seasons, episodes } = release.parsed;
+    if (seasons.length === 1 && episodes.length === 1) {
+      const episode = this.#deps.store.episodes
+        .listByTitle(item.titleId)
+        .find((e) => e.seasonNumber === seasons[0] && e.episodeNumber === episodes[0]);
+      if (episode) return { ...target, episodeId: episode.id };
+    }
+    return release.seasonId ? { ...target, seasonId: release.seasonId } : target;
+  }
+}
+
+function fail(kind: QueueError['kind'], message: string): never {
+  throw new QueueError(kind, message);
+}
+
+/** For a patch, where null clears a field and undefined keeps it. */
+function nullsFor<T extends object>(fields: T): { [K in keyof T]: T[K] | null } {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, value ?? null])) as {
+    [K in keyof T]: T[K] | null;
+  };
+}
+
+function nullsToUndefined<T extends object>(fields: T): { [K in keyof T]: Exclude<T[K], null> } {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key, value ?? undefined]),
+  ) as { [K in keyof T]: Exclude<T[K], null> };
+}
+
+function withoutUndefined<T extends object>(fields: T): T {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as T;
+}

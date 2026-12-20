@@ -4,6 +4,7 @@ import { AttentionRepository } from './attention.js';
 import { CacheRepository } from './cache.js';
 import { BlocklistRepository, DownloadItemRepository, GrabRepository } from './downloads.js';
 import { EpisodeRepository, SeasonRepository } from './episodes.js';
+import { ImportRepository } from './imports.js';
 import { IndexerRepository } from './indexers.js';
 import { HistoryRepository, MediaFileRepository } from './library.js';
 import { QualityProfileRepository } from './quality.js';
@@ -30,6 +31,7 @@ export const createRepositories = (context: Context) => ({
   grabs: new GrabRepository(context),
   downloads: new DownloadItemRepository(context),
   blocklist: new BlocklistRepository(context),
+  imports: new ImportRepository(context),
   attention: new AttentionRepository(context),
   reputation: new ReputationRepository(context),
   cache: new CacheRepository(context),
