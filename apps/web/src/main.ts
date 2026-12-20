@@ -1,5 +1,17 @@
+import { createPinia } from 'pinia';
 import { createApp } from 'vue';
-import App from './App.vue';
+import { createWebHistory } from 'vue-router';
+import '@fontsource/ubuntu/400.css';
+import '@fontsource/ubuntu/500.css';
+import '@fontsource/ubuntu/700.css';
+import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/space-grotesk/wght.css';
+import './theme/theme.css';
+import { onSignedOut } from './api';
+import App from './app/App.vue';
+import { startUpdates } from './app/updates';
+import { createAppRouter } from './router';
+import { startTheme } from './theme/theme';
 
 // `pnpm --filter web dev:mock`. Vite drops this from every other build.
 if (import.meta.env.MODE === 'mock') {
@@ -7,4 +19,15 @@ if (import.meta.env.MODE === 'mock') {
   await startMockApi();
 }
 
-createApp(App).mount('#app');
+startTheme();
+
+const router = createAppRouter(createWebHistory());
+
+onSignedOut(() => {
+  const { name, fullPath } = router.currentRoute.value;
+  if (name !== 'sign-in') void router.push({ name: 'sign-in', query: { next: fullPath } });
+});
+
+startUpdates(router);
+
+createApp(App).use(createPinia()).use(router).mount('#app');
