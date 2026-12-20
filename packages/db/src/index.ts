@@ -4,6 +4,7 @@ export type { Database } from './database.js';
 export { seedDatabase } from './seed.js';
 export type { NewDevice, NewDeviceToken } from './repositories/access.js';
 export type { NewAttentionItem } from './repositories/attention.js';
+export type { CacheValue } from './repositories/cache.js';
 export type { NewBlocklistEntry, NewDownloadItem, NewGrab } from './repositories/downloads.js';
 export type { EpisodeInput, SeasonInput } from './repositories/episodes.js';
 export type { Repositories } from './repositories/index.js';

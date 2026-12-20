@@ -10,7 +10,7 @@ Every setting can be an environment variable or a key in a JSON file. The variab
 
 | Variable               | In the file    | Default                                             | What it is                                                                                         |
 | ---------------------- | -------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `ARRHUB_DATA_DIR`      | `dataDir`      | `~/.local/share/arrhub`, or `%LOCALAPPDATA%\ArrHub` | Holds `arrhub.db` and `logs`                                                                       |
+| `ARRHUB_DATA_DIR`      | `dataDir`      | `~/.local/share/arrhub`, or `%LOCALAPPDATA%\ArrHub` | Holds `arrhub.db`, `logs` and `cache`                                                              |
 | `ARRHUB_HOST`          | `host`         | `0.0.0.0`                                           | The address to listen on                                                                           |
 | `ARRHUB_PORT`          | `port`         | `4848`                                              | The port to listen on                                                                              |
 | `ARRHUB_MEDIA_ROOTS`   | `mediaRoots`   | None                                                | The folders media may live in. In the variable, put `:` between them on Linux and `;` on Windows   |
@@ -77,6 +77,20 @@ The contract says which token a route needs. A device token is stored as its SHA
 ### Events
 
 `events.publish` sends an event to every open `/api/events` stream. The last 500 are kept for clients that reconnect. A client that missed more, or that was connected before a restart, is told to `resync`. `events.subscribe` listens inside the server.
+
+## Images
+
+Clients never call a metadata provider. A route that gives a client a provider's image address, such as a title's `posterUrl`, passes it through `imagePath` in `src/routes/images/image-address.ts` first. That returns an `/api/images/<id>` path, or undefined for an address the server won't fetch.
+
+`/api/images/:imageId` needs no token, because `<img>` can't send one. It is not an open proxy:
+
+- It only answers for ids that `imagePath` handed out. They are stored in the database for 6 months, and every new hand-out renews them.
+- `imagePath` only takes https addresses of known image hosts. Today that is TMDB's. To add a provider's, add its host and path to `knownImages`.
+- It follows no redirects, takes JPEG, PNG and WebP only, checks that the bytes are one, and refuses anything over 10 MB.
+
+Images are kept in `cache/images` in the data folder, 500 MB at most. The ones used longest ago go first, and one older than 90 days is fetched again. Anything that goes wrong answers 404, and the log says why.
+
+The same feature prunes expired entries from the database's `cache` table every 6 hours.
 
 ## Logs
 
