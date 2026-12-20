@@ -239,6 +239,9 @@ importers:
       '@arrhub/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@arrhub/download-qbittorrent':
+        specifier: workspace:*
+        version: link:../../packages/download-qbittorrent
       '@arrhub/media-film':
         specifier: workspace:*
         version: link:../../packages/media-film
