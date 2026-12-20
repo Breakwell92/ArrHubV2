@@ -21,6 +21,7 @@
     "test": "vitest run --root ../.. --project @arrhub/indexers"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "@rgrove/parse-xml": "^5.2.0"
   }
 }
