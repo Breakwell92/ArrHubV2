@@ -239,6 +239,9 @@ importers:
       '@arrhub/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@arrhub/indexers':
+        specifier: workspace:*
+        version: link:../../packages/indexers
       '@arrhub/metadata-tmdb':
         specifier: workspace:*
         version: link:../../packages/metadata-tmdb

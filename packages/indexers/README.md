@@ -1,7 +1,7 @@
 # @arrhub/indexers
 
-Indexer providers: Torznab, and Cardigann-style definitions for public sites. FlareSolverr and the
-indexer manager are to follow.
+Indexer providers: Torznab, and Cardigann-style definitions for public sites, and the indexer
+manager that searches them all at once. FlareSolverr is to follow.
 
 ## Torznab
 
@@ -182,3 +182,30 @@ set by hand to `all` or to ids such as `nyaasi,yts`. Never set it in CI.
 ```sh
 ARRHUB_LIVE_INDEXERS=nyaasi pnpm --filter @arrhub/indexers test
 ```
+
+## Indexer manager
+
+`IndexerManager` keeps one provider for each enabled indexer, so each keeps its own rate limit
+between searches, and searches them all at once.
+
+```ts
+const manager = new IndexerManager({ definitions, health: database.indexers });
+manager.sync(stored); // after every change: [{ indexer, apiKey }]
+const { results, searched, errors } = await manager.searchAll(query, { signal });
+```
+
+- **Sync.** A provider is rebuilt only when its kind, definition, address or key changes. A
+  disabled or deleted indexer is dropped. One that can't be built is left out and returned.
+- **searchAll** asks each provider for its capabilities, skips it when no category fits the
+  query's media type and platform, then searches. Every indexer runs at once with its own timeout,
+  60 seconds by default, which covers waiting for its rate limit. A failure becomes a `PluginError`
+  in `errors` and leaves the other results. `onOutcome` reports each indexer as it finishes.
+- **Cancelling** the signal cancels every indexer's call, and `searchAll` rejects with its reason.
+- **De-duplication** keeps the first of each torrent, in the order of the providers: the same info
+  hash, any case, or without one the same download link.
+- **Health.** With a `HealthStore`, each provider records how long each search and test took, and
+  each failure, including a timeout or a failure to read capabilities. A search the caller cancels
+  isn't counted. An unexpected error is stored as "the indexer failed in an unexpected way", so
+  what it said stays out.
+- `searchAll(providers, query)` also works on its own, such as on the providers in the server's
+  registry, which are the manager's.
