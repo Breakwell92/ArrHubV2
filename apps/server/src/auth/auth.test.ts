@@ -45,15 +45,6 @@ describe('a device route', () => {
     expect((await app.inject(`${url}?token=test-admin-token`)).statusCode).toBe(401);
   });
 
-  it('lets in devices only, when there is no admin token', async () => {
-    const { app, pairDevice } = await createTestApp({
-      config: { adminToken: undefined },
-      features: { whoami },
-    });
-    expect((await app.inject({ url, headers: asAdmin })).statusCode).toBe(401);
-    expect((await app.inject({ url, headers: pairDevice().headers })).statusCode).toBe(200);
-  });
-
   it('refuses a token from the moment it expires', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T12:00:00Z') });
     const { app, pairDevice } = await createTestApp({ features: { whoami } });

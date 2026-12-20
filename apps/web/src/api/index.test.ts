@@ -39,3 +39,13 @@ it('ignores a late refusal of an earlier token', async () => {
   expect(getDeviceToken()).toBe('new');
   expect(signedOut).not.toHaveBeenCalled();
 });
+
+it('sends no token to an open server, and stays signed in', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(() =>
+    Promise.resolve(Response.json({ status: 'ok' })),
+  );
+  vi.stubGlobal('fetch', fetch);
+  await api.system.status().catch(() => undefined);
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).has('Authorization')).toBe(false);
+  expect(signedOut).not.toHaveBeenCalled();
+});
