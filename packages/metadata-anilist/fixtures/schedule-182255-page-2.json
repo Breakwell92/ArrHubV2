@@ -1,0 +1,23 @@
+{
+  "data": {
+    "Media": {
+      "format": "TV",
+      "episodes": null,
+      "airingSchedule": {
+        "pageInfo": {
+          "hasNextPage": false
+        },
+        "nodes": [
+          {
+            "episode": 4,
+            "airingAt": 1770386400
+          },
+          {
+            "episode": 5,
+            "airingAt": 1770991200
+          }
+        ]
+      }
+    }
+  }
+}
