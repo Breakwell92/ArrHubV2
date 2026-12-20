@@ -5,7 +5,7 @@ import type { MediaType, Title } from '@arrhub/contracts';
 import { defineFeature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { filmLibrary } from './film/index.js';
-import { invalid, libraryTitle } from './kind.js';
+import { inside, invalid, libraryTitle } from './kind.js';
 import type { LibraryKind, LibraryKindFactory } from './kind.js';
 
 /** The media types the library serves. Series and anime add theirs here. */
@@ -17,12 +17,23 @@ const sortValue = {
   createdAt: (title: Title) => title.createdAt,
 };
 
-/** Deletes a title's files, and the folders they leave empty, but never the root folder. */
-const deleteFiles = async (paths: readonly string[], rootFolder: string | undefined) => {
+/**
+ * Deletes a title's files, and the folders they leave empty, but never the root folder or a media
+ * root. A file outside every media root is left alone, so a wrong path can't delete anything else.
+ */
+const deleteFiles = async (
+  paths: readonly string[],
+  rootFolder: string | undefined,
+  mediaRoots: readonly string[],
+) => {
+  const keep = [...mediaRoots, ...(rootFolder === undefined ? [] : [rootFolder])].map((folder) =>
+    resolve(folder),
+  );
   for (const path of paths.filter((file) => isAbsolute(file))) {
+    if (!mediaRoots.some((root) => inside(root, path) && resolve(root) !== resolve(path))) continue;
     await rm(path, { force: true });
     const folder = dirname(path);
-    if (rootFolder !== undefined && resolve(folder) === resolve(rootFolder)) continue;
+    if (keep.includes(resolve(folder))) continue;
     // Fails, as it should, while the folder still holds something.
     await rmdir(folder).catch(() => undefined);
   }
@@ -102,6 +113,7 @@ export default defineFeature((context) => {
     const title = titleOf(params.titleId);
     const files = database.files.listByTitle(title.id).map(({ path }) => path);
     if (!database.titles.delete(title.id)) fail(404, 'No such title');
-    if (query.deleteFiles === true) await deleteFiles(files, title.rootFolder);
+    if (query.deleteFiles === true)
+      await deleteFiles(files, title.rootFolder, context.config.mediaRoots);
   });
 });

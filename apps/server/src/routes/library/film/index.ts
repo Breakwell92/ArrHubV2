@@ -1,10 +1,10 @@
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { PluginError, problemTypes } from '@arrhub/contracts';
 import type { MetadataProvider, MetadataTitle, Title } from '@arrhub/contracts';
 import { createFilmModule, filmStatus, lookUpFilm, newFilm } from '@arrhub/media-film';
 import type { Registry } from '../../../registry/registry.js';
 import { fail } from '../../../app/problem.js';
-import { invalid, libraryTitle } from '../kind.js';
+import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
 
 /**
@@ -24,11 +24,6 @@ const tmdbFrom = (registry: Registry): MetadataProvider => {
     getChildren: async (ref, options) => provider().getChildren(ref, options),
     discover: async (request, options) => provider().discover(request, options),
   };
-};
-
-const inside = (root: string, path: string) => {
-  const between = relative(resolve(root), resolve(path));
-  return between === '' || (!between.startsWith('..') && !isAbsolute(between));
 };
 
 /** Films: the Radarr part of the library. Registers the film module. */

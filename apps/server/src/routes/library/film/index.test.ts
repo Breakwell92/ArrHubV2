@@ -207,8 +207,8 @@ describe('adding a film', () => {
 });
 
 describe('the library', () => {
-  const filled = async () => {
-    const server = await start();
+  const filled = async (mediaRoots: string[] = []) => {
+    const server = await start({ mediaRoots });
     const film = async (externalIds: object, monitored = true) =>
       (await server.add({ mediaType: 'film', externalIds, monitored })).body as LibraryTitleDetail;
     const theMatrix = await film({ tmdb: '603' });
@@ -297,7 +297,7 @@ describe('the library', () => {
   });
 
   it('removes a film, and its files when asked', async () => {
-    const { send, database, theMatrix, theHeat } = await filled();
+    const { send, database, theMatrix, theHeat } = await filled([tmpdir()]);
     const root = await mkdtemp(join(tmpdir(), 'arrhub-films-'));
     cleanups.push(() => rm(root, { recursive: true, force: true }));
     const folder = join(root, 'The Matrix (1999)');
@@ -317,5 +317,20 @@ describe('the library', () => {
     expect((await send('DELETE', `/api/library/${theMatrix.id}`)).status).toBe(404);
 
     expect((await send('DELETE', `/api/library/${theHeat.id}`)).status).toBe(204);
+  });
+
+  it('never deletes a file outside the media roots', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'arrhub-outside-'));
+    cleanups.push(() => rm(outside, { recursive: true, force: true }));
+    const { send, database, theMatrix } = await filled([join(tmpdir(), 'arrhub-media-roots')]);
+    const path = join(outside, 'precious.mkv');
+    await writeFile(path, 'keep me');
+    database.files.create({ titleId: theMatrix.id, episodeIds: [], path, sizeBytes: 7 });
+
+    expect((await send('DELETE', `/api/library/${theMatrix.id}?deleteFiles=true`)).status).toBe(
+      204,
+    );
+    expect(existsSync(path)).toBe(true);
+    expect(database.titles.get(theMatrix.id)).toBeUndefined();
   });
 });
