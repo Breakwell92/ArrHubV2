@@ -52,11 +52,13 @@ export const packageBoundaries = {
       if (node?.type !== 'Literal' || typeof node.value !== 'string') return;
       const source = node.value;
 
-      if (source.startsWith('.')) {
-        const target = relative(
-          /** @type {string} */ (root),
-          resolve(dirname(context.filename), source),
-        );
+      // '@/' is the package's own src folder, as shadcn-vue writes its imports.
+      const own = source.startsWith('@/');
+      if (own || source.startsWith('.')) {
+        const path = own
+          ? join(/** @type {string} */ (root), 'src', source.slice(2))
+          : resolve(dirname(context.filename), source);
+        const target = relative(/** @type {string} */ (root), path);
         if (/^\.\.([\\/]|$)/.test(target)) {
           context.report({ node, messageId: 'outside', data: { source } });
         }

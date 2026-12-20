@@ -1,2 +1,2 @@
 // qBittorrent download client.
-export {};
+export { QbittorrentClient, type QbittorrentOptions } from './client.js';
