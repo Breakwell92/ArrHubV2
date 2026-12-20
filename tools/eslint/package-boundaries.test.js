@@ -17,6 +17,7 @@ new RuleTester({ languageOptions: { parser: ts.parser } }).run(
   {
     valid: [
       { filename: shipped, code: "import './other.js'; import '../main.js';" },
+      { filename: shipped, code: "import '@/api'; import '@/components/ui/button';" },
       { filename: shipped, code: "import { readFileSync } from 'node:fs';" },
       { filename: shipped, code: "import { ref } from 'vue';" },
       { filename: shipped, code: "import '@arrhub/contracts';" },
@@ -25,6 +26,11 @@ new RuleTester({ languageOptions: { parser: ts.parser } }).run(
       { filename: test, code: "import { it } from 'vitest'; import 'vite';" },
     ],
     invalid: [
+      {
+        filename: shipped,
+        code: "import '@/../../../packages/parser/src/index.js';",
+        errors: [{ messageId: 'outside' }],
+      },
       {
         filename: shipped,
         code: "import '../../../../packages/parser/src/index.js';",

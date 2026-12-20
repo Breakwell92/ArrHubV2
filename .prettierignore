@@ -6,3 +6,4 @@ dist/
 coverage/
 .agents/
 .claude/
+apps/web/src/components/ui/

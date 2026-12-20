@@ -1,0 +1,162 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* v1 desktop's palette under shadcn's names. Where v1's text was too faint to read (under 4.5:1),
+   its lightness is adjusted. Hex copies of --background and --secondary are in colours.ts. */
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* Reka marks orientation this way, and shadcn-vue's classes expect these names. */
+@custom-variant data-horizontal (&[data-orientation='horizontal']);
+@custom-variant data-vertical (&[data-orientation='vertical']);
+
+:root {
+  /* What accentVariables() gives for the default accent. Any other is set on <html>. */
+  --primary: #22c55e;
+  --primary-foreground: #000000;
+  --brand-light: #136e35;
+  --brand-dark: #22c55e;
+
+  --radius: 0.5625rem;
+  --bottom-nav-height: 3.75rem;
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --accent: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --accent-foreground: var(--foreground);
+  --ring: var(--brand);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --background: oklch(15% 0.004 95);
+  --foreground: oklch(95% 0.006 95);
+  --surface: oklch(19% 0.006 95);
+  --popover: oklch(21% 0.006 95);
+  --secondary: oklch(24% 0.008 95);
+  --muted-foreground: oklch(70% 0.01 95);
+  --faint-foreground: oklch(62% 0.01 95);
+  --border: oklch(27% 0.008 95);
+  --input: oklch(30% 0.008 95);
+  --destructive: #e05252;
+  --warning: oklch(75% 0.15 75);
+  --sidebar: oklch(13% 0.004 95);
+  --sidebar-border: oklch(24% 0.006 95);
+  --brand: var(--brand-dark);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: oklch(97% 0.004 95);
+  --foreground: oklch(22% 0.006 95);
+  --surface: oklch(99.5% 0.002 95);
+  --popover: oklch(99.5% 0.002 95);
+  --secondary: oklch(93% 0.006 95);
+  --muted-foreground: oklch(45% 0.01 95);
+  --faint-foreground: oklch(52% 0.01 95);
+  --border: oklch(88% 0.006 95);
+  --input: oklch(84% 0.008 95);
+  --destructive: oklch(54% 0.19 25);
+  --warning: oklch(53% 0.12 75);
+  --sidebar: oklch(94.5% 0.004 95);
+  --sidebar-border: oklch(90% 0.006 95);
+  --brand: var(--brand-light);
+}
+
+@theme inline {
+  --font-sans: 'Ubuntu', -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* v1 sets headings in Ubuntu too, so changing this one line gives them their own font. */
+  --font-display: var(--font-sans);
+  --font-inter: 'Inter Variable', sans-serif;
+  --font-grotesk: 'Space Grotesk Variable', sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-border: var(--sidebar-border);
+
+  /* Navigation rows and inputs, then buttons, then cards, as in v1. */
+  --radius-sm: calc(var(--radius) - 3px);
+  --radius-md: calc(var(--radius) - 1px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* shadcn-vue puts this on titles. */
+@utility cn-font-heading {
+  font-family: var(--font-display);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+
+  body {
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+}
+
+/* Changes to shadcn-vue's components that belong to the theme, so the files in components/ui stay
+   as the CLI wrote them. */
+@layer utilities {
+  /* shadcn-vue's controls are 32 to 40px high, which is too small for a finger. */
+  @media (pointer: coarse) {
+    [data-slot='button'],
+    [data-slot='toggle-group-item'],
+    [data-slot='sheet-close'] {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+  }
+
+  /* As text, the accent needs its readable version. */
+  [data-slot='button'][data-variant='link'] {
+    color: var(--brand);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

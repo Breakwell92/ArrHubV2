@@ -1,0 +1,40 @@
+import type { Component, MaybeRefOrGetter } from 'vue';
+import type { RouteRecordRaw } from 'vue-router';
+
+export interface NavEntry {
+  label: string;
+  /** For the phone's bottom bar, where about ten letters fit. */
+  shortLabel?: string;
+  icon: Component;
+  /** The path of the screen. Paths below it also mark the entry as active. */
+  to: string;
+  /** Position in the navigation, from low to high. */
+  order: number;
+  /** Where it goes on a phone: the bottom bar has room for four, and the rest are under More. */
+  phone: 'bar' | 'more';
+  /** Puts it at the foot of the sidebar. */
+  atFoot?: boolean;
+  /** Runs once in the layout's setup. Returns a count, which is hidden while it is 0. */
+  useBadge?: () => MaybeRefOrGetter<number>;
+}
+
+export interface SettingsSection {
+  /** The last part of the address, such as `appearance` for /settings/appearance. */
+  path: string;
+  label: string;
+  icon: Component;
+  order: number;
+  component: () => Promise<Component>;
+}
+
+export interface Feature {
+  /** Screens inside the app layout, with absolute paths. */
+  routes?: RouteRecordRaw[];
+  /** Screens without the layout or the event stream, for someone who isn't signed in. */
+  publicRoutes?: RouteRecordRaw[];
+  nav?: NavEntry;
+  settings?: SettingsSection;
+}
+
+/** What a folder under src/features adds to the app. The default export of its feature.ts. */
+export const defineFeature = (feature: Feature): Feature => feature;
