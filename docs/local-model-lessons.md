@@ -11,6 +11,7 @@ Each rule comes from a real review. The reviewer adds to this file after each ti
 
 ## Design
 
+- **Keep TMDB data away from every model.** Nothing from TMDB goes into an AI prompt or an MCP tool's answer. See `CLAUDE.md`.
 - **Store each fact once.** Don't keep `episode` next to `episodes`, or copy fields from a nested object to its parent. Two copies can disagree.
 - **Use the specific type everywhere it applies.** If there is a `LanguageCode`, no language field is a plain string. If there is a `ShortlistId`, no shortlist id is a plain uuid.
 - **Brand ids, not ordinary values.** Other packages must be able to write `mediaType: 'film'`.

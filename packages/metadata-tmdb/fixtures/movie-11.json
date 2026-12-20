@@ -1,0 +1,23 @@
+{
+  "adult": false,
+  "backdrop_path": "/2w4xG178RpB4MDAIfTkqAuSJzec.jpg",
+  "budget": 11000000,
+  "homepage": "http://www.starwars.com/films/star-wars-episode-iv-a-new-hope",
+  "id": 11,
+  "imdb_id": "tt0076759",
+  "origin_country": ["US"],
+  "original_language": "en",
+  "original_title": "Star Wars",
+  "overview": "Princess Leia is captured and held hostage by the evil Imperial forces in their effort to take over the galactic Empire. Venturesome Luke Skywalker and dashing captain Han Solo team together with the loveable robot duo R2-D2 and C-3PO to rescue the beautiful princess and restore peace and justice in the Empire.",
+  "popularity": 20.6912,
+  "poster_path": "/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg",
+  "release_date": "1977-05-25",
+  "revenue": 775398007,
+  "runtime": 121,
+  "status": "Released",
+  "tagline": "A long time ago in a galaxy far, far away...",
+  "title": "Star Wars",
+  "video": false,
+  "vote_average": 8.2,
+  "vote_count": 22061
+}

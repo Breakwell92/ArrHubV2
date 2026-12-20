@@ -19,6 +19,7 @@ Every call is synchronous. In tests, `openMemoryDatabase()` gives a migrated dat
 - **Reading:** `get` and `find` return `undefined` when there is nothing. What comes back is a validated domain object from `@arrhub/contracts`.
 - **Updating:** leave a field out to keep it, or pass `null` to clear it.
 - **Secrets** come back only from `indexers.getApiKey`, `downloadClient.getPassword` and `ai.getApiKey`. Never put one in `settings`.
+- **Cached answers** from outside services go in `cache.set(namespace, key, value, ttlSeconds)`, and `cache.get` returns them until they expire. The server's `cache.prune` job deletes expired ones. Never put a secret in a key or a value.
 - **Settings** for a new feature need no migration: `settings.get(key, schema)` and `settings.set(key, value)` store any JSON value.
 
 `pnpm --filter db seed dev.db` creates a development database with a few films, series and anime.

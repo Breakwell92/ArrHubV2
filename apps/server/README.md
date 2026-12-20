@@ -2,7 +2,7 @@
 
 The running server: the API, background jobs, live events and the built web UI. Each feature adds itself from its own folder.
 
-`pnpm --filter server dev` needs no configuration. It listens on `http://127.0.0.1:4848`, keeps its data in `apps/server/.data`, fills an empty library with the seed titles, and accepts the token `arrhub-dev-token`. That token is not in the build.
+`pnpm --filter server dev` needs no configuration. It listens on `http://127.0.0.1:4848`, keeps its data in `apps/server/.data`, fills an empty library with the seed titles, and needs no token. Set `ARRHUB_ADMIN_TOKEN` to try signing in.
 
 ## Configuration
 
@@ -10,14 +10,16 @@ Every setting can be an environment variable or a key in a JSON file. The variab
 
 | Variable               | In the file    | Default                                             | What it is                                                                                         |
 | ---------------------- | -------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `ARRHUB_DATA_DIR`      | `dataDir`      | `~/.local/share/arrhub`, or `%LOCALAPPDATA%\ArrHub` | Holds `arrhub.db` and `logs`                                                                       |
+| `ARRHUB_DATA_DIR`      | `dataDir`      | `~/.local/share/arrhub`, or `%LOCALAPPDATA%\ArrHub` | Holds `arrhub.db`, `logs` and `cache`                                                              |
 | `ARRHUB_HOST`          | `host`         | `0.0.0.0`                                           | The address to listen on                                                                           |
 | `ARRHUB_PORT`          | `port`         | `4848`                                              | The port to listen on                                                                              |
 | `ARRHUB_MEDIA_ROOTS`   | `mediaRoots`   | None                                                | The folders media may live in. In the variable, put `:` between them on Linux and `;` on Windows   |
 | `ARRHUB_WEB_DIR`       | `webDir`       | `apps/web/dist`                                     | The built web UI. The server also starts without one                                               |
 | `ARRHUB_LOG_LEVEL`     | `logLevel`     | `info`                                              | `trace`, `debug`, `info`, `warn` or `error`                                                        |
-| `ARRHUB_ADMIN_TOKEN`   | `adminToken`   | None                                                | Signs in without pairing. At least 16 characters                                                   |
+| `ARRHUB_ADMIN_TOKEN`   | `adminToken`   | None                                                | Turns sign-in on, and signs in without pairing. At least 16 characters                             |
 | `ARRHUB_SECRET_<NAME>` | `secrets.name` | None                                                | A key for an outside service. `ARRHUB_SECRET_TMDB` is `config.secrets.tmdb`. At least 8 characters |
+
+Without `adminToken`, the server needs no sign-in: whoever can reach it can use it. That suits a server reached at home or over Tailscale. Keep it off the public internet, or set a token. At start, the server warns if it has no token and listens on an address outside loopback, the private ranges and Tailscale.
 
 A relative path in the file starts from the file's folder. Give the file and the data folder to the server's user only, because they hold secrets.
 
@@ -57,11 +59,11 @@ Features load in name order. Look up what another feature registers when a reque
 - A route whose response isn't JSON sends it with `reply` and returns the reply.
 - `request.caller` says which device is asking.
 - A contract route without a handler answers 501. A path that isn't in the contract answers 404.
-- For a route outside the contract, use `app`. It needs a device token unless it sets `config: { auth: 'none' }`.
+- For a route outside the contract, use `app`. When sign-in is on, it needs a device token unless it sets `config: { auth: 'none' }`.
 
 ### Signing in
 
-The contract says which token a route needs. A device token is stored as its SHA-256 in lower case hex, which `hashToken` in `src/auth/auth.ts` makes. `signed` routes refuse everyone until a feature calls `auth.setSignedVerifier`.
+The contract says which token a route needs. With no admin token configured, every `device` route is open and `request.caller` is the admin. `signed` and `none` routes work the same either way. A device token is stored as its SHA-256 in lower case hex, which `hashToken` in `src/auth/auth.ts` makes. `signed` routes refuse everyone until a feature calls `auth.setSignedVerifier`.
 
 ### Jobs
 
@@ -77,6 +79,20 @@ The contract says which token a route needs. A device token is stored as its SHA
 ### Events
 
 `events.publish` sends an event to every open `/api/events` stream. The last 500 are kept for clients that reconnect. A client that missed more, or that was connected before a restart, is told to `resync`. `events.subscribe` listens inside the server.
+
+## Images
+
+Clients never call a metadata provider. A route that gives a client a provider's image address, such as a title's `posterUrl`, passes it through `imagePath` in `src/routes/images/image-address.ts` first. That returns an `/api/images/<id>` path, or undefined for an address the server won't fetch.
+
+`/api/images/:imageId` needs no token, because `<img>` can't send one. It is not an open proxy:
+
+- It only answers for ids that `imagePath` handed out. They are stored in the database for 6 months, and every new hand-out renews them.
+- `imagePath` only takes https addresses of known image hosts. Today that is TMDB's. To add a provider's, add its host and path to `knownImages`.
+- It follows no redirects, takes JPEG, PNG and WebP only, checks that the bytes are one, and refuses anything over 10 MB.
+
+Images are kept in `cache/images` in the data folder, 500 MB at most. The ones used longest ago go first, and one older than 90 days is fetched again. Anything that goes wrong answers 404, and the log says why.
+
+The same feature prunes expired entries from the database's `cache` table every 6 hours.
 
 ## Logs
 
