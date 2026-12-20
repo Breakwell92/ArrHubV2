@@ -70,3 +70,66 @@ sizes, seeders, indexer, dates and language verdicts. Never pass metadata into i
 
 The quality order, default sizes and profiles, and size rules come from Radarr and Sonarr, under the
 GPL-3.0. Each file names its source.
+
+## Search and grab orchestrator
+
+```ts
+import { rulePick, SearchOrchestrator } from '@arrhub/search';
+
+const orchestrator = new SearchOrchestrator({
+  modules: registry.mediaTypes, // media modules, by media type
+  indexers: registry.indexers, // indexer providers
+  fanOut: searchAll, // from @arrhub/indexers
+  store: database, // the repositories it uses
+  downloads: { client, beforeGrab, category },
+  pick: rulePick({ autoPickClosest: () => true }),
+  events,
+});
+```
+
+It knows no media type: the title's media module builds the queries, parses and matches the
+releases, and the episodes a search covers come from the library. The server's `search` and `grab`
+features use one orchestrator between them.
+
+- **`startInteractive(target)`** answers at once with a search that is `running`, and fills it in
+  as each indexer answers, publishing `search_progress`. It runs every query the module gives, then
+  stores the shortlist and adds `pick`, what V2 itself would grab. `getSearch(id)` reads it. Searches
+  are kept in memory for six hours, a hundred at most.
+- **`grabFromSearch(searchId, releaseId)`** grabs any release the search found, rejected ones
+  included, and records the choice as a `user` pick: the manual pick feedback.
+- **`automatic(target)`** searches query by query until something passes, then lets the pick step
+  choose. When nothing passes, the two nearest offers go to Needs attention and nothing is grabbed,
+  unless the title waits for a match. An open item of the same kind is refreshed, not repeated.
+- **`searchWanted()`**, run by a job, searches for what each monitored title lacks (`wantedTargets`):
+  a film with no file, a whole missing season once it has aired, or single missing episodes.
+- **`syncRecent()`**, run by a job, reads each indexer's newest releases with an empty text query,
+  as Radarr and Sonarr read RSS, and grabs what a wanted title needs. It raises nothing unless the
+  pick step asks.
+- Both jobs skip a title while the user is choosing for it in Needs attention, or a grab for it is
+  still on its way.
+
+Before each search, each indexer's own minimum seeders applies, and a release that doesn't match
+the title or the scope is rejected as `wrong_title`. A title with no quality profile uses its kind's
+HD-1080p default.
+
+A grab runs the VPN check first, then fetches the torrent from its indexer and sends it with the
+media type's category and the tag `grabTag(grabId)`. It records the grab, as `failed` if the client
+refuses it, and publishes a `grab` event either way.
+
+### The pick step
+
+```ts
+interface PickStep {
+  pick(input: PickInput, options?: CallOptions): Promise<PickDecision>;
+}
+```
+
+The orchestrator hands the pick step the shortlist and acts on its decision: `grab` a release, or
+`ask`, which adds the shortlist to Needs attention as `approval_required`, `low_confidence` or
+`ai_unreachable`. Phase 1's `rulePick` takes the top rule score while "Auto-pick closest match" is
+on, as it is by default, and asks otherwise. The AI pick in phase 2 is another `PickStep`, passed in
+its place.
+
+Its input holds release data only: names, parsed fields, size, seeders, indexer, date, and the
+shortlist entry with its rule score parts. `toPickRelease` copies just those fields. Never add the
+title, its overview or anything else from a metadata provider: TMDB's terms forbid it.

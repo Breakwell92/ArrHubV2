@@ -1,0 +1,670 @@
+// Search and grab: ties the indexers, the media modules, the filters, the pick step and the
+// download client together. Nothing here knows one media type from another.
+import { randomUUID } from 'node:crypto';
+import { PluginError, ReleasePickIdSchema, ShortlistIdSchema } from '@arrhub/contracts';
+import type {
+  Grab,
+  GrabId,
+  GrabSummary,
+  IndexerId,
+  IndexerResult,
+  IndexerSearch,
+  LibraryItem,
+  MediaTypeModule,
+  ParsedRelease,
+  Release,
+  ReleaseId,
+  ReleaseMatch,
+  ReleasePick,
+  Search,
+  SearchScope,
+  SearchTarget,
+  ShortlistId,
+  Title,
+  TitleId,
+} from '@arrhub/contracts';
+import { defaultMinSeeders } from '../filters/filters.js';
+import { defaultProfiles } from '../quality/defaults.js';
+import { evaluate } from './evaluate.js';
+import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
+import { toPickRelease } from './pick.js';
+import type { PickCandidate } from './pick.js';
+import { OrchestratorError } from './ports.js';
+import type { NewAttention, OrchestratorDeps } from './ports.js';
+import { wantedTargets } from './wanted.js';
+
+/** The tag on every torrent ArrHub sends, which names its grab. */
+export const grabTag = (grabId: GrabId): string => `arrhub-grab-${grabId}`;
+
+/** How long an interactive search is kept for its grab, and how many at most. */
+export const searchLifetimeMs = 6 * 60 * 60_000;
+export const maxSearches = 100;
+
+// A grab with nothing in the download queue after this long is taken as lost.
+const lostGrabMs = 24 * 60 * 60_000;
+
+// While one of these is open, the user is choosing, so the title isn't searched again.
+const choiceKinds = new Set([
+  'nothing_meets_requirements',
+  'approval_required',
+  'low_confidence',
+  'ai_unreachable',
+]);
+
+export type AutomaticOutcome =
+  | { outcome: 'grabbed'; grab: GrabSummary }
+  | { outcome: 'needs_attention' | 'waiting' | 'nothing_found' }
+  | { outcome: 'grab_failed'; message: string };
+
+interface Loaded {
+  item: LibraryItem;
+  module: MediaTypeModule;
+  scope: SearchScope;
+}
+
+interface Run {
+  found: Found[];
+  indexers: IndexerSearch[];
+  evaluation: Evaluation;
+}
+
+interface Session {
+  search: Search;
+  loaded: Loaded;
+  releases: Map<ReleaseId, Release>;
+  shortlistId?: ShortlistId;
+  startedAt: number;
+}
+
+/** A grab without its links, which can hold an indexer key. */
+const summaryOf = (grab: Grab): GrabSummary => {
+  const summary: Partial<Grab> = { ...grab };
+  delete summary.torrentUrl;
+  delete summary.magnetUri;
+  return summary as GrabSummary;
+};
+
+const messageOf = (error: unknown): string =>
+  error instanceof PluginError || error instanceof OrchestratorError
+    ? error.message
+    : 'The download client did not answer properly';
+
+export class SearchOrchestrator {
+  readonly #deps: OrchestratorDeps;
+  readonly #searches = new Map<string, Session>();
+  readonly #running = new Set<Promise<void>>();
+  readonly #closing = new AbortController();
+
+  constructor(deps: OrchestratorDeps) {
+    this.#deps = deps;
+  }
+
+  get #now(): Date {
+    return this.#deps.now?.() ?? new Date();
+  }
+
+  /**
+   * Starts an interactive search and answers at once. A `search_progress` event follows each
+   * time there is more to get. Throws `not_found` for an unknown title, season or episode.
+   */
+  startInteractive(target: SearchTarget): Search {
+    const loaded = this.#load(target);
+    const providers = this.#deps.indexers.list();
+    const search: Search = {
+      id: ShortlistIdSchema.parse(randomUUID()),
+      titleId: target.titleId,
+      ...(target.seasonId && { seasonId: target.seasonId }),
+      ...(target.episodeId && { episodeId: target.episodeId }),
+      entries: [],
+      rejected: [],
+      createdAt: this.#now.toISOString(),
+      status: 'running',
+      indexers: providers.map(({ indexerId }) => this.#indexerSearch(indexerId)),
+      releases: [],
+    };
+    const session: Session = { search, loaded, releases: new Map(), startedAt: Date.now() };
+    this.#keep(session);
+    this.#background(this.#runInteractive(session));
+    return search;
+  }
+
+  /** What an interactive search has found so far. */
+  getSearch(id: string): Search | undefined {
+    return this.#searches.get(id)?.search;
+  }
+
+  /**
+   * Grabs a release from an interactive search, and records the choice as feedback. Throws
+   * `not_found` when the search or release is unknown.
+   */
+  async grabFromSearch(
+    searchId: string,
+    releaseId: ReleaseId,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<GrabSummary> {
+    const session =
+      this.#searches.get(searchId) ??
+      fail('not_found', 'No such search. It may have expired, so search again');
+    const release =
+      session.releases.get(releaseId) ?? fail('not_found', 'That release is not in this search');
+    const { search } = session;
+    const reason = this.#choiceReason(search, releaseId);
+    return this.#grab(session.loaded, release, options.signal, () =>
+      this.#deps.store.picks.create({
+        titleId: search.titleId,
+        releaseId,
+        ...(session.shortlistId && { shortlistId: session.shortlistId }),
+        reason,
+        pickedBy: 'user',
+      }),
+    );
+  }
+
+  /** Checks the target, then searches, picks and grabs in the background. */
+  startAutomatic(target: SearchTarget): void {
+    this.#load(target);
+    this.#background(
+      this.automatic(target, { signal: this.#closing.signal }).then(() => undefined),
+    );
+  }
+
+  /**
+   * Searches for a target, then grabs what the pick step chooses, or adds it to Needs attention.
+   * When nothing passes the filters, the nearest offers go to Needs attention, unless the title
+   * waits for a match.
+   */
+  async automatic(
+    target: SearchTarget,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AutomaticOutcome> {
+    const loaded = this.#load(target);
+    const run = await this.#search(loaded, { stopWhenFound: true, ...options });
+    return this.#decide(loaded, run.found, run.evaluation, { raise: true, ...options });
+  }
+
+  /** Searches for what every monitored title still needs. Returns how many searches ran. */
+  async searchWanted(options: { signal?: AbortSignal; limit?: number } = {}): Promise<number> {
+    const { store, modules, log } = this.#deps;
+    const { limit = 50, signal } = options;
+    const today = this.#now.toISOString().slice(0, 10);
+    let count = 0;
+    for (const title of store.titles.list({ monitored: true })) {
+      if (!modules.get(title.mediaType) || this.#busy(title)) continue;
+      const item = this.#itemOf(title);
+      for (const target of wantedTargets(item, store.files.listByTitle(title.id), today)) {
+        if (count >= limit) return count;
+        signal?.throwIfAborted();
+        count += 1;
+        try {
+          const result = await this.automatic(target, { ...(signal && { signal }) });
+          log?.info({ ...target, ...result }, 'automatic search');
+        } catch (error) {
+          signal?.throwIfAborted();
+          log?.warn({ ...target, err: error }, 'an automatic search failed');
+        }
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Reads each indexer's newest releases, as Radarr and Sonarr read RSS, and grabs any that a
+   * wanted title needs. Nothing goes to Needs attention unless the pick step asks. Returns how
+   * many it grabbed.
+   */
+  async syncRecent(options: { signal?: AbortSignal } = {}): Promise<number> {
+    const { store, modules, indexers, fanOut } = this.#deps;
+    const providers = indexers.list();
+    if (providers.length === 0) return 0;
+    const today = this.#now.toISOString().slice(0, 10);
+    let grabbed = 0;
+    for (const module of modules.list()) {
+      const wanted = store.titles
+        .list({ mediaType: module.id, monitored: true })
+        .filter((title) => !this.#busy(title))
+        .map((title) => {
+          const item = this.#itemOf(title);
+          return { item, targets: wantedTargets(item, store.files.listByTitle(title.id), today) };
+        })
+        .filter(({ targets }) => targets.length > 0);
+      if (wanted.length === 0) continue;
+      const query = { mediaType: module.id, kind: 'text', text: '' } as const;
+      const { results } = await fanOut(providers, query, { ...options });
+      const parsed = results.map((result) => ({
+        result,
+        parsed: module.parser.parse(result.releaseName),
+      }));
+      for (const { item, targets } of wanted) {
+        const found = parsed.flatMap(({ result, parsed: name }) => {
+          const match = module.matchRelease(name, item);
+          return match.matches ? [{ release: this.#record(result, name, item, match), match }] : [];
+        });
+        if (found.length === 0) continue;
+        for (const target of targets) {
+          const loaded = { item, module, scope: this.#scopeOf(target, item) };
+          const evaluation = evaluate(found, this.#context(loaded));
+          if (evaluation.entries.length === 0) continue;
+          const result = await this.#decide(loaded, found, evaluation, {
+            raise: false,
+            ...options,
+          });
+          if (result.outcome === 'grabbed') grabbed += 1;
+          // One decision for each title in each sync: a grab may cover the other targets.
+          break;
+        }
+      }
+    }
+    return grabbed;
+  }
+
+  /** Stops what runs in the background, and waits for it. */
+  async close(): Promise<void> {
+    this.#closing.abort(new Error('the server is stopping'));
+    await Promise.allSettled([...this.#running]);
+  }
+
+  #background(work: Promise<void>): void {
+    const running = work
+      .catch((error: unknown) => {
+        if (!this.#closing.signal.aborted) {
+          this.#deps.log?.warn({ err: error }, 'a background search failed');
+        }
+      })
+      .finally(() => {
+        this.#running.delete(running);
+      });
+    this.#running.add(running);
+  }
+
+  #keep(session: Session): void {
+    const now = Date.now();
+    for (const [id, { startedAt }] of this.#searches) {
+      if (now - startedAt > searchLifetimeMs) this.#searches.delete(id);
+    }
+    while (this.#searches.size >= maxSearches) {
+      const [oldest] = this.#searches.keys();
+      if (oldest === undefined) break;
+      this.#searches.delete(oldest);
+    }
+    this.#searches.set(session.search.id, session);
+  }
+
+  async #runInteractive(session: Session): Promise<void> {
+    const { events, store } = this.#deps;
+    const publish = () => {
+      events.publish({ type: 'search_progress', searchId: session.search.id });
+    };
+    const show = (run: Pick<Run, 'indexers' | 'evaluation' | 'found'>) => {
+      for (const { release } of run.found) session.releases.set(release.id, release);
+      session.search = {
+        ...session.search,
+        indexers: run.indexers,
+        entries: run.evaluation.entries,
+        rejected: run.evaluation.rejected,
+        releases: run.evaluation.releases,
+      };
+    };
+    try {
+      const run = await this.#search(session.loaded, {
+        signal: this.#closing.signal,
+        onProgress: (progress) => {
+          show(progress);
+          publish();
+        },
+      });
+      show(run);
+      const { titleId, entries, rejected } = session.search;
+      session.shortlistId = store.shortlists.create({ titleId, entries, rejected }).id;
+      const pick = await this.#rulePickOf(session, run);
+      session.search = { ...session.search, status: 'done', ...(pick && { pick }) };
+    } catch (error) {
+      const indexers = session.search.indexers.map((indexer) =>
+        indexer.status === 'searching'
+          ? { ...indexer, status: 'failed' as const, error: 'The search stopped' }
+          : indexer,
+      );
+      session.search = { ...session.search, status: 'done', indexers };
+      throw error;
+    } finally {
+      publish();
+    }
+  }
+
+  /** What V2 itself would grab from an interactive search, without grabbing it. */
+  async #rulePickOf(session: Session, run: Run): Promise<ReleasePick | undefined> {
+    const candidates = this.#candidates(run.found, run.evaluation);
+    if (candidates.length === 0) return undefined;
+    const decision = await this.#deps.pick.pick(
+      { mediaType: session.loaded.item.title.mediaType, candidates },
+      { signal: this.#closing.signal },
+    );
+    if (decision.action !== 'grab') return undefined;
+    return {
+      id: ReleasePickIdSchema.parse(randomUUID()),
+      titleId: session.search.titleId,
+      releaseId: decision.releaseId,
+      ...(session.shortlistId && { shortlistId: session.shortlistId }),
+      reason: decision.reason,
+      pickedBy: decision.pickedBy,
+      ...(decision.confidence !== undefined && { confidence: decision.confidence }),
+      createdAt: this.#now.toISOString(),
+    };
+  }
+
+  #choiceReason(search: Search, releaseId: ReleaseId): string {
+    const rank = search.entries.findIndex((entry) => entry.releaseId === releaseId);
+    const rejected = search.rejected.find((entry) => entry.releaseId === releaseId);
+    const ours = search.pick?.releaseId === releaseId ? ", the same as V2's own pick" : '';
+    if (rank >= 0) {
+      const of = String(search.entries.length);
+      return `Chosen in an interactive search: number ${String(rank + 1)} of ${of}${ours}`;
+    }
+    if (rejected)
+      return `Chosen in an interactive search although it was rejected: ${rejected.reason}`;
+    return 'Chosen in an interactive search';
+  }
+
+  #candidates(found: readonly Found[], evaluation: Evaluation): PickCandidate[] {
+    const releases = new Map(found.map(({ release }) => [release.id, release]));
+    return evaluation.entries.flatMap((entry) => {
+      const release = releases.get(entry.releaseId);
+      if (!release) return [];
+      const parts = evaluation.scores.get(entry.releaseId)?.parts;
+      return [{ release: toPickRelease(release), entry, ...(parts && { parts }) }];
+    });
+  }
+
+  async #decide(
+    loaded: Loaded,
+    found: readonly Found[],
+    evaluation: Evaluation,
+    options: { raise: boolean; signal?: AbortSignal },
+  ): Promise<AutomaticOutcome> {
+    const { store, pick } = this.#deps;
+    const { title } = loaded.item;
+    if (found.length === 0) return { outcome: 'nothing_found' };
+    const { entries, rejected } = evaluation;
+    if (entries.length === 0 && (!options.raise || title.waitForMatch))
+      return { outcome: 'waiting' };
+    const shortlist = store.shortlists.create({ titleId: title.id, entries, rejected });
+
+    if (entries.length === 0) {
+      const offers = evaluation.offers.map(({ entry }) => entry);
+      const near = offers.length > 0 ? 'The nearest are offered' : 'Nothing comes close';
+      this.#attention(title, evaluation, {
+        titleId: title.id,
+        kind: 'nothing_meets_requirements',
+        shortlistId: shortlist.id,
+        message: `None of the ${String(found.length)} releases found meets the requirements. ${near}`,
+        offers,
+      });
+      return { outcome: 'needs_attention' };
+    }
+
+    const candidates = this.#candidates(found, evaluation);
+    const decision = await pick.pick(
+      { mediaType: title.mediaType, candidates },
+      { ...(options.signal && { signal: options.signal }) },
+    );
+    if (decision.action === 'ask') {
+      this.#attention(title, evaluation, {
+        titleId: title.id,
+        kind: decision.kind,
+        shortlistId: shortlist.id,
+        message: decision.reason,
+        ...(decision.confidence !== undefined && { confidence: decision.confidence }),
+        offers: entries,
+      });
+      return { outcome: 'needs_attention' };
+    }
+
+    const release = found.find((f) => f.release.id === decision.releaseId)?.release;
+    if (!release) return { outcome: 'grab_failed', message: 'The pick is not in the shortlist' };
+    try {
+      const grab = await this.#grab(loaded, release, options.signal, () =>
+        store.picks.create({
+          titleId: title.id,
+          releaseId: release.id,
+          shortlistId: shortlist.id,
+          reason: decision.reason,
+          pickedBy: decision.pickedBy,
+          ...(decision.confidence !== undefined && { confidence: decision.confidence }),
+        }),
+      );
+      return { outcome: 'grabbed', grab };
+    } catch (error) {
+      options.signal?.throwIfAborted();
+      const message = messageOf(error);
+      this.#deps.log?.warn({ titleId: title.id, releaseId: release.id, message }, 'a grab failed');
+      return { outcome: 'grab_failed', message };
+    }
+  }
+
+  /** Adds an item to Needs attention, or refreshes the open one of the same kind. */
+  #attention(
+    title: Title,
+    evaluation: Evaluation,
+    input: NewAttention & { titleId: TitleId },
+  ): void {
+    const { store, events } = this.#deps;
+    const open = store.attention.listOpen(title.id).find(({ kind }) => kind === input.kind);
+    if (open && input.shortlistId) {
+      const { message, offers, shortlistId } = input;
+      store.attention.update(open.id, { message, offers, shortlistId });
+      return;
+    }
+    const item = store.attention.create(input);
+    const ids = new Set(input.offers.map(({ releaseId }) => releaseId));
+    events.publish({
+      type: 'attention_added',
+      item: {
+        ...item,
+        titleName: title.title,
+        releases: evaluation.releases.filter(({ id }) => ids.has(id)),
+      },
+      openCount: store.attention.countOpen(),
+    });
+  }
+
+  /**
+   * Checks the VPN, sends the torrent with the media type's category and a tag naming the grab,
+   * records the grab and announces it. `makePick` records the choice once the checks pass.
+   */
+  async #grab(
+    { item }: Loaded,
+    release: Release,
+    signal: AbortSignal | undefined,
+    makePick: () => ReleasePick,
+  ): Promise<GrabSummary> {
+    const { store, downloads, indexers, events } = this.#deps;
+    const { title } = item;
+    const options = signal ? { signal } : {};
+    const client = downloads.client() ?? fail('conflict', 'No download client is set up');
+    const active = store.grabs
+      .list({ titleId: title.id })
+      .some((g) => g.releaseId === release.id && (g.status === 'pending' || g.status === 'sent'));
+    if (active) fail('conflict', 'This release has already been grabbed');
+    const provider =
+      indexers.list().find(({ indexerId }) => indexerId === release.indexerId) ??
+      fail('conflict', 'The indexer that found this release is no longer set up');
+    const check = await downloads.beforeGrab(options);
+    if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
+
+    const pick = makePick();
+    const link = release.downloadUrl.startsWith('magnet:')
+      ? { magnetUri: release.downloadUrl }
+      : { torrentUrl: release.downloadUrl };
+    let grab = store.grabs.create({
+      titleId: title.id,
+      releaseId: release.id,
+      releasePickId: pick.id,
+      ...link,
+      status: 'pending',
+    });
+    try {
+      const source = await provider.fetchTorrent(release.downloadUrl, options);
+      const category = downloads.category(title.mediaType);
+      const added = await client.add(
+        { source, mode: 'start', ...(category && { category }), tags: [grabTag(grab.id)] },
+        options,
+      );
+      grab = store.grabs.update(grab.id, { status: 'sent', infoHash: added.infoHash }) ?? grab;
+    } catch (error) {
+      grab = store.grabs.update(grab.id, { status: 'failed', error: messageOf(error) }) ?? grab;
+      events.publish({ type: 'grab', grab: summaryOf(grab) });
+      throw new OrchestratorError('unreachable', messageOf(error));
+    }
+    const summary = summaryOf(grab);
+    events.publish({ type: 'grab', grab: summary });
+    return summary;
+  }
+
+  async #search(
+    loaded: Loaded,
+    options: {
+      signal?: AbortSignal;
+      stopWhenFound?: boolean;
+      onProgress?: (run: Run) => void;
+    },
+  ): Promise<Run> {
+    const { item, module, scope } = loaded;
+    const { indexers, fanOut } = this.#deps;
+    const providers = indexers.list();
+    const statuses = new Map(
+      providers.map(({ indexerId }) => [indexerId, this.#indexerSearch(indexerId)]),
+    );
+    const found = new Map<ReleaseId, Found>();
+    const context = this.#context(loaded);
+    let evaluation = evaluate([], context);
+    const snapshot = (): Run => ({
+      found: [...found.values()],
+      indexers: [...statuses.values()],
+      evaluation,
+    });
+
+    const queries = module.buildQueries(item, scope);
+    for (const [index, query] of queries.entries()) {
+      const last = index === queries.length - 1;
+      const { results } = await fanOut(providers, query, {
+        ...(options.signal && { signal: options.signal }),
+        onOutcome: ({ indexerId, status, error }) => {
+          const current = statuses.get(indexerId);
+          if (!current || current.status === 'failed') return;
+          if (status === 'failed') {
+            const message = error?.message || 'The indexer failed';
+            statuses.set(indexerId, { ...current, status: 'failed', error: message });
+          } else if (last) statuses.set(indexerId, { ...current, status: 'done' });
+          options.onProgress?.(snapshot());
+        },
+      });
+      for (const result of results) {
+        const parsed = module.parser.parse(result.releaseName);
+        const match = module.matchRelease(parsed, item);
+        const release = this.#record(result, parsed, item, match);
+        if (!found.has(release.id)) found.set(release.id, { release, match });
+      }
+      evaluation = evaluate([...found.values()], context);
+      if (options.stopWhenFound && evaluation.entries.length > 0) break;
+      if (!last) options.onProgress?.(snapshot());
+    }
+    for (const [id, status] of statuses) {
+      if (status.status === 'searching') statuses.set(id, { ...status, status: 'done' });
+    }
+    return snapshot();
+  }
+
+  /** Stores a release, with its title and season when it matched. */
+  #record(
+    result: IndexerResult,
+    parsed: ParsedRelease,
+    item: LibraryItem,
+    match: ReleaseMatch,
+  ): Release {
+    const seasons = new Set(match.matches ? match.episodes.map(({ seasonId }) => seasonId) : []);
+    const [seasonId] = seasons.size === 1 ? seasons : [];
+    return this.#deps.store.releases.record({
+      ...result,
+      parsed,
+      ...(match.matches && { titleId: item.title.id }),
+      ...(seasonId && { seasonId }),
+    });
+  }
+
+  #indexerSearch(indexerId: IndexerId): IndexerSearch {
+    const name = this.#deps.store.indexers.get(indexerId)?.name ?? indexerId;
+    return { indexerId, name, status: 'searching' };
+  }
+
+  #context({ item, scope }: Loaded): EvaluateContext {
+    const { store } = this.#deps;
+    return {
+      item,
+      scope,
+      profile: this.#profileOf(item.title),
+      minSeeders: (id) => store.indexers.get(id)?.minSeeders ?? defaultMinSeeders,
+      blocklist: store.blocklist.list(),
+      now: this.#now,
+    };
+  }
+
+  /** The title's profile, or the stored default HD-1080p profile of its kind. */
+  #profileOf(title: Title): EvaluateContext['profile'] {
+    const { qualityProfiles } = this.#deps.store;
+    const own = title.qualityProfileId && qualityProfiles.get(title.qualityProfileId);
+    if (own) return own;
+    const builtIn = defaultProfiles(title.mediaType);
+    const fallback = builtIn.find(({ name }) => name.endsWith(' HD-1080p')) ?? builtIn[0];
+    const stored = qualityProfiles.list().find(({ name }) => name === fallback?.name);
+    return stored ?? fallback ?? { allowedQualities: [], sizeLimits: [] };
+  }
+
+  #itemOf(title: Title): LibraryItem {
+    return { title, episodes: this.#deps.store.episodes.listByTitle(title.id) };
+  }
+
+  #load(target: SearchTarget): Loaded {
+    const { store, modules } = this.#deps;
+    const title = store.titles.get(target.titleId) ?? fail('not_found', 'No such title');
+    const module =
+      modules.get(title.mediaType) ??
+      fail('unsupported', `Searching for ${title.mediaType} is not built yet`);
+    const item = this.#itemOf(title);
+    return { item, module, scope: this.#scopeOf(target, item) };
+  }
+
+  #scopeOf(target: SearchTarget, item: LibraryItem): SearchScope {
+    if (target.episodeId) {
+      const episode =
+        item.episodes.find(({ id }) => id === target.episodeId) ??
+        fail('not_found', 'No such episode');
+      return { kind: 'episode', episode };
+    }
+    if (target.seasonId) {
+      const { seasonId } = target;
+      const season = this.#deps.store.seasons.get(seasonId);
+      const seasonNumber =
+        item.episodes.find((e) => e.seasonId === seasonId)?.seasonNumber ??
+        (season?.titleId === item.title.id ? season.seasonNumber : undefined) ??
+        fail('not_found', 'No such season');
+      return { kind: 'season', seasonNumber };
+    }
+    return { kind: 'title' };
+  }
+
+  /** Whether the user is choosing for a title, or a grab for it is still downloading. */
+  #busy(title: Title): boolean {
+    const { store } = this.#deps;
+    if (store.attention.listOpen(title.id).some(({ kind }) => choiceKinds.has(kind))) return true;
+    const now = this.#now.getTime();
+    return store.grabs.list({ titleId: title.id }).some((grab) => {
+      if (grab.status !== 'pending' && grab.status !== 'sent') return false;
+      const items = store.downloads.list({ grabId: grab.id });
+      if (items.length === 0) return now - Date.parse(grab.createdAt) < lostGrabMs;
+      return items.some(({ status }) => status !== 'imported' && status !== 'error');
+    });
+  }
+}
+
+function fail(kind: OrchestratorError['kind'], message: string): never {
+  throw new OrchestratorError(kind, message);
+}
