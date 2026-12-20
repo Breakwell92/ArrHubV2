@@ -239,6 +239,9 @@ importers:
       '@arrhub/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@arrhub/search':
+        specifier: workspace:*
+        version: link:../../packages/search
       '@fastify/static':
         specifier: ^11.0.0
         version: 11.0.0
