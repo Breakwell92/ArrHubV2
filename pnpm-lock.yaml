@@ -242,6 +242,9 @@ importers:
       '@arrhub/metadata-tmdb':
         specifier: workspace:*
         version: link:../../packages/metadata-tmdb
+      '@arrhub/search':
+        specifier: workspace:*
+        version: link:../../packages/search
       '@fastify/static':
         specifier: ^11.0.0
         version: 11.0.0
