@@ -1,0 +1,78 @@
+import { expect, it } from 'vitest';
+import { makeSearch } from './fixtures';
+import {
+  formatAge,
+  formatSize,
+  isOverLimit,
+  rejectedGroups,
+  shortlistRows,
+  topReleaseId,
+} from './releases';
+
+it('keeps the shortlist order, with the details of each release', () => {
+  const rows = shortlistRows(makeSearch());
+  expect(
+    rows.map(({ name, score, indexerName, group }) => [name, score, indexerName, group]),
+  ).toEqual([
+    ['[Judas] Frieren - S01E06 [Dual-Audio]', 92, 'Nyaa', 'Judas'],
+    ['[Yameii] Frieren - S01E06 [English Dub]', 85, 'Nyaa', 'Yameii'],
+  ]);
+  expect(rows.map(({ isTop }) => isTop)).toEqual([true, false]);
+});
+
+it("takes V2's pick as the top release, with its reason", () => {
+  const search = makeSearch();
+  const second = search.entries[1]?.releaseId;
+  const picked = makeSearch({
+    pick: {
+      id: search.id as never,
+      titleId: search.titleId,
+      releaseId: second as never,
+      reason: 'The dub you asked for',
+      pickedBy: 'ai',
+      createdAt: search.createdAt,
+    },
+  });
+  expect(topReleaseId(picked)).toBe(second);
+  const rows = shortlistRows(picked);
+  expect(rows[1]).toMatchObject({ isTop: true, pickReason: 'The dub you asked for' });
+  expect(rows[0]).toMatchObject({ isTop: false, pickReason: undefined });
+});
+
+it('prefers a release that meets every requirement when there is no pick', () => {
+  const search = makeSearch();
+  const [first, second] = search.entries;
+  if (!first || !second) throw new Error('fixture');
+  const entries = [{ ...first, meetsRequirements: false }, second];
+  expect(topReleaseId(makeSearch({ entries }))).toBe(second.releaseId);
+});
+
+it('groups rejected releases by reason, in a fixed order', () => {
+  const groups = rejectedGroups(makeSearch());
+  expect(
+    groups.map(({ label, rows }) => [label, rows.map((row) => row.rejection?.reason)]),
+  ).toEqual([
+    ['Too big', ['Bigger than 4 GB']],
+    ['Wrong language', ['No English audio']],
+  ]);
+  expect(groups.flatMap(({ rows }) => rows).some((row) => row.isTop)).toBe(false);
+});
+
+it('formats sizes and ages', () => {
+  expect(formatSize(900_000_000)).toBe('900 MB');
+  expect(formatSize(23_500_000_000)).toBe('23.5 GB');
+  expect(formatSize(512)).toBe('512 B');
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  expect(formatAge('2026-12-20T11:30:00Z', now)).toBe('30 min');
+  expect(formatAge('2026-12-20T07:00:00Z', now)).toBe('5 h');
+  expect(formatAge('2026-12-17T12:00:00Z', now)).toBe('3 d');
+  expect(formatAge('2026-06-20T12:00:00Z', now)).toBe('6 mo');
+  expect(formatAge('2023-12-20T12:00:00Z', now)).toBe('3 y');
+  expect(formatAge(undefined, now)).toBe('—');
+});
+
+it('knows when a release is over the size limit', () => {
+  expect(isOverLimit({ sizeBytes: 5, maxSizeBytes: 4 })).toBe(true);
+  expect(isOverLimit({ sizeBytes: 4, maxSizeBytes: 4 })).toBe(false);
+  expect(isOverLimit({ sizeBytes: 5 })).toBe(false);
+});
