@@ -13,14 +13,24 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "migrations"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "generate": "drizzle-kit generate",
+    "seed": "tsx --conditions=@arrhub/source src/seed-cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @arrhub/db"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "drizzle-kit": "1.0.0-rc.6"
   }
 }
