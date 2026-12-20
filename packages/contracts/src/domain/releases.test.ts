@@ -38,6 +38,10 @@ describe('ParsedReleaseSchema', () => {
   it('accepts a multi-episode release', () => {
     expect(ParsedReleaseSchema.safeParse({ ...parsed, episodes: [2, 3, 4] }).success).toBe(true);
   });
+  it('accepts a known game platform and rejects others', () => {
+    expect(ParsedReleaseSchema.safeParse({ ...parsed, platform: 'switch' }).success).toBe(true);
+    expect(ParsedReleaseSchema.safeParse({ ...parsed, platform: 'stadium' }).success).toBe(false);
+  });
   it('accepts proper and repack flags', () => {
     expect(ParsedReleaseSchema.safeParse({ ...parsed, proper: true, repack: true }).success).toBe(
       true,
@@ -86,6 +90,11 @@ describe('ReleaseSchema', () => {
       ReleaseSchema.safeParse({ ...release, downloadUrl: 'ftp://example.com/x' }).success,
     ).toBe(false);
     expect(ReleaseSchema.safeParse({ ...release, downloadUrl: '/x.torrent' }).success).toBe(false);
+  });
+  it('rejects a details link that is not a web address', () => {
+    expect(ReleaseSchema.safeParse({ ...release, detailsUrl: 'javascript:alert(1)' }).success).toBe(
+      false,
+    );
   });
   it('rejects removed fields and bad info hashes', () => {
     expect(ReleaseSchema.safeParse({ ...release, qualityName: '1080p' }).success).toBe(false);

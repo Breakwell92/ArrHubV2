@@ -4,6 +4,7 @@ import {
   InfoHashSchema,
   IsoDateTimeSchema,
   NonEmptyStringSchema,
+  UrlSchema,
 } from './common.js';
 import {
   BlocklistEntryIdSchema,
@@ -25,7 +26,7 @@ export const GrabSchema = z
     titleId: TitleIdSchema,
     releaseId: ReleaseIdSchema,
     releasePickId: ReleasePickIdSchema.optional(),
-    torrentUrl: z.url().optional(),
+    torrentUrl: UrlSchema.optional(),
     magnetUri: z.string().startsWith('magnet:?').optional(),
     infoHash: InfoHashSchema.optional(),
     status: GrabStatusSchema,

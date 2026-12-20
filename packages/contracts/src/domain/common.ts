@@ -9,7 +9,8 @@ export type IsoDate = z.infer<typeof IsoDateSchema>;
 export const NonEmptyStringSchema = z.string().min(1);
 export type NonEmptyString = z.infer<typeof NonEmptyStringSchema>;
 
-export const UrlSchema = z.url();
+// Web links only: these come from indexers and are shown as links, so no javascript: or data: URLs.
+export const UrlSchema = z.url({ protocol: /^https?$/ });
 export type Url = z.infer<typeof UrlSchema>;
 
 export const HashSchema = z.string().regex(/^[0-9a-fA-F]{64}$/, 'expected a 64-character hex hash');

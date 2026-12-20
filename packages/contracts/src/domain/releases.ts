@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { InfoHashSchema, IsoDateTimeSchema, NonEmptyStringSchema } from './common.js';
+import { InfoHashSchema, IsoDateTimeSchema, NonEmptyStringSchema, UrlSchema } from './common.js';
 import { ReleaseIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
 import { UniqueLanguageCodesSchema } from './language.js';
+import { GamePlatformSchema } from './media.js';
 
 const uniqueNumbers = (min: number) =>
   z.array(z.number().int().min(min)).superRefine((values, ctx) => {
@@ -27,6 +28,7 @@ export const ParsedReleaseSchema = z
     audioLanguages: UniqueLanguageCodesSchema,
     subtitleLanguages: UniqueLanguageCodesSchema,
     edition: z.string().min(1).optional(),
+    platform: GamePlatformSchema.optional(),
     audioChannels: z.number().int().min(0).optional(),
     proper: z.boolean(),
     repack: z.boolean(),
@@ -62,7 +64,7 @@ export const ReleaseSchema = z.strictObject({
   releaseName: NonEmptyStringSchema,
   indexerId: NonEmptyStringSchema,
   downloadUrl: downloadUrlSchema,
-  detailsUrl: z.url().optional(),
+  detailsUrl: UrlSchema.optional(),
   infoHash: InfoHashSchema.optional(),
   sizeBytes: z.number().int().min(0),
   seeders: z.number().int().min(0).optional(),

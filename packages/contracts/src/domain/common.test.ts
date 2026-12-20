@@ -50,6 +50,10 @@ describe('UrlSchema', () => {
     expect(UrlSchema.safeParse('/x.torrent').success).toBe(false);
     expect(UrlSchema.safeParse('not a url').success).toBe(false);
   });
+  it('rejects schemes that could run script in a link', () => {
+    expect(UrlSchema.safeParse('javascript:alert(1)').success).toBe(false);
+    expect(UrlSchema.safeParse('data:text/html,x').success).toBe(false);
+  });
 });
 
 describe('HashSchema', () => {
