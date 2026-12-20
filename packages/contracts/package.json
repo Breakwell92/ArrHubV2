@@ -10,6 +10,11 @@
       "@arrhub/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./fakes": {
+      "@arrhub/source": "./src/fakes/index.ts",
+      "types": "./dist/fakes/index.d.ts",
+      "default": "./dist/fakes/index.js"
     }
   },
   "files": [
