@@ -1,0 +1,39 @@
+# Builds the Linux release tarball and keeps it as an artifact of the run. It publishes no GitHub
+# release. See deploy/README.md.
+name: Release build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: linux-x64 tarball
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # git describe names the version from the latest tag.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build
+      - run: node deploy/build.js --target linux-x64 --tarball --smoke
+        env:
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arrhub-linux-x64
+          path: dist/release/*.tar.gz
+          if-no-files-found: error
+          # Already compressed.
+          compression-level: 0
