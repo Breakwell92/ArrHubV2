@@ -1,0 +1,48 @@
+{
+  "total": { "relation": "eq", "value": 3 },
+  "max_score": null,
+  "hits": [
+    {
+      "id": "k1",
+      "title": "Big.Buck.Bunny.2008.1080p.BluRay.x264-OPEN",
+      "categoryId": [3001069],
+      "hash": "ffffffffffffffffffffffffffffffffffffff06",
+      "details": "https://tracker.example/torrent/1001/big-buck-bunny/",
+      "link": "https://tracker.example/download/1001.torrent",
+      "magnetUrl": "magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffff06&dn=Big.Buck.Bunny",
+      "bytes": 1468006400,
+      "seeders": 88,
+      "peers": 9,
+      "date": "2023-11-14T22:13:20",
+      "tracker": "Example"
+    },
+    {
+      "id": "k2",
+      "title": "Sintel S01E02 720p WEB h264-OPEN",
+      "categoryId": [2001000, 6001000],
+      "hash": null,
+      "details": "https://other.example/view/2002",
+      "link": null,
+      "magnetUrl": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Sintel",
+      "bytes": 524288000,
+      "seeders": 5,
+      "peers": 1,
+      "date": "2023-11-15T08:00:00+00:00",
+      "tracker": "Other"
+    },
+    {
+      "id": "k3",
+      "title": "Homebrew Collection NSW",
+      "categoryId": [7009000],
+      "hash": "1111111111111111111111111111111111111111",
+      "details": "javascript:alert(1)",
+      "link": "",
+      "magnetUrl": "",
+      "bytes": 104857600,
+      "seeders": 3,
+      "peers": 0,
+      "date": "",
+      "tracker": "Other"
+    }
+  ]
+}
