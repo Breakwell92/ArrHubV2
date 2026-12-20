@@ -65,5 +65,6 @@ Never touch the production Radarr, Sonarr, Prowlarr or qBittorrent. Imports from
 - Packages are ES modules. Relative imports in `packages/*`, `apps/server` and `apps/desktop` end in `.js`.
 - TypeScript stays on 6.0 until typescript-eslint supports 7.
 - A package that needs its own test setup, such as jsdom, adds a `vitest.config.ts`, named after the package.
+- `docs/local-model-lessons.md` holds review lessons for the local coding model, which OpenCode loads through `opencode.json`. After reviewing its work, add what it should do differently.
 - Agent skills in `.claude/skills` come from `skills-lock.json`. Update them with `npx skills update -p`, not by hand.
 - The licence is GPL-3.0 because parser rules are ported from Radarr and Sonarr. Name the source file when you port one.
