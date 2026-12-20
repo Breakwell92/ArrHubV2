@@ -26,8 +26,17 @@ export const startUpdates = (router: Router) => {
   let ready: ServiceWorker | undefined;
   router.beforeEach((to) => {
     if (!ready) return true;
+    const href = router.resolve(to).href;
+    let gone = false;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      window.location.assign(href);
+    };
+    // Load the screen once the new version is in charge, or after a moment if it never says so.
+    navigator.serviceWorker.addEventListener('controllerchange', go, { once: true });
+    setTimeout(go, 3000);
     ready.postMessage('activate');
-    window.location.assign(router.resolve(to).href);
     return false;
   });
 
