@@ -1,0 +1,288 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MetadataChildrenSchema, MetadataTitleSchema, PluginError } from '@arrhub/contracts';
+import type { DiscoverRequest } from '@arrhub/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Clock } from './client.js';
+import { AniListMetadataProvider } from './provider.js';
+
+// Hand-made answers in the shape AniList documents, except docs-*, which are its own examples.
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(join(import.meta.dirname, '../fixtures', `${name}.json`), 'utf8'));
+
+const clock: Clock = { now: () => 0, sleep: () => Promise.resolve() };
+
+interface Body {
+  query: string;
+  variables: Record<string, unknown>;
+}
+
+/**
+ * AniList as a function from the request to an answer: a fixture name, a status, or the parsed
+ * JSON. Undefined is AniList's 404.
+ */
+const fakeAniList = (answer: (body: Body) => string | number | object | undefined) => {
+  const bodies: Body[] = [];
+  const fetch = vi.fn((_url: string, init?: RequestInit) => {
+    const body = JSON.parse(init?.body as string) as Body;
+    bodies.push(body);
+    const result = answer(body);
+    if (typeof result === 'number') return Promise.resolve(Response.json({}, { status: result }));
+    if (result === undefined) {
+      return Promise.resolve(Response.json(fixture('media-not-found'), { status: 404 }));
+    }
+    return Promise.resolve(Response.json(typeof result === 'string' ? fixture(result) : result));
+  });
+  const provider = new AniListMetadataProvider({
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    clock,
+  });
+  return { provider, bodies, fetch };
+};
+
+const anime = (id: string) => ({ mediaType: 'anime', source: 'anilist', id }) as const;
+
+describe('search', () => {
+  it('finds anime, best match first, leaving out adult ones', async () => {
+    const { provider, bodies } = fakeAniList(() => 'search-frieren');
+    const titles = await provider.search({ mediaType: 'anime', text: ' Frieren ', year: 2023 });
+    expect(titles.map(({ title, format }) => [title, format])).toEqual([
+      ['Frieren: Beyond Journey’s End', 'tv'],
+      ['Sousou no Frieren: ●● no Mahou', 'ona'],
+    ]);
+    expect(bodies[0]?.variables).toEqual({ search: 'Frieren', year: '2023%' });
+    expect(bodies[0]?.query).toContain('isAdult: false');
+    // Search answers have no studios or relations, which only `get` fills in.
+    expect(titles[0]).not.toHaveProperty('studios');
+    expect(titles[1]).toEqual(
+      MetadataTitleSchema.parse({
+        mediaType: 'anime',
+        title: 'Sousou no Frieren: ●● no Mahou',
+        originalTitle: '葬送のフリーレン ～●●の魔法～',
+        year: 2023,
+        releaseDate: '2023-10-11',
+        runtimeMinutes: 1,
+        originalLanguage: 'ja',
+        externalIds: { anilist: '170068' },
+        alternativeTitles: ['Sousou no Frieren Mini Anime'],
+        posterUrl:
+          'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx170068-ijY3tCP8KoWP.jpg',
+        format: 'ona',
+        episodeCount: 12,
+      }),
+    );
+  });
+
+  it('answers only for anime, and asks nothing for empty text', async () => {
+    const { provider, fetch } = fakeAniList(() => 'search-frieren');
+    await expect(provider.search({ mediaType: 'series', text: 'Frieren' })).resolves.toEqual([]);
+    await expect(provider.search({ mediaType: 'anime', text: '  ' })).resolves.toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('get', () => {
+  it('gives everything AniList knows of an anime', async () => {
+    const { provider, bodies } = fakeAniList(() => 'media-154587');
+    const title = await provider.get(anime('154587'));
+    expect(bodies[0]?.variables).toEqual({ id: 154587 });
+    expect(title).toEqual(
+      MetadataTitleSchema.parse({
+        mediaType: 'anime',
+        title: 'Frieren: Beyond Journey’s End',
+        originalTitle: '葬送のフリーレン',
+        year: 2023,
+        releaseDate: '2023-09-29',
+        runtimeMinutes: 24,
+        originalLanguage: 'ja',
+        // The HTML and the spoiler are gone.
+        overview:
+          'The adventure is over but life goes on for an elf mage.\n\n(Source: Crunchyroll)',
+        externalIds: { anilist: '154587' },
+        alternativeTitles: ['Sousou no Frieren', 'Frieren at the Funeral', '葬送的芙莉蓮'],
+        posterUrl:
+          'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-qQTzQnEJJ3oB.jpg',
+        backdropUrl:
+          'https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587-ivXNJ23SM1xB.jpg',
+        format: 'tv',
+        episodeCount: 28,
+        studios: ['MADHOUSE'],
+        // Only anime prequels and sequels: the contract has no side stories, and the manga is not
+        // anime.
+        relations: [
+          {
+            title: 'Frieren: Beyond Journey’s End Season 2',
+            externalIds: { anilist: '182255' },
+            relation: 'sequel',
+          },
+        ],
+      }),
+    );
+  });
+
+  it("reads the docs' sparse example", async () => {
+    const { provider } = fakeAniList(() => 'docs-media-15125');
+    await expect(provider.get(anime('15125'))).resolves.toEqual({
+      mediaType: 'anime',
+      title: 'Teekyuu',
+      originalTitle: 'てーきゅう',
+      externalIds: { anilist: '15125' },
+      alternativeTitles: [],
+      studios: [],
+      relations: [],
+    });
+  });
+
+  it('looks up a MyAnimeList id', async () => {
+    const { provider, bodies } = fakeAniList(() => 'media-154587');
+    await expect(provider.getByMalId('52991')).resolves.toMatchObject({
+      externalIds: { anilist: '154587' },
+    });
+    expect(bodies[0]?.variables).toEqual({ idMal: 52991 });
+    await expect(provider.getByMalId('x')).resolves.toBeUndefined();
+  });
+
+  it('is undefined for a missing anime, and for ids it cannot look up', async () => {
+    const { provider, fetch } = fakeAniList(() => undefined);
+    await expect(provider.get(anime('999999'))).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(provider.get(anime('0'))).resolves.toBeUndefined();
+    await expect(provider.get(anime('1; drop'))).resolves.toBeUndefined();
+    await expect(provider.get({ mediaType: 'anime', source: 'tvdb', id: '1' })).resolves.toBe(
+      undefined,
+    );
+    await expect(provider.get({ mediaType: 'series', source: 'anilist', id: '1' })).resolves.toBe(
+      undefined,
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on other failures', async () => {
+    const { provider } = fakeAniList(() => 500);
+    await expect(provider.get(anime('1'))).rejects.toBeInstanceOf(PluginError);
+  });
+});
+
+describe('getChildren', () => {
+  it('numbers episodes in one season, with air dates from every page of the schedule', async () => {
+    const { provider, bodies } = fakeAniList(({ variables }) =>
+      variables.page === 1 ? 'schedule-182255-page-1' : 'schedule-182255-page-2',
+    );
+    const children = await provider.getChildren(anime('182255'));
+    expect(bodies.map(({ variables }) => variables)).toEqual([
+      { id: 182255, page: 1 },
+      { id: 182255, page: 2 },
+    ]);
+    expect(MetadataChildrenSchema.parse(children)).toEqual(children);
+    expect(children).toMatchObject({ kind: 'episodes', seasons: [{ seasonNumber: 1 }] });
+    if (children?.kind !== 'episodes') throw new Error('expected episodes');
+    // Still airing, so the count comes from the schedule, which holds episodes yet to air.
+    expect(children.episodes.map(({ episodeNumber, airDate }) => [episodeNumber, airDate])).toEqual(
+      [
+        [1, '2026-01-16'],
+        [2, '2026-01-23'],
+        [3, '2026-01-30'],
+        [4, '2026-02-06'],
+        [5, '2026-02-13'],
+      ],
+    );
+    expect(children.episodes[0]).toEqual({
+      seasonNumber: 1,
+      episodeNumber: 1,
+      absoluteNumber: 1,
+      airDate: '2026-01-16',
+    });
+  });
+
+  it('lists every episode of a finished anime with no schedule', async () => {
+    const answer = {
+      data: { Media: { format: 'TV', episodes: 3, airingSchedule: { nodes: [] } } },
+    };
+    const { provider } = fakeAniList(() => answer);
+    const children = await provider.getChildren(anime('1'));
+    expect(children).toEqual({
+      kind: 'episodes',
+      seasons: [{ seasonNumber: 1 }],
+      episodes: [1, 2, 3].map((number) => ({
+        seasonNumber: 1,
+        episodeNumber: number,
+        absoluteNumber: number,
+      })),
+    });
+  });
+
+  it('has nothing for a film or a missing anime', async () => {
+    const film = {
+      data: { Media: { format: 'MOVIE', episodes: 1, airingSchedule: { nodes: [] } } },
+    };
+    await expect(fakeAniList(() => film).provider.getChildren(anime('1'))).resolves.toBeUndefined();
+    const missing = fakeAniList(() => undefined).provider;
+    await expect(missing.getChildren(anime('1'))).resolves.toBeUndefined();
+  });
+});
+
+describe('discover', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const library = (ids: string[]): DiscoverRequest['library'] =>
+    ids.map((id) => ({ title: `Anime ${id}`, externalIds: { anilist: id } }));
+
+  it('gives "Because you have X", then trending, popular and upcoming in one request', async () => {
+    const { provider, bodies } = fakeAniList(({ variables }) =>
+      variables.id === undefined ? 'lists' : 'recommendations-154587',
+    );
+    const rows = await provider.discover({
+      mediaType: 'anime',
+      library: [...library(['154587']), { title: 'No AniList id', externalIds: { tmdb: '1' } }],
+    });
+    expect(rows.map((row) => [row.kind, row.titles.map(({ title }) => title)])).toEqual([
+      // The adult recommendation is left out.
+      ['because_you_have', ['Frieren: Beyond Journey’s End Season 2']],
+      ['trending', ['Frieren: Beyond Journey’s End Season 2', 'Frieren: Beyond Journey’s End']],
+      // The one without a poster is left out, and so is the empty upcoming row.
+      ['popular', ['Frieren: Beyond Journey’s End']],
+    ]);
+    expect(rows[0]).toMatchObject({ because: 'Anime 154587' });
+    expect(bodies).toHaveLength(2);
+  });
+
+  it('picks three library anime, the same ones all day', async () => {
+    const seen = () => {
+      const { provider, bodies } = fakeAniList(({ variables }) =>
+        variables.id === undefined ? 'lists' : 'recommendations-154587',
+      );
+      return { provider, ids: () => bodies.flatMap(({ variables }) => variables.id ?? []).sort() };
+    };
+    const ids = ['1', '2', '3', '4', '5', '6'];
+    const morning = seen();
+    await morning.provider.discover({ mediaType: 'anime', library: library(ids) });
+    expect(morning.ids()).toHaveLength(3);
+    vi.setSystemTime(new Date('2026-12-20T23:00:00Z'));
+    const evening = seen();
+    await evening.provider.discover({ mediaType: 'anime', library: library([...ids].reverse()) });
+    expect(evening.ids()).toEqual(morning.ids());
+  });
+
+  it('leaves out a row that fails, unless they all fail', async () => {
+    const some = fakeAniList(({ variables }) => (variables.id === undefined ? 'lists' : 500));
+    const rows = await some.provider.discover({ mediaType: 'anime', library: library(['1']) });
+    expect(rows.map(({ kind }) => kind)).toEqual(['trending', 'popular']);
+
+    const none = fakeAniList(() => 500);
+    await expect(
+      none.provider.discover({ mediaType: 'anime', library: library(['1']) }),
+    ).rejects.toMatchObject({ kind: 'unreachable' });
+  });
+
+  it('has nothing for other media types', async () => {
+    const { provider, fetch } = fakeAniList(() => 'lists');
+    await expect(provider.discover({ mediaType: 'film', library: [] })).resolves.toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

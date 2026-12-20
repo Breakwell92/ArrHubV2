@@ -242,6 +242,9 @@ importers:
       '@arrhub/download-qbittorrent':
         specifier: workspace:*
         version: link:../../packages/download-qbittorrent
+      '@arrhub/metadata-anilist':
+        specifier: workspace:*
+        version: link:../../packages/metadata-anilist
       '@arrhub/metadata-tmdb':
         specifier: workspace:*
         version: link:../../packages/metadata-tmdb
@@ -461,6 +464,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/metadata-tmdb:
     dependencies:
