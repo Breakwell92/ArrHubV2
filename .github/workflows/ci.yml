@@ -34,6 +34,21 @@ jobs:
       - run: pnpm -w lint
       - run: pnpm -w test
 
+  e2e:
+    name: web UI in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm --filter web test:e2e
+
   qbittorrent:
     name: qbittorrent (${{ matrix.version }})
     strategy:
