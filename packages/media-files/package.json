@@ -21,6 +21,7 @@
     "test": "vitest run --root ../.. --project @arrhub/media-files"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "zod": "^4.6.7"
   }
 }
