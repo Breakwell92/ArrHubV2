@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>nekoBT</title>
+    <item>
+      <title>[Group] Sintel - 05 (1080p) [ABCDEF12] {Tags: Dual Audio, Softsubs}</title>
+      <guid>https://nekobt.to/torrents/5005</guid>
+      <comments>https://nekobt.to/torrents/5005</comments>
+      <pubDate>Sat, 03 Jan 2026 01:27:58 GMT</pubDate>
+      <size>1503238554</size>
+      <enclosure url="magnet:?xt=urn:btih:2222222222222222222222222222222222222222&amp;dn=Sintel" length="1503238554" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="5070" />
+      <torznab:attr name="seeders" value="42" />
+      <torznab:attr name="leechers" value="3" />
+      <torznab:attr name="grabs" value="512" />
+    </item>
+    <item>
+      <title>[Group] Sintel the Movie (1080p) [12345678]</title>
+      <guid>https://nekobt.to/torrents/5006</guid>
+      <comments>https://nekobt.to/torrents/5006</comments>
+      <pubDate>Fri, 02 Jan 2026 10:00:00 GMT</pubDate>
+      <size>3221225472</size>
+      <enclosure url="magnet:?xt=urn:btih:3333333333333333333333333333333333333333&amp;dn=Sintel+Movie" length="3221225472" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2000" />
+      <torznab:attr name="seeders" value="10" />
+      <torznab:attr name="leechers" value="0" />
+      <torznab:attr name="grabs" value="77" />
+    </item>
+  </channel>
+</rss>

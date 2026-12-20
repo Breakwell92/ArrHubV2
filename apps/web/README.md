@@ -77,12 +77,7 @@ The device token is in `src/api/device-token.ts`. When the server answers 401, t
 token and opens the route named `sign-in`, with the address to go back to in `?next=`. After pairing,
 call `setDeviceToken(token)` and go to `next`. Entering the layout again opens a new event stream.
 
-Until pairing is built, sign in under `pnpm dev` with the server's development token. Run this in the
-browser console, then reload:
-
-```js
-localStorage.setItem('arrhub.device-token', 'arrhub-dev-token');
-```
+The server is open by default, so the app needs no token and never shows the sign-in screen. If the server has `ARRHUB_ADMIN_TOKEN` set, the sign-in screen asks for that token.
 
 ## Theme
 
