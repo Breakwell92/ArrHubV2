@@ -58,6 +58,12 @@ describe('TitleSchema', () => {
     });
     expect(parsed.success).toBe(true);
   });
+  it('carries the runtime and original language that picking a release needs', () => {
+    const full = { ...title, runtimeMinutes: 116, originalLanguage: 'en' };
+    expect(TitleSchema.safeParse(full).success).toBe(true);
+    expect(TitleSchema.safeParse({ ...full, runtimeMinutes: 0 }).success).toBe(false);
+    expect(TitleSchema.safeParse({ ...full, originalLanguage: 'English' }).success).toBe(false);
+  });
   it('rejects missing ids, bad years and unknown keys', () => {
     expect(TitleSchema.safeParse({ ...title, id: 'nope' }).success).toBe(false);
     expect(TitleSchema.safeParse({ ...title, year: 1799 }).success).toBe(false);

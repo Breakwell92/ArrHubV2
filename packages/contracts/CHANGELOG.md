@@ -10,6 +10,11 @@ All notable changes to `@arrhub/contracts` are documented here.
   packages can write e.g. `mediaType: 'film'`. `LanguageCode` keeps its brand.
 - `InfoHash` accepts exactly 40 or exactly 64 hex characters; `Hash` stays
   64-only for stored device token hashes.
+- `Title` carries the runtime and original language, and `ParsedRelease` an air
+  date for daily shows.
+- Library files, history, indexers, download client, AI and language settings
+  and reputation are here too, so the API and the database share one shape.
+  Secrets never appear in them, only `has...` flags.
 
 ## Rules
 

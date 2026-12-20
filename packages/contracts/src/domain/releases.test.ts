@@ -19,7 +19,7 @@ const release = {
   id: uuid,
   parsed,
   releaseName: 'Show.S01E02.1080p.WEB-DL.x264-GRP',
-  indexerId: 'indexer-1',
+  indexerId: uuid,
   downloadUrl: 'https://indexer.example/t/1.torrent',
   sizeBytes: 1000,
   createdAt: now,
@@ -28,6 +28,11 @@ const release = {
 describe('ParsedReleaseSchema', () => {
   it('accepts a single episode', () => {
     expect(ParsedReleaseSchema.safeParse(parsed).success).toBe(true);
+  });
+  it('accepts a daily show named by air date', () => {
+    const daily = { ...parsed, seasons: [], episodes: [], airDate: '2026-01-05' };
+    expect(ParsedReleaseSchema.safeParse(daily).success).toBe(true);
+    expect(ParsedReleaseSchema.safeParse({ ...daily, airDate: '05.01.2026' }).success).toBe(false);
   });
   it('accepts a full season pack with empty episodes', () => {
     expect(

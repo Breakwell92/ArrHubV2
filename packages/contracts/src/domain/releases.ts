@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { InfoHashSchema, IsoDateTimeSchema, NonEmptyStringSchema, UrlSchema } from './common.js';
-import { ReleaseIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
+import {
+  InfoHashSchema,
+  IsoDateSchema,
+  IsoDateTimeSchema,
+  NonEmptyStringSchema,
+  UrlSchema,
+} from './common.js';
+import { IndexerIdSchema, ReleaseIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
 import { UniqueLanguageCodesSchema } from './language.js';
 import { GamePlatformSchema } from './media.js';
 
@@ -19,6 +25,8 @@ export const ParsedReleaseSchema = z
     seasons: uniqueNumbers(0),
     episodes: uniqueNumbers(1),
     absoluteEpisodes: uniqueNumbers(1),
+    // For daily shows, which are named by date instead of episode number.
+    airDate: IsoDateSchema.optional(),
     quality: z.string().min(1).optional(),
     resolution: z.number().int().positive().optional(),
     source: z.string().min(1).optional(),
@@ -62,7 +70,7 @@ export const ReleaseSchema = z.strictObject({
   seasonId: SeasonIdSchema.optional(),
   parsed: ParsedReleaseSchema,
   releaseName: NonEmptyStringSchema,
-  indexerId: NonEmptyStringSchema,
+  indexerId: IndexerIdSchema,
   downloadUrl: downloadUrlSchema,
   detailsUrl: UrlSchema.optional(),
   infoHash: InfoHashSchema.optional(),

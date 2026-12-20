@@ -9,6 +9,8 @@ export const AttentionKindSchema = z.enum([
   'failed_check',
   'ai_unreachable',
   'nothing_meets_requirements',
+  'approval_required',
+  'vpn_check_failed',
 ]);
 export type AttentionKind = z.infer<typeof AttentionKindSchema>;
 

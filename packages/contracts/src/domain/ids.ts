@@ -41,3 +41,12 @@ export type DeviceTokenId = z.infer<typeof DeviceTokenIdSchema>;
 
 export const QualityProfileIdSchema = z.uuid().brand('QualityProfileId');
 export type QualityProfileId = z.infer<typeof QualityProfileIdSchema>;
+
+export const IndexerIdSchema = z.uuid().brand('IndexerId');
+export type IndexerId = z.infer<typeof IndexerIdSchema>;
+
+export const MediaFileIdSchema = z.uuid().brand('MediaFileId');
+export type MediaFileId = z.infer<typeof MediaFileIdSchema>;
+
+export const HistoryEventIdSchema = z.uuid().brand('HistoryEventId');
+export type HistoryEventId = z.infer<typeof HistoryEventIdSchema>;

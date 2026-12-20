@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { IsoDateSchema, IsoDateTimeSchema, NonEmptyStringSchema } from './common.js';
 import { EpisodeIdSchema, QualityProfileIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
-import { LanguagePreferenceSchema } from './language.js';
+import { LanguageCodeSchema, LanguagePreferenceSchema } from './language.js';
 
 export const MediaTypeSchema = z.enum(['film', 'series', 'anime', 'music', 'game']);
 export type MediaType = z.infer<typeof MediaTypeSchema>;
@@ -31,6 +31,9 @@ export const TitleSchema = z.strictObject({
   originalTitle: z.string().min(1).optional(),
   year: z.number().int().min(1800).max(9999).optional(),
   releaseDate: IsoDateSchema.optional(),
+  // A film's length, or a typical episode's. Size limits are per minute.
+  runtimeMinutes: z.number().int().positive().optional(),
+  originalLanguage: LanguageCodeSchema.optional(),
   overview: z.string().optional(),
   externalIds: ExternalIdsSchema,
   monitored: z.boolean(),
