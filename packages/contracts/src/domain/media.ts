@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import { IsoDateSchema, IsoDateTimeSchema, NonEmptyStringSchema } from './common.js';
+import { EpisodeIdSchema, QualityProfileIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
+import { LanguagePreferenceSchema } from './language.js';
+
+export const MediaTypeSchema = z.enum(['film', 'series', 'anime', 'music', 'game']);
+export type MediaType = z.infer<typeof MediaTypeSchema>;
+
+export const ExternalIdsSchema = z
+  .strictObject({
+    tmdb: z.string().min(1).optional(),
+    tvdb: z.string().min(1).optional(),
+    anilist: z.string().min(1).optional(),
+    anidb: z.string().min(1).optional(),
+    imdb: z.string().min(1).optional(),
+    musicbrainz: z.string().min(1).optional(),
+    igdb: z.string().min(1).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (Object.values(value).every((entry) => entry === undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'at least one external id is required' });
+    }
+  });
+export type ExternalIds = z.infer<typeof ExternalIdsSchema>;
+
+export const TitleSchema = z.strictObject({
+  id: TitleIdSchema,
+  mediaType: MediaTypeSchema,
+  title: NonEmptyStringSchema,
+  sortTitle: z.string().min(1).optional(),
+  originalTitle: z.string().min(1).optional(),
+  year: z.number().int().min(1800).max(9999).optional(),
+  releaseDate: IsoDateSchema.optional(),
+  overview: z.string().optional(),
+  externalIds: ExternalIdsSchema,
+  monitored: z.boolean(),
+  rootFolder: z.string().min(1).optional(),
+  qualityProfileId: QualityProfileIdSchema.optional(),
+  languagePreference: LanguagePreferenceSchema.optional(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type Title = z.infer<typeof TitleSchema>;
+
+export const SeasonSchema = z.strictObject({
+  id: SeasonIdSchema,
+  titleId: TitleIdSchema,
+  seasonNumber: z.number().int().min(0),
+  name: z.string().min(1).optional(),
+  airDate: IsoDateSchema.optional(),
+  overview: z.string().optional(),
+  monitored: z.boolean(),
+  episodeCount: z.number().int().min(0),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type Season = z.infer<typeof SeasonSchema>;
+
+export const EpisodeSchema = z.strictObject({
+  id: EpisodeIdSchema,
+  titleId: TitleIdSchema,
+  seasonId: SeasonIdSchema.optional(),
+  seasonNumber: z.number().int().min(0),
+  episodeNumber: z.number().int().min(1),
+  absoluteNumber: z.number().int().min(1).optional(),
+  title: z.string().min(1).optional(),
+  airDate: IsoDateSchema.optional(),
+  overview: z.string().optional(),
+  monitored: z.boolean(),
+  runtimeMinutes: z.number().int().min(0).optional(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type Episode = z.infer<typeof EpisodeSchema>;
+
+export const GamePlatformSchema = z.enum([
+  'windows',
+  'macos',
+  'linux',
+  'switch',
+  'switch_2',
+  'wii',
+  'wii_u',
+  'gamecube',
+  'n64',
+  'snes',
+  'nes',
+  'game_boy',
+  'game_boy_advance',
+  'nintendo_ds',
+  'nintendo_3ds',
+  'ps1',
+  'ps2',
+  'ps3',
+  'ps4',
+  'ps5',
+  'psp',
+  'ps_vita',
+  'xbox',
+  'xbox_360',
+  'xbox_one',
+  'xbox_series',
+  'dreamcast',
+  'mega_drive',
+  'other',
+]);
+export type GamePlatform = z.infer<typeof GamePlatformSchema>;

@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EpisodeSchema,
+  ExternalIdsSchema,
+  GamePlatformSchema,
+  MediaTypeSchema,
+  SeasonSchema,
+  TitleSchema,
+} from './media.js';
+
+const uuid = '123e4567-e89b-12d3-a456-426614174000';
+const now = '2026-01-02T03:04:05Z';
+
+const title = {
+  id: uuid,
+  mediaType: 'film',
+  title: 'Arrival',
+  year: 2016,
+  externalIds: { tmdb: '329865' },
+  monitored: true,
+  createdAt: now,
+  updatedAt: now,
+};
+
+describe('MediaTypeSchema', () => {
+  it('accepts film, series, anime, music and game', () => {
+    for (const value of ['film', 'series', 'anime', 'music', 'game'] as const) {
+      expect(MediaTypeSchema.safeParse(value).success).toBe(true);
+    }
+  });
+  it('rejects other values', () => {
+    expect(MediaTypeSchema.safeParse('book').success).toBe(false);
+    expect(MediaTypeSchema.safeParse('').success).toBe(false);
+  });
+});
+
+describe('ExternalIdsSchema', () => {
+  it('accepts one or more external ids', () => {
+    expect(ExternalIdsSchema.safeParse({ tmdb: '1' }).success).toBe(true);
+    expect(ExternalIdsSchema.safeParse({ anilist: '1', igdb: '2' }).success).toBe(true);
+  });
+  it('rejects empty objects, empty values and unknown keys', () => {
+    expect(ExternalIdsSchema.safeParse({}).success).toBe(false);
+    expect(ExternalIdsSchema.safeParse({ tmdb: '' }).success).toBe(false);
+    expect(ExternalIdsSchema.safeParse({ rot: '1' }).success).toBe(false);
+  });
+});
+
+describe('TitleSchema', () => {
+  it('accepts a minimal title', () => {
+    expect(TitleSchema.safeParse(title).success).toBe(true);
+  });
+  it('accepts plain-string mediaType and languagePreference values', () => {
+    const parsed = TitleSchema.safeParse({
+      ...title,
+      mediaType: 'series',
+      languagePreference: 'english_preferred',
+    });
+    expect(parsed.success).toBe(true);
+  });
+  it('rejects missing ids, bad years and unknown keys', () => {
+    expect(TitleSchema.safeParse({ ...title, id: 'nope' }).success).toBe(false);
+    expect(TitleSchema.safeParse({ ...title, year: 1799 }).success).toBe(false);
+    expect(TitleSchema.safeParse({ ...title, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('SeasonSchema', () => {
+  const season = {
+    id: uuid,
+    titleId: uuid,
+    seasonNumber: 1,
+    monitored: true,
+    episodeCount: 12,
+    createdAt: now,
+    updatedAt: now,
+  };
+  it('accepts a season', () => {
+    expect(SeasonSchema.safeParse(season).success).toBe(true);
+  });
+  it('rejects negative season numbers and fractional counts', () => {
+    expect(SeasonSchema.safeParse({ ...season, seasonNumber: -1 }).success).toBe(false);
+    expect(SeasonSchema.safeParse({ ...season, episodeCount: 1.5 }).success).toBe(false);
+  });
+});
+
+describe('EpisodeSchema', () => {
+  const episode = {
+    id: uuid,
+    titleId: uuid,
+    seasonNumber: 1,
+    episodeNumber: 2,
+    monitored: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  it('accepts an episode, with or without an absolute number', () => {
+    expect(EpisodeSchema.safeParse(episode).success).toBe(true);
+    expect(EpisodeSchema.safeParse({ ...episode, absoluteNumber: 14 }).success).toBe(true);
+  });
+  it('rejects episode numbers below 1', () => {
+    expect(EpisodeSchema.safeParse({ ...episode, episodeNumber: 0 }).success).toBe(false);
+  });
+});
+
+describe('GamePlatformSchema', () => {
+  it('accepts every listed platform', () => {
+    for (const value of [
+      'windows',
+      'macos',
+      'linux',
+      'switch',
+      'switch_2',
+      'wii',
+      'wii_u',
+      'gamecube',
+      'n64',
+      'snes',
+      'nes',
+      'game_boy',
+      'game_boy_advance',
+      'nintendo_ds',
+      'nintendo_3ds',
+      'ps1',
+      'ps2',
+      'ps3',
+      'ps4',
+      'ps5',
+      'psp',
+      'ps_vita',
+      'xbox',
+      'xbox_360',
+      'xbox_one',
+      'xbox_series',
+      'dreamcast',
+      'mega_drive',
+      'other',
+    ] as const) {
+      expect(GamePlatformSchema.safeParse(value).success).toBe(true);
+    }
+  });
+  it('rejects removed and unknown platforms', () => {
+    expect(GamePlatformSchema.safeParse('stadium').success).toBe(false);
+    expect(GamePlatformSchema.safeParse('playstation').success).toBe(false);
+    expect(GamePlatformSchema.safeParse('android').success).toBe(false);
+    expect(GamePlatformSchema.safeParse('nintendo_switch').success).toBe(false);
+  });
+});
