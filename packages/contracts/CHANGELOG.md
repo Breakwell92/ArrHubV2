@@ -36,6 +36,8 @@ All notable changes to `@arrhub/contracts` are documented here.
 - `LibraryItem.alternativeTitles` is gone: they are on the title.
 - A rejected release has a `code` to group by, a Needs attention item can be about the server
   instead of a title, and reputation is kept per language claim (DEV-395).
+- `@arrhub/contracts/testing`: `loadReleaseCases`, which reads the golden release names in
+  `fixtures/releases`. For tests only (DEV-307).
 
 ## Rules
 

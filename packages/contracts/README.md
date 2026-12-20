@@ -25,6 +25,12 @@ const indexer = new FakeIndexerProvider({ results: [result] });
 indexer.fail('search', new PluginError('rate_limited', 'slow down'));
 ```
 
+## Golden release names
+
+`@arrhub/contracts/testing` has `loadReleaseCases`, which reads the labelled names in
+[`fixtures/releases`](../../fixtures/releases/README.md). Use it only in tests: it reads from the
+repository.
+
 ## Examples
 
 One small implementation of each interface, for made-up services. They live in
