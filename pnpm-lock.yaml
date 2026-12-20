@@ -242,6 +242,9 @@ importers:
       '@arrhub/download-qbittorrent':
         specifier: workspace:*
         version: link:../../packages/download-qbittorrent
+      '@arrhub/indexers':
+        specifier: workspace:*
+        version: link:../../packages/indexers
       '@arrhub/media-film':
         specifier: workspace:*
         version: link:../../packages/media-film
