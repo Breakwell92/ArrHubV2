@@ -1,0 +1,92 @@
+# Running ArrHub on a server
+
+A release is one folder: the server, the web UI and Node 22. The Linux one installs as a systemd service that runs on its own, with no desktop session.
+
+It is a separate install. It listens on port 4848, keeps its data in `/var/lib/arrhub`, and only uses qBittorrent categories that start with `arrhub-`. It never reads or writes Radarr's, Sonarr's or Prowlarr's folders or settings, and the service can't see their usual folders at all.
+
+## Install on Linux
+
+1. Download `arrhub-<version>-linux-x64.tar.gz` from the **Release build** run in GitHub Actions. It is an artifact of the run, not a GitHub release. Or build it, see below.
+2. Install ffmpeg, which also gives ffprobe: `sudo apt install ffmpeg`.
+3. Unpack it and read the script before you run it:
+
+   ```sh
+   tar -xzf arrhub-<version>-linux-x64.tar.gz
+   cd arrhub-<version>-linux-x64
+   less install.sh
+   sudo ./install.sh --media /srv/arrhub-test/films --media /srv/arrhub-test/series
+   ```
+
+4. Open `http://<server>:4848`.
+
+`--media` names a folder ArrHub may read and write media in. Use test folders, not your real library, while this is a test install. The service runs as the user `arrhub`, so that user needs write access to them. If a group already owns them, add `--group <name>`. Other options: `--port`, and `--protect <folder>` for another folder the service must never see, such as a Docker app's config folder. `./install.sh --help` lists them.
+
+Run `install.sh` again to change the options. Give every option again each time. It keeps the data.
+
+## What goes where
+
+| Path                                 | What                                                          |
+| ------------------------------------ | ------------------------------------------------------------- |
+| `/opt/arrhub`                        | The program. Replaced on each update                          |
+| `/var/lib/arrhub`                    | The database, `logs`, `backups` and an optional `config.json` |
+| `/etc/arrhub/arrhub.env`             | The admin token and keys for outside services. Root only      |
+| `/etc/systemd/system/arrhub.service` | The service                                                   |
+
+Without a token, anyone who can reach the port can use ArrHub. That suits a server reached at home or over Tailscale. To turn sign-in on, set `ARRHUB_ADMIN_TOKEN` in `/etc/arrhub/arrhub.env` and restart. The other settings are listed in `apps/server/README.md` in the repository.
+
+## Check, logs, stop
+
+```sh
+/opt/arrhub/node/bin/node /opt/arrhub/check.js   # Node, ffmpeg, ffprobe, and that it answers
+journalctl -u arrhub -f                         # follow the log
+sudo systemctl restart arrhub                   # or stop, start, status
+```
+
+The same log is also in `/var/lib/arrhub/logs`.
+
+## Update
+
+Unpack the new release and run its update script:
+
+```sh
+tar -xzf arrhub-<new version>-linux-x64.tar.gz
+cd arrhub-<new version>-linux-x64
+sudo ./update.sh
+```
+
+It stops the service, copies the database to `/var/lib/arrhub/backups/<time>`, replaces `/opt/arrhub` and starts it again. The data, the token and the service's options are kept. Delete old backups when you no longer need them. If the new release's notes change the service file, run its `install.sh` instead, with your options.
+
+## Remove
+
+```sh
+sudo systemctl disable --now arrhub
+sudo rm /etc/systemd/system/arrhub.service
+sudo systemctl daemon-reload
+sudo rm -rf /opt/arrhub /etc/arrhub
+sudo rm -rf /var/lib/arrhub   # deletes the database, logs and backups
+sudo userdel arrhub
+```
+
+## Run it on Windows
+
+The same build runs on Windows for testing. Build it with `--target win-x64` to include Node, or use any Node 22.
+
+```powershell
+$env:ARRHUB_DATA_DIR = "C:\ArrHub-test"
+$env:ARRHUB_PORT = "4849"
+node\node.exe server.js
+```
+
+Stop it with Ctrl+C. Without `ARRHUB_DATA_DIR` it keeps its data in `%LOCALAPPDATA%\ArrHub`. `node check.js http://127.0.0.1:4849` checks it.
+
+## Build a release
+
+GitHub Actions builds the Linux tarball when a `v*` tag is pushed, or from **Run workflow** on the **Release build** workflow. To build one yourself, from the repository root:
+
+```sh
+pnpm install
+pnpm -w build
+node deploy/build.js --target linux-x64 --tarball --smoke
+```
+
+The folder and tarball are in `dist/release`. `--target` downloads the pinned Node and checks it against nodejs.org's `SHASUMS256.txt`. Leave it out to use your own Node 22. `--smoke` starts the build on a free port and checks that it answers and serves the web UI. It uses the build's own Node when the target matches this computer, and the Node running the script otherwise. If pnpm isn't on your PATH, set `PNPM`, for example `PNPM="npx -y pnpm@12.30.1"`.
