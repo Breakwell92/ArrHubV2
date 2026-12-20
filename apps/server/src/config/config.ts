@@ -1,0 +1,121 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
+
+// The name a feature asks for, such as `tmdb`. The same in the file and in the environment.
+const secretName = z.string().regex(/^[a-z0-9_]+$/, 'use lower case letters, digits and _');
+
+const ConfigSchema = z.strictObject({
+  /** Holds the database and the logs. */
+  dataDir: z.string().min(1),
+  host: z.string().min(1).default('0.0.0.0'),
+  port: z.coerce.number<number | string>().int().min(0).max(65_535).default(4848),
+  /** The folders media may be read from and written to. */
+  mediaRoots: z.array(z.string().min(1)).default([]),
+  /** The built web UI. */
+  webDir: z.string().min(1),
+  logLevel: z.enum(['trace', 'debug', 'info', 'warn', 'error']).default('info'),
+  /** Signs in as an administrator without pairing. */
+  adminToken: z
+    .string()
+    .regex(/^\S{16,}$/, 'use at least 16 characters, without spaces')
+    .optional(),
+  /** Keys for outside services. Long enough to find in a log line without hiding other text. */
+  secrets: z.record(secretName, z.string().min(8)).default({}),
+});
+export type Config = Readonly<z.output<typeof ConfigSchema>>;
+
+type ConfigInput = Partial<z.input<typeof ConfigSchema>>;
+type Values = Record<string, unknown>;
+
+/** The configuration is wrong. The message says where, and never what the value was. */
+export class ConfigError extends Error {
+  override readonly name = 'ConfigError';
+}
+
+const defaultDataDir = (env: NodeJS.ProcessEnv): string =>
+  process.platform === 'win32'
+    ? join(env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'ArrHub')
+    : join(env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'), 'arrhub');
+
+const secretPrefix = 'ARRHUB_SECRET_';
+
+const readEnv = (env: NodeJS.ProcessEnv): Values => {
+  const secrets = Object.entries(env)
+    .filter(([name, value]) => name.startsWith(secretPrefix) && value)
+    .map(([name, value]) => [name.slice(secretPrefix.length).toLowerCase(), value] as const);
+  const values = {
+    dataDir: env.ARRHUB_DATA_DIR,
+    host: env.ARRHUB_HOST,
+    port: env.ARRHUB_PORT,
+    mediaRoots: env.ARRHUB_MEDIA_ROOTS?.split(delimiter).filter(Boolean),
+    webDir: env.ARRHUB_WEB_DIR,
+    logLevel: env.ARRHUB_LOG_LEVEL,
+    adminToken: env.ARRHUB_ADMIN_TOKEN,
+    secrets: secrets.length > 0 ? Object.fromEntries(secrets) : undefined,
+  };
+  // Docker Compose passes a variable that isn't set as an empty one.
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== undefined && value !== ''),
+  );
+};
+
+const isRecord = (value: unknown): value is Values =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const readConfigFile = (path: string): Values => {
+  let parsed: unknown;
+  try {
+    // Windows editors may start the file with a byte order mark.
+    parsed = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (error) {
+    // The error from JSON.parse quotes the file, which may hold secrets.
+    if (error instanceof SyntaxError) throw new ConfigError(`${path} is not valid JSON`);
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new ConfigError(`${path} can't be read: ${reason}`);
+  }
+  if (!isRecord(parsed)) throw new ConfigError(`${path} must hold a JSON object`);
+  return parsed;
+};
+
+/** Makes the paths absolute, so they don't change meaning with the folder the server starts in. */
+const resolvePaths = (values: Values, base: string): Values => {
+  const absolute = (value: unknown) =>
+    typeof value === 'string' && value !== '' ? resolve(base, value) : value;
+  const result = { ...values };
+  for (const key of ['dataDir', 'webDir']) if (key in result) result[key] = absolute(result[key]);
+  if (Array.isArray(result.mediaRoots)) result.mediaRoots = result.mediaRoots.map(absolute);
+  return result;
+};
+
+/**
+ * Reads the configuration. An environment variable wins over the file, and the file over
+ * `defaults`. The file is ARRHUB_CONFIG, or config.json in the data folder if there is one.
+ */
+export const loadConfig = (env: NodeJS.ProcessEnv, defaults: ConfigInput = {}): Config => {
+  const fromEnv = resolvePaths(readEnv(env), process.cwd());
+  const base: Values = {
+    dataDir: defaultDataDir(env),
+    // The same from src/config and dist/config.
+    webDir: resolve(import.meta.dirname, '../../../web/dist'),
+    ...defaults,
+  };
+  const file = env.ARRHUB_CONFIG
+    ? resolve(env.ARRHUB_CONFIG)
+    : join(String(fromEnv.dataDir ?? base.dataDir), 'config.json');
+  const fromFile =
+    env.ARRHUB_CONFIG || existsSync(file) ? resolvePaths(readConfigFile(file), dirname(file)) : {};
+
+  const merged = { ...base, ...fromFile, ...fromEnv };
+  // One secret in the environment must not hide the others in the file.
+  if (isRecord(fromFile.secrets) && isRecord(fromEnv.secrets)) {
+    merged.secrets = { ...fromFile.secrets, ...fromEnv.secrets };
+  }
+  const result = ConfigSchema.safeParse(merged);
+  if (result.success) return result.data;
+  const problems = result.error.issues.map(
+    ({ path, message }) => `  ${path.join('.') || 'config'}: ${message}`,
+  );
+  throw new ConfigError(`The configuration is not valid:\n${problems.join('\n')}`);
+};
