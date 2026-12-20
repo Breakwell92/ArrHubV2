@@ -1,0 +1,78 @@
+{
+  "data": {
+    "Media": {
+      "id": 154587,
+      "idMal": 52991,
+      "type": "ANIME",
+      "format": "TV",
+      "isAdult": false,
+      "countryOfOrigin": "JP",
+      "episodes": 28,
+      "duration": 24,
+      "synonyms": ["Frieren at the Funeral", "Sousou no Frieren", "葬送的芙莉蓮"],
+      "bannerImage": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587-ivXNJ23SM1xB.jpg",
+      "title": {
+        "romaji": "Sousou no Frieren",
+        "english": "Frieren: Beyond Journey’s End",
+        "native": "葬送のフリーレン"
+      },
+      "description": "The adventure is over but life goes on for an elf mage.<br><br>\n<i>(Source: Crunchyroll)</i> ~!Spoiler text.!~",
+      "startDate": {
+        "year": 2023,
+        "month": 9,
+        "day": 29
+      },
+      "coverImage": {
+        "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-qQTzQnEJJ3oB.jpg",
+        "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx154587-qQTzQnEJJ3oB.jpg"
+      },
+      "studios": {
+        "nodes": [
+          {
+            "name": "MADHOUSE"
+          }
+        ]
+      },
+      "relations": {
+        "edges": [
+          {
+            "relationType": "ADAPTATION",
+            "node": {
+              "id": 118586,
+              "type": "MANGA",
+              "title": {
+                "romaji": "Sousou no Frieren",
+                "english": "Frieren: Beyond Journey’s End",
+                "native": "葬送のフリーレン"
+              }
+            }
+          },
+          {
+            "relationType": "SIDE_STORY",
+            "node": {
+              "id": 170068,
+              "type": "ANIME",
+              "title": {
+                "romaji": "Sousou no Frieren: ●● no Mahou",
+                "english": null,
+                "native": null
+              }
+            }
+          },
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 182255,
+              "type": "ANIME",
+              "title": {
+                "romaji": "Sousou no Frieren 2nd Season",
+                "english": "Frieren: Beyond Journey’s End Season 2",
+                "native": "葬送のフリーレン 第2期"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
