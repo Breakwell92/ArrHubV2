@@ -1,0 +1,2 @@
+// AniList metadata provider.
+export {};

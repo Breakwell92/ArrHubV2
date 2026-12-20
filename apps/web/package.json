@@ -1,0 +1,23 @@
+{
+  "name": "@arrhub/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Mobile-first web UI",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run --root ../.. --project @arrhub/web"
+  },
+  "dependencies": {
+    "@arrhub/contracts": "workspace:*",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "vite": "^8.4.4",
+    "vue-tsc": "^3.4.0"
+  }
+}

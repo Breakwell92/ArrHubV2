@@ -1,0 +1,2 @@
+// Domain types, plugin interfaces, API schemas, OpenAPI and the mock server.
+export {};

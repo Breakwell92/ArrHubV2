@@ -1,0 +1,26 @@
+{
+  "name": "@arrhub/importer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Download monitor and file import",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@arrhub/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project @arrhub/importer"
+  },
+  "dependencies": {
+    "@arrhub/contracts": "workspace:*"
+  }
+}

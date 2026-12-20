@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "customConditions": [],
+    "composite": false,
+    "incremental": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  }
+}

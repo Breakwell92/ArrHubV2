@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+skills-lock.json
+LICENSE
+dist/
+coverage/
+.agents/
+.claude/
