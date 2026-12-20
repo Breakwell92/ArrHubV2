@@ -1,0 +1,2 @@
+// Anime media module.
+export {};

@@ -1,0 +1,26 @@
+{
+  "name": "@arrhub/indexers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Torznab and Cardigann-style indexers, FlareSolverr and the indexer manager",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@arrhub/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project @arrhub/indexers"
+  },
+  "dependencies": {
+    "@arrhub/contracts": "workspace:*"
+  }
+}
