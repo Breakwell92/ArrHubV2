@@ -242,6 +242,9 @@ importers:
       '@arrhub/download-qbittorrent':
         specifier: workspace:*
         version: link:../../packages/download-qbittorrent
+      '@arrhub/media-film':
+        specifier: workspace:*
+        version: link:../../packages/media-film
       '@arrhub/metadata-anilist':
         specifier: workspace:*
         version: link:../../packages/metadata-anilist
@@ -452,6 +455,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
 
   packages/media-series:
     dependencies:

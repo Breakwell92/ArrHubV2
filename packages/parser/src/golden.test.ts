@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { ParsedReleaseSchema, type ParsedRelease, type ReleaseParser } from '@arrhub/contracts';
 import { loadReleaseCases, type ReleaseCase } from '@arrhub/contracts/testing';
 import { describe, expect, it } from 'vitest';
-import { filmReleaseParser, seriesReleaseParser } from './index.js';
+import { animeReleaseParser, filmReleaseParser, seriesReleaseParser } from './index.js';
 
 const MINIMUM_PASS_RATE = 0.95;
 
@@ -64,6 +64,7 @@ function findMistakes(entry: ReleaseCase, parsed: ParsedRelease): string[] {
 const suites: [ReleaseCase['mediaType'], ReleaseParser][] = [
   ['film', filmReleaseParser],
   ['series', seriesReleaseParser],
+  ['anime', animeReleaseParser],
 ];
 
 describe.each(suites)('golden %s names', (mediaType, parser) => {
@@ -98,8 +99,8 @@ describe.each(suites)('golden %s names', (mediaType, parser) => {
   });
 });
 
-it('lists each known issue once, by the id of a film or series case', () => {
-  const ids = loadReleaseCases({ mediaType: ['film', 'series'] }).map((entry) => entry.id);
+it('lists each known issue once, by the id of a golden case', () => {
+  const ids = loadReleaseCases({ mediaType: ['film', 'series', 'anime'] }).map((entry) => entry.id);
   expect(knownIssues.filter((id) => !ids.includes(id))).toEqual([]);
   expect(new Set(knownIssues).size).toBe(knownIssues.length);
 });
