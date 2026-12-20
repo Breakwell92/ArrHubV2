@@ -1,0 +1,271 @@
+import {
+  type LibraryTitle,
+  type Route,
+  routes,
+  type Search,
+  type ServerEvent,
+  ServerEventSchema,
+} from '@arrhub/contracts';
+import { ApiError, createClient } from '@arrhub/contracts/client';
+import { setupServer } from 'msw/node';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMockApi, type MockApi } from './index.js';
+import { id } from './seed.js';
+
+const baseUrl = 'http://arrhub.test';
+const server = setupServer();
+let mock: MockApi;
+const client = createClient({ baseUrl, token: 'mock-device-token' });
+
+const use = (next: MockApi) => {
+  mock = next;
+  server.resetHandlers(...mock.handlers);
+};
+
+beforeEach(() => {
+  server.listen({ onUnhandledFrame: 'error' });
+  use(createMockApi({ tickMs: 0 }));
+});
+afterEach(() => {
+  mock.stop();
+  server.close();
+});
+
+const problemOf = async (call: Promise<unknown>) => {
+  const error = await call.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  expect(error).toBeInstanceOf(ApiError);
+  return (error as ApiError).problem;
+};
+
+const frieren = id('title', 7);
+
+describe('the mock', () => {
+  // A response that breaks its schema turns into a 500, so a 200 here means the data is valid.
+  it('answers every GET with data that fits its schema', async () => {
+    const values: Record<string, string> = {
+      titleId: frieren,
+      fileId: id('file', 1000),
+      imageId: 'title-7',
+      searchId: (await client.search.start({ body: { titleId: frieren } })).id,
+    };
+    const queries: Record<string, string> = {
+      [routes.calendar.list.path]: '?from=2000-01-01&to=2100-01-01&pageSize=200',
+      [routes.metadata.search.path]: '?query=e',
+      [routes.files.stream.path]: '?signature=mock-signature',
+      [routes.files.download.path]: '?signature=mock-signature',
+    };
+    const gets = Object.values(routes)
+      .flatMap((group) => Object.values<Route>(group))
+      .filter((route) => route.method === 'GET' && route.path !== routes.events.stream.path);
+    for (const route of gets) {
+      const path = route.path.replace(/:(\w+)/g, (_, name: string) => values[name] ?? '');
+      const response = await fetch(`${baseUrl}${path}${queries[route.path] ?? ''}`);
+      expect(response.status, `${path}: ${await response.text()}`).toBe(200);
+    }
+  });
+
+  it('has anime with mixed dub results', async () => {
+    const { files } = await client.library.get({ params: { titleId: frieren } });
+    expect(files.map((file) => file.verdict?.audioLanguages)).toEqual([
+      ['en', 'ja'],
+      ['en', 'ja'],
+      ['ja'],
+      ['en', 'ja'],
+      ['ja'],
+    ]);
+  });
+
+  it('filters, sorts and pages', async () => {
+    const list = await client.library.list({
+      query: { mediaType: ['film', 'anime'], sort: '-year', pageSize: 2 },
+    });
+    expect(list.total).toBe(7);
+    expect(list.items).toHaveLength(2);
+    expect(list.items[0]?.title).toBe('A Film Out Next Week');
+    const titles = (items: LibraryTitle[]) => items.map((item) => item.title);
+    const found = await client.library.list({ query: { search: 'DUNE', status: ['downloaded'] } });
+    expect(titles(found.items)).toEqual(['Dune: Part Two']);
+  });
+
+  it('adds a title once, with the defaults for its type', async () => {
+    const { results } = await client.metadata.search({ query: { query: 'arrival' } });
+    const [arrival] = results;
+    if (!arrival) throw new Error('no result');
+    const body = { mediaType: arrival.mediaType, externalIds: arrival.externalIds };
+    const added = await client.library.add({ body });
+    expect(added).toMatchObject({
+      title: 'Arrival',
+      monitored: true,
+      rootFolder: '/media/films',
+      qualityProfileId: id('profile', 1),
+      status: 'wanted',
+    });
+    expect(await problemOf(client.library.add({ body }))).toMatchObject({
+      status: 409,
+      type: 'urn:arrhub:problem:already-in-library',
+    });
+    await client.library.remove({ params: { titleId: added.id } });
+    expect(await problemOf(client.library.get({ params: { titleId: added.id } }))).toEqual({
+      type: 'about:blank',
+      title: 'Not found',
+      status: 404,
+    });
+  });
+
+  it('says which input is wrong', async () => {
+    const problem = await problemOf(
+      client.downloadClient.update({ body: { baseUrl: 'ftp://nope' } }),
+    );
+    expect(problem.type).toBe('urn:arrhub:problem:validation-failed');
+    expect(problem.errors?.map(({ path }) => path)).toEqual(['body.baseUrl']);
+  });
+
+  it('keeps a secret that is left out, and clears it on null', async () => {
+    const changed = await client.downloadClient.update({ body: { username: 'dan' } });
+    expect(changed).toMatchObject({ username: 'dan', hasPassword: true });
+    const cleared = await client.downloadClient.update({
+      body: { password: null, vpnInterface: null },
+    });
+    expect(cleared.hasPassword).toBe(false);
+    expect(cleared).not.toHaveProperty('vpnInterface');
+
+    const local = { apiKey: 'a-key' };
+    expect((await client.ai.updateSettings({ body: { local } })).local?.hasApiKey).toBe(true);
+    const renamed = await client.ai.updateSettings({ body: { local: { model: 'other' } } });
+    expect(renamed.local).toMatchObject({ model: 'other', hasApiKey: true });
+    const off = await client.ai.updateSettings({ body: { local: { apiKey: null } } });
+    expect(off.local).toMatchObject({ model: 'other', hasApiKey: false });
+
+    const params = { indexerId: id('indexer', 7) };
+    const indexer = await client.indexers.update({ params, body: { priority: 2 } });
+    expect(indexer).toMatchObject({ priority: 2, hasApiKey: true });
+  });
+
+  it('fills an interactive search in as indexers answer', async () => {
+    const { id: searchId } = await client.search.start({ body: { titleId: frieren } });
+    const get = (): Promise<Search> => client.search.get({ params: { searchId } });
+    expect(await get()).toMatchObject({ status: 'running', entries: [] });
+    for (let count = 0; count < 5; count += 1) mock.tick();
+    const partial = await get();
+    expect(partial.status).toBe('running');
+    expect(partial.releases.length).toBeGreaterThan(0);
+    mock.tick();
+    const done = await get();
+    expect(done.status).toBe('done');
+    expect(done.indexers.filter((indexer) => indexer.status === 'failed')).toHaveLength(1);
+    expect(done.entries.map((entry) => entry.releaseId)).toEqual(
+      [1, 2, 3].map((n) => id('release', n)),
+    );
+    expect(done.rejected.map(({ reason }) => reason).sort()).toEqual(['Too big', 'Wrong language']);
+    expect(done.pick).toMatchObject({ releaseId: id('release', 1), pickedBy: 'rules' });
+
+    const grab = await client.search.grab({ body: { searchId, releaseId: id('release', 1) } });
+    const queue = await client.queue.list();
+    expect(queue.items[0]?.grabId).toBe(grab.id);
+  });
+
+  it('resolves an attention item once, with an action it allows', async () => {
+    const params = { attentionItemId: id('attention', 1) };
+    const act = (action: 'keep_anyway' | 'wait_for_match') =>
+      client.attention.act({ params, body: { action } });
+    expect((await problemOf(act('keep_anyway'))).status).toBe(400);
+    expect((await act('wait_for_match')).resolved).toBe(true);
+    expect((await problemOf(act('wait_for_match'))).type).toBe(
+      'urn:arrhub:problem:already-resolved',
+    );
+  });
+
+  it('pairs with the right code only', async () => {
+    const claim = (code: string) =>
+      client.pairing.claim({ body: { method: 'code', code, name: 'Phone' } });
+    expect((await claim('ABC123')).token).toBe('mock-device-token');
+    expect((await problemOf(claim('EXP1RD'))).status).toBe(410);
+    expect((await problemOf(claim('ZZZZZZ'))).status).toBe(404);
+  });
+
+  it('asks for a token when told to, but not for pairing', async () => {
+    use(createMockApi({ tickMs: 0, requireAuth: true }));
+    const stranger = createClient({ baseUrl });
+    expect((await problemOf(stranger.library.list())).status).toBe(401);
+    expect(await stranger.system.health()).toEqual({ status: 'ok' });
+    expect((await client.library.list()).total).toBe(9);
+  });
+
+  it('serves ranges of a file to signed links only', async () => {
+    const { streamUrl } = await client.files.createLinks({
+      params: { fileId: id('file', 1000) },
+    });
+    const part = await fetch(client.url(streamUrl), { headers: { Range: 'bytes=10-19' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe('bytes 10-19/65536');
+    expect(new Uint8Array(await part.arrayBuffer())).toEqual(
+      new Uint8Array([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]),
+    );
+    const beyond = await fetch(client.url(streamUrl), { headers: { Range: 'bytes=65536-' } });
+    expect(beyond.status).toBe(416);
+    expect((await fetch(client.url(streamUrl.replace('mock-', '')))).status).toBe(401);
+  });
+
+  it('sends events that fit their schema, through a whole download', async () => {
+    const events: ServerEvent[] = [];
+    let connected = false;
+    const stop = client.subscribe((event) => events.push(event), {
+      onConnectedChange: (now) => {
+        connected = now;
+      },
+    });
+    await vi.waitFor(() => {
+      expect(connected).toBe(true);
+    });
+    for (let count = 0; count < 40; count += 1) mock.tick();
+    await client.attention.act({
+      params: { attentionItemId: id('attention', 2) },
+      body: { action: 'grab', releaseId: id('release', 2) },
+    });
+    await vi.waitFor(() => {
+      expect(new Set(events.map(({ type }) => type))).toEqual(
+        new Set([
+          'queue_progress',
+          'language_check',
+          'attention_added',
+          'import_done',
+          'disk_space',
+          'indexer_health',
+          'grab',
+          'attention_resolved',
+        ]),
+      );
+    });
+    stop();
+    for (const event of events) ServerEventSchema.parse(event);
+    const added = events.find((event) => event.type === 'attention_added');
+    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 4 });
+  });
+
+  it('replays missed events, or asks for a resync when it cannot', async () => {
+    const read = async (lastEventId?: string) => {
+      const response = await fetch(`${baseUrl}/api/events`, {
+        headers: lastEventId === undefined ? {} : { 'Last-Event-ID': lastEventId },
+      });
+      const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+      let text = '';
+      while (!text.endsWith('\n\n')) text += (await reader?.read())?.value ?? '';
+      // Give a replay that comes in several chunks time to arrive.
+      const rest = await Promise.race([
+        reader?.read().then(({ value }) => value),
+        new Promise<string>((resolve) => setTimeout(resolve, 50, '')),
+      ]);
+      await reader?.cancel();
+      return text + (rest ?? '');
+    };
+    const first = await read();
+    expect(first).toMatch(/^id: \w+-0\n\n$/);
+    mock.tick();
+    const replay = await read(first.slice(4).trim());
+    expect(replay).toContain('"type":"queue_progress"');
+    expect(await read('another-5')).toContain('"type":"resync"');
+  });
+});

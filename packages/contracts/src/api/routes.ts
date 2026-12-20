@@ -1,0 +1,37 @@
+import { aiRoutes } from './ai.js';
+import { attentionRoutes } from './attention.js';
+import { eventRoutes } from './events.js';
+import { fileRoutes } from './files.js';
+import { indexerRoutes } from './indexers.js';
+import { languageRoutes } from './language.js';
+import { calendarRoutes, libraryRoutes } from './library.js';
+import { metadataRoutes } from './metadata.js';
+import { deviceRoutes, pairingRoutes } from './pairing.js';
+import { qualityRoutes } from './quality.js';
+import { blocklistRoutes, historyRoutes, queueRoutes } from './queue.js';
+import { searchRoutes } from './search.js';
+import { downloadClientRoutes, settingsRoutes, systemRoutes } from './settings.js';
+
+/** Every route of the API, by feature. */
+export const routes = {
+  pairing: pairingRoutes,
+  devices: deviceRoutes,
+  library: libraryRoutes,
+  calendar: calendarRoutes,
+  metadata: metadataRoutes,
+  search: searchRoutes,
+  queue: queueRoutes,
+  history: historyRoutes,
+  blocklist: blocklistRoutes,
+  attention: attentionRoutes,
+  indexers: indexerRoutes,
+  downloadClient: downloadClientRoutes,
+  quality: qualityRoutes,
+  language: languageRoutes,
+  ai: aiRoutes,
+  files: fileRoutes,
+  settings: settingsRoutes,
+  system: systemRoutes,
+  events: eventRoutes,
+};
+export type Routes = typeof routes;

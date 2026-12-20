@@ -1,0 +1,141 @@
+import { z } from 'zod';
+import {
+  DownloadClientSettingsSchema,
+  IsoDateTimeSchema,
+  MediaTypeSchema,
+  NonEmptyStringSchema,
+  QualityProfileIdSchema,
+  UrlSchema,
+} from '../domain/index.js';
+import { CheckResultSchema, SecretSchema } from './common.js';
+import { ServerAddressesSchema } from './pairing.js';
+import { defineRoute } from './route.js';
+
+/** `baseUrl` is absent until the download client is set up. */
+export const DownloadClientConfigSchema = DownloadClientSettingsSchema.partial({
+  baseUrl: true,
+}).extend({
+  // The qBittorrent category for each media type.
+  categories: z.partialRecord(MediaTypeSchema, NonEmptyStringSchema),
+});
+export type DownloadClientConfig = z.infer<typeof DownloadClientConfigSchema>;
+
+export const UpdateDownloadClientSchema = DownloadClientConfigSchema.omit({ hasPassword: true })
+  .extend({
+    username: NonEmptyStringSchema.nullable(),
+    password: SecretSchema.nullable(),
+    vpnInterface: NonEmptyStringSchema.nullable(),
+    categories: z.partialRecord(MediaTypeSchema, NonEmptyStringSchema.nullable()),
+  })
+  .partial();
+
+export const downloadClientRoutes = {
+  get: defineRoute({
+    method: 'GET',
+    path: '/api/download-client',
+    summary: 'Get the download client settings',
+    auth: 'device',
+    responses: { 200: DownloadClientConfigSchema },
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/download-client',
+    summary: 'Change the download client settings',
+    auth: 'device',
+    body: UpdateDownloadClientSchema,
+    responses: { 200: DownloadClientConfigSchema },
+  }),
+  test: defineRoute({
+    method: 'POST',
+    path: '/api/download-client/test',
+    summary: 'Test the connection and VPN with these changes, without saving them',
+    auth: 'device',
+    body: UpdateDownloadClientSchema,
+    responses: { 200: CheckResultSchema },
+  }),
+};
+
+export const SettingsSchema = z.strictObject({
+  // The first folder for a media type is its default.
+  mediaFolders: z.array(z.strictObject({ mediaType: MediaTypeSchema, path: NonEmptyStringSchema })),
+  // For when the download client sees the same files under another path.
+  pathMappings: z.array(
+    z.strictObject({ downloadClientPath: NonEmptyStringSchema, serverPath: NonEmptyStringSchema }),
+  ),
+  defaultQualityProfiles: z.partialRecord(MediaTypeSchema, QualityProfileIdSchema),
+  flareSolverrUrl: UrlSchema.optional(),
+  // Stop seeding once either is reached. Absent means no limit.
+  seedRatio: z.number().min(0).optional(),
+  seedMinutes: z.number().int().min(0).optional(),
+  // Sent to devices when they pair.
+  addresses: ServerAddressesSchema.partial(),
+});
+export type Settings = z.infer<typeof SettingsSchema>;
+
+export const UpdateSettingsSchema = SettingsSchema.extend({
+  defaultQualityProfiles: z.partialRecord(MediaTypeSchema, QualityProfileIdSchema.nullable()),
+  flareSolverrUrl: UrlSchema.nullable(),
+  seedRatio: SettingsSchema.shape.seedRatio.nullable(),
+  seedMinutes: SettingsSchema.shape.seedMinutes.nullable(),
+  addresses: z
+    .strictObject({ lan: UrlSchema.nullable(), tailscale: UrlSchema.nullable() })
+    .partial(),
+}).partial();
+
+export const settingsRoutes = {
+  get: defineRoute({
+    method: 'GET',
+    path: '/api/settings',
+    summary: 'Get the general settings',
+    auth: 'device',
+    responses: { 200: SettingsSchema },
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/settings',
+    summary: 'Change the general settings',
+    auth: 'device',
+    body: UpdateSettingsSchema,
+    responses: { 200: SettingsSchema },
+  }),
+};
+
+export const DiskSpaceSchema = z.strictObject({
+  path: NonEmptyStringSchema,
+  freeBytes: z.number().int().min(0),
+  totalBytes: z.number().int().min(0),
+});
+export type DiskSpace = z.infer<typeof DiskSpaceSchema>;
+
+export const SystemStatusSchema = z.strictObject({
+  version: NonEmptyStringSchema,
+  startedAt: IsoDateTimeSchema,
+  // Absent until a download client is set up.
+  downloadClient: CheckResultSchema.optional(),
+  // Absent when no VPN interface is required.
+  vpn: CheckResultSchema.optional(),
+  ai: z.strictObject({
+    inUse: z.enum(['local', 'frontier', 'none']),
+    // Why, when it isn't the local model.
+    message: NonEmptyStringSchema.optional(),
+  }),
+  disks: z.array(DiskSpaceSchema),
+});
+export type SystemStatus = z.infer<typeof SystemStatusSchema>;
+
+export const systemRoutes = {
+  health: defineRoute({
+    method: 'GET',
+    path: '/api/health',
+    summary: 'Check that the server answers',
+    auth: 'none',
+    responses: { 200: z.strictObject({ status: z.literal('ok') }) },
+  }),
+  status: defineRoute({
+    method: 'GET',
+    path: '/api/system/status',
+    summary: 'Get the state of the server and what it depends on',
+    auth: 'device',
+    responses: { 200: SystemStatusSchema },
+  }),
+};

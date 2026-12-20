@@ -1,0 +1,791 @@
+import {
+  AiConfigSchema,
+  AttentionEntrySchema,
+  BlocklistEntrySchema,
+  type DiskSpace,
+  DeviceSchema,
+  DownloadClientConfigSchema,
+  HistoryEntrySchema,
+  IndexerDefinitionSchema,
+  IndexerEntrySchema,
+  type LanguageSettings,
+  LibraryTitleDetailSchema,
+  type McpConfig,
+  MetadataResultSchema,
+  QualityProfileSchema,
+  QualitySchema,
+  QueueItemSchema,
+  ReputationSchema,
+  type Search,
+  SearchReleaseSchema,
+  SettingsSchema,
+  ShortlistEntrySchema,
+  ShortlistRejectedSchema,
+} from '@arrhub/contracts';
+import { z } from 'zod';
+
+// Ids of things outside ArrHub, such as TMDB's, are only meant to look right.
+
+const kinds = [
+  'title',
+  'season',
+  'episode',
+  'release',
+  'search',
+  'pick',
+  'grab',
+  'download',
+  'import',
+  'blocklist',
+  'attention',
+  'device',
+  'profile',
+  'indexer',
+  'file',
+  'history',
+] as const;
+
+/** A stable id, so a page can be reloaded: `id('title', 1)` is always the same. */
+export const id = (kind: (typeof kinds)[number], number: number): string =>
+  `${(kinds.indexOf(kind) + 1).toString(16).padStart(8, '0')}-0000-4000-8000-${String(number).padStart(12, '0')}`;
+
+export const gigabyte = 1_000_000_000;
+
+const verdict = (
+  audioLanguages: string[],
+  subtitleLanguages: string[],
+  confidence: number,
+  decidingStage: string,
+  reason: string,
+  checkedAt: string,
+) => ({
+  audioLanguages,
+  subtitleLanguages,
+  confidence,
+  decidingStage,
+  reasons: [reason],
+  signals: [
+    {
+      stage: decidingStage,
+      audioLanguages,
+      subtitleLanguages,
+      confidence,
+      reasons: [reason],
+      checkedAt,
+    },
+  ],
+  checkedAt,
+});
+
+export const createSeed = (now: Date) => {
+  const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+  const day = (offset: number) => ago(-24 * offset).slice(0, 10);
+  const stamps = (hours: number) => ({ createdAt: ago(hours), updatedAt: ago(hours) });
+
+  const english = (confidence: number, stage = 'downloaded_file_check') =>
+    verdict(['en', 'ja'], ['en'], confidence, stage, 'English and Japanese audio', ago(30));
+  const japaneseOnly = (confidence: number, stage = 'downloaded_file_check') =>
+    verdict(['ja'], ['en'], confidence, stage, 'Japanese audio with English subtitles', ago(30));
+
+  const film = (
+    number: number,
+    title: string,
+    year: number,
+    tmdb: string,
+    more: object = {},
+    file?: object,
+  ) => ({
+    id: id('title', number),
+    mediaType: 'film',
+    title,
+    year,
+    releaseDate: `${String(year)}-03-01`,
+    runtimeMinutes: 110,
+    originalLanguage: 'en',
+    externalIds: { tmdb },
+    monitored: true,
+    rootFolder: '/media/films',
+    qualityProfileId: id('profile', 1),
+    posterUrl: `/api/images/title-${String(number)}`,
+    status: 'missing',
+    ...stamps(24 * number),
+    ...more,
+    seasons: [],
+    episodes: [],
+    files: file
+      ? [
+          {
+            id: id('file', number * 1000),
+            titleId: id('title', number),
+            episodeIds: [],
+            path: `/media/films/${title} (${String(year)})/${title} (${String(year)}).mkv`,
+            sizeBytes: 12 * gigabyte,
+            quality: 'WEBDL-1080p',
+            addedAt: ago(48),
+            ...file,
+          },
+        ]
+      : [],
+  });
+
+  /** `files` says what each episode has: a verdict, true for a file without one, or nothing. */
+  const series = (
+    number: number,
+    mediaType: 'series' | 'anime',
+    title: string,
+    year: number,
+    externalIds: object,
+    seasons: { files: unknown[]; lastAired: number }[],
+    more: object = {},
+  ) => {
+    const folder = `/media/${mediaType}/${title}`;
+    let absolute = 0;
+    const episodes = seasons.flatMap(({ files, lastAired }, seasonIndex) =>
+      files.map((file, index) => {
+        absolute += 1;
+        return {
+          file,
+          episode: {
+            id: id('episode', number * 1000 + absolute),
+            titleId: id('title', number),
+            seasonId: id('season', number * 10 + seasonIndex + 1),
+            seasonNumber: seasonIndex + 1,
+            episodeNumber: index + 1,
+            ...(mediaType === 'anime' && { absoluteNumber: absolute }),
+            title: `Episode ${String(index + 1)}`,
+            airDate: day(lastAired - 7 * (files.length - 1 - index)),
+            monitored: true,
+            ...stamps(24 * number),
+          },
+        };
+      }),
+    );
+    return {
+      id: id('title', number),
+      mediaType,
+      title,
+      year,
+      runtimeMinutes: mediaType === 'anime' ? 24 : 50,
+      originalLanguage: mediaType === 'anime' ? 'ja' : 'en',
+      externalIds,
+      monitored: true,
+      rootFolder: `/media/${mediaType}`,
+      qualityProfileId: id('profile', mediaType === 'anime' ? 2 : 1),
+      posterUrl: `/api/images/title-${String(number)}`,
+      status: 'missing',
+      ...stamps(24 * number),
+      ...more,
+      seasons: seasons.map(({ files }, index) => ({
+        id: id('season', number * 10 + index + 1),
+        titleId: id('title', number),
+        seasonNumber: index + 1,
+        monitored: true,
+        episodeCount: files.length,
+        ...stamps(24 * number),
+      })),
+      episodes: episodes.map(({ episode }) => episode),
+      files: episodes
+        .filter(({ file }) => file !== undefined)
+        .map(({ file, episode }) => ({
+          id: id('file', number * 1000 + episode.episodeNumber + episode.seasonNumber * 100),
+          titleId: id('title', number),
+          episodeIds: [episode.id],
+          path: `${folder}/Season ${String(episode.seasonNumber)}/${title} S0${String(episode.seasonNumber)}E${String(episode.episodeNumber).padStart(2, '0')}.mkv`,
+          sizeBytes: 1.4 * gigabyte,
+          quality: 'WEBDL-1080p',
+          ...(file !== true && { verdict: file }),
+          addedAt: ago(72),
+        })),
+    };
+  };
+
+  const none = undefined;
+  const titles = z.array(LibraryTitleDetailSchema).parse([
+    film(
+      1,
+      'Dune: Part Two',
+      2024,
+      '693134',
+      { runtimeMinutes: 166 },
+      { quality: 'Remux-2160p', sizeBytes: 61 * gigabyte },
+    ),
+    film(2, 'Flow', 2024, '823219', { originalLanguage: 'lv', languagePreference: 'any' }),
+    film(3, 'The Wild Robot', 2024, '1184918', { monitored: false }),
+    film(4, 'A Film Out Next Week', now.getFullYear(), '900000001', { releaseDate: day(7) }),
+    series(5, 'series', 'Severance', 2022, { tvdb: '371980', tmdb: '95396' }, [
+      { files: Array(9).fill(true), lastAired: -900 },
+      { files: [true, true, true, none, none, none], lastAired: 10 },
+    ]),
+    series(6, 'series', 'Andor', 2022, { tvdb: '393189', tmdb: '83867' }, [
+      { files: Array(12).fill(true), lastAired: -700 },
+    ]),
+    // Mixed dubs: some episodes are dubbed, some turned out to be Japanese only.
+    series(
+      7,
+      'anime',
+      "Frieren: Beyond Journey's End",
+      2023,
+      { anilist: '154587', tvdb: '424536' },
+      [
+        {
+          files: [
+            english(0.99),
+            english(0.99),
+            japaneseOnly(0.98),
+            english(0.97),
+            japaneseOnly(0.99),
+            none,
+          ],
+          lastAired: -200,
+        },
+      ],
+      { originalTitle: '葬送のフリーレン', languagePreference: 'english_required' },
+    ),
+    series(8, 'anime', 'Dandadan', 2024, { anilist: '171018', tmdb: '240411' }, [
+      { files: [english(0.96), english(0.95), none, none], lastAired: 4 },
+    ]),
+    series(
+      9,
+      'anime',
+      'One Piece',
+      1999,
+      { anilist: '21', tvdb: '81797' },
+      [{ files: Array(8).fill(japaneseOnly(0.99)), lastAired: -9000 }],
+      { languagePreference: 'original_preferred' },
+    ),
+  ]);
+
+  const names = new Map(titles.map((title) => [title.id as string, title.title]));
+  const titleName = (number: number) => names.get(id('title', number));
+
+  const indexerNames = ['Knaben', 'RuTor', 'The Pirate Bay', 'YTS', 'nekoBT', 'Nyaa'];
+  const definitions = z.array(IndexerDefinitionSchema).parse(
+    indexerNames.map((name) => ({
+      id: name.toLowerCase().replaceAll(' ', '-'),
+      name,
+      baseUrl: `https://${name.toLowerCase().replaceAll(' ', '')}.example`,
+    })),
+  );
+  const indexers = z.array(IndexerEntrySchema).parse([
+    ...definitions.map((definition, index) => ({
+      id: id('indexer', index + 1),
+      name: definition.name,
+      kind: 'definition',
+      definitionId: definition.id,
+      baseUrl: definition.baseUrl,
+      hasApiKey: false,
+      enabled: definition.name !== 'YTS',
+      priority: index + 1,
+      minSeeders: 1,
+      useFlareSolverr: definition.name === 'RuTor',
+      ...stamps(500),
+      health:
+        definition.name === 'RuTor'
+          ? {
+              status: 'failing',
+              consecutiveFailures: 4,
+              lastSuccessAt: ago(40),
+              lastFailureAt: ago(1),
+              lastError: 'Cloudflare challenge: FlareSolverr did not answer',
+            }
+          : { status: 'healthy', consecutiveFailures: 0, lastSuccessAt: ago(1) },
+    })),
+    {
+      id: id('indexer', 7),
+      name: 'My Torznab',
+      kind: 'torznab',
+      baseUrl: 'http://192.168.1.10:9117/torznab',
+      hasApiKey: true,
+      enabled: true,
+      priority: 7,
+      minSeeders: 3,
+      useFlareSolverr: false,
+      ...stamps(400),
+      health: { status: 'unknown', consecutiveFailures: 0 },
+    },
+  ]);
+
+  const release = (
+    number: number,
+    title: number,
+    releaseName: string,
+    indexer: number,
+    sizeGb: number,
+    seeders: number,
+    parsed: object,
+    maxGb = 4,
+  ) => ({
+    id: id('release', number),
+    titleId: id('title', title),
+    releaseName,
+    parsed: {
+      rawTitle: releaseName,
+      seasons: [],
+      episodes: [],
+      absoluteEpisodes: [],
+      audioLanguages: [],
+      subtitleLanguages: [],
+      proper: false,
+      repack: false,
+      ...parsed,
+    },
+    indexerId: id('indexer', indexer),
+    detailsUrl: `https://indexer.example/torrent/${String(number)}`,
+    infoHash: number.toString(16).padStart(40, 'a'),
+    sizeBytes: Math.round(sizeGb * gigabyte),
+    maxSizeBytes: maxGb * gigabyte,
+    seeders,
+    leechers: Math.round(seeders / 8),
+    publishDate: ago(number * 5),
+    createdAt: ago(1),
+  });
+  const frieren = { title: 'Frieren', seasons: [1], episodes: [6], resolution: 1080 };
+  const releases = z.array(SearchReleaseSchema).parse([
+    release(
+      1,
+      7,
+      '[Judas] Frieren - S01E06 [1080p][HEVC x265 10bit][Dual-Audio][Eng-Subs]',
+      6,
+      0.9,
+      412,
+      { ...frieren, quality: 'WEBDL-1080p', releaseGroup: 'Judas', audioLanguages: ['en', 'ja'] },
+    ),
+    release(2, 7, '[Yameii] Frieren - S01E06 [English Dub] [CR WEB-DL 1080p]', 5, 1.4, 88, {
+      ...frieren,
+      quality: 'WEBDL-1080p',
+      releaseGroup: 'Yameii',
+      audioLanguages: ['en'],
+    }),
+    release(3, 7, '[FakeSubs] Frieren - 06 [Dual-Audio][1080p]', 6, 1.2, 530, {
+      ...frieren,
+      seasons: [],
+      episodes: [],
+      absoluteEpisodes: [6],
+      quality: 'WEBRip-1080p',
+      releaseGroup: 'FakeSubs',
+    }),
+    release(
+      4,
+      7,
+      '[SubsPlease] Sousou no Frieren - 06 (1080p) [English-translated]',
+      6,
+      1.4,
+      2210,
+      {
+        ...frieren,
+        seasons: [],
+        episodes: [],
+        absoluteEpisodes: [6],
+        quality: 'WEBDL-1080p',
+        releaseGroup: 'SubsPlease',
+        subtitleLanguages: ['en'],
+      },
+    ),
+    release(
+      5,
+      7,
+      'Frieren.S01E06.2160p.BluRay.REMUX.DUAL-GRP',
+      1,
+      23.5,
+      12,
+      { ...frieren, resolution: 2160, quality: 'Remux-2160p', releaseGroup: 'GRP' },
+      20,
+    ),
+    release(
+      6,
+      2,
+      'Flow.2024.2160p.WEB-DL.DDP5.1.H.265-GRP',
+      1,
+      23.5,
+      41,
+      {
+        title: 'Flow',
+        year: 2024,
+        resolution: 2160,
+        quality: 'WEBDL-2160p',
+        releaseGroup: 'GRP',
+      },
+      20,
+    ),
+    release(
+      7,
+      2,
+      'Flow.2024.1080p.BluRay.REMUX.AVC-GRP',
+      3,
+      18,
+      9,
+      {
+        title: 'Flow',
+        year: 2024,
+        resolution: 1080,
+        quality: 'Remux-1080p',
+        releaseGroup: 'GRP',
+      },
+      15,
+    ),
+    release(8, 5, 'Severance.S02E04.1080p.WEB.H264-GRP', 1, 3.1, 640, {
+      title: 'Severance',
+      seasons: [2],
+      episodes: [4],
+      resolution: 1080,
+      quality: 'WEBDL-1080p',
+      releaseGroup: 'GRP',
+    }),
+    release(9, 8, '[Judas] Dandadan - S01E03 [1080p][Dual-Audio]', 6, 1.1, 204, {
+      title: 'Dandadan',
+      seasons: [1],
+      episodes: [3],
+      resolution: 1080,
+      quality: 'WEBDL-1080p',
+      releaseGroup: 'Judas',
+      audioLanguages: ['en', 'ja'],
+    }),
+  ]);
+  const findRelease = (number: number) => {
+    const found = releases.find((entry) => entry.id === id('release', number));
+    if (!found) throw new Error(`no release ${String(number)}`);
+    return found;
+  };
+  const entry = (
+    number: number,
+    score: number,
+    reason: string,
+    meetsRequirements: boolean,
+    check?: object,
+  ) => {
+    const { sizeBytes, seeders, parsed } = findRelease(number);
+    return {
+      releaseId: id('release', number),
+      score,
+      reasons: [reason],
+      ...(check && { verdict: check }),
+      meetsRequirements,
+      qualityName: parsed.quality,
+      sizeBytes,
+      seeders,
+    };
+  };
+
+  const shortlist = {
+    entries: z
+      .array(ShortlistEntrySchema)
+      .parse([
+        entry(
+          1,
+          92,
+          'Real dual audio from a group with a good record',
+          true,
+          english(0.94, 'release_name'),
+        ),
+        entry(
+          2,
+          85,
+          'English dub',
+          true,
+          verdict(['en'], [], 0.97, 'release_name', 'The name says English Dub', ago(1)),
+        ),
+        entry(
+          3,
+          41,
+          'Says Dual-Audio, but the file list has no English audio',
+          false,
+          japaneseOnly(0.62, 'file_list'),
+        ),
+      ]),
+    rejected: z.array(ShortlistRejectedSchema).parse([
+      { releaseId: id('release', 4), reason: 'Wrong language' },
+      { releaseId: id('release', 5), reason: 'Too big' },
+    ]),
+  };
+
+  const download = (
+    number: number,
+    title: number,
+    releaseNumber: number,
+    progress: number,
+    status: string,
+    more: object = {},
+  ) => {
+    const { sizeBytes, infoHash, releaseName } = findRelease(releaseNumber);
+    return {
+      id: id('download', number),
+      grabId: id('grab', number),
+      titleId: id('title', title),
+      titleName: titleName(title),
+      releaseId: id('release', releaseNumber),
+      infoHash,
+      torrentName: releaseName,
+      sizeBytes,
+      downloadedBytes: Math.round(sizeBytes * progress),
+      progress,
+      status,
+      downloadBytesPerSecond: 0,
+      ...stamps(number),
+      ...more,
+    };
+  };
+  const queue = z.array(QueueItemSchema).parse([
+    download(1, 5, 8, 0.35, 'downloading', {
+      downloadBytesPerSecond: 9_000_000,
+      etaSeconds: 224,
+      seeders: 640,
+    }),
+    // Its name promises English audio. The check after the download finds only Japanese.
+    download(2, 7, 3, 0.7, 'downloading', {
+      downloadBytesPerSecond: 4_000_000,
+      etaSeconds: 90,
+      seeders: 530,
+    }),
+    download(3, 8, 9, 0.02, 'stalled', { seeders: 0 }),
+  ]);
+
+  const attention = z.array(AttentionEntrySchema).parse([
+    {
+      id: id('attention', 1),
+      titleId: id('title', 2),
+      titleName: titleName(2),
+      kind: 'nothing_meets_requirements',
+      message:
+        'Both offers are over the size limit. The 1080p Remux is closer and looks nearly as good.',
+      offers: [
+        entry(6, 60, '3.5 GB over the limit', false),
+        entry(7, 58, '3 GB over the limit', false),
+      ],
+      releases: [findRelease(6), findRelease(7)],
+      resolved: false,
+      ...stamps(3),
+    },
+    {
+      id: id('attention', 2),
+      titleId: id('title', 7),
+      titleName: titleName(7),
+      kind: 'ai_unreachable',
+      message: 'The AI model did not answer, so pick one yourself.',
+      offers: shortlist.entries,
+      releases: [findRelease(1), findRelease(2), findRelease(3)],
+      resolved: false,
+      ...stamps(5),
+    },
+    {
+      id: id('attention', 3),
+      titleId: id('title', 8),
+      titleName: titleName(8),
+      kind: 'low_confidence',
+      message: 'Probably dubbed, but the file list does not confirm it.',
+      confidence: 0.58,
+      releaseId: id('release', 9),
+      verdict: english(0.58, 'release_name'),
+      offers: [entry(9, 70, 'The name says Dual-Audio', true, english(0.58, 'release_name'))],
+      releases: [findRelease(9)],
+      resolved: false,
+      ...stamps(8),
+    },
+    {
+      id: id('attention', 4),
+      titleId: id('title', 5),
+      titleName: titleName(5),
+      kind: 'vpn_check_failed',
+      message: 'qBittorrent was not bound to wg0, so nothing was sent.',
+      offers: [],
+      releases: [],
+      resolved: true,
+      resolvedAt: ago(50),
+      ...stamps(52),
+    },
+  ]);
+
+  const history = z.array(HistoryEntrySchema).parse(
+    (
+      [
+        ['grabbed', 5, 8, 'Severance.S02E04.1080p.WEB.H264-GRP'],
+        ['imported', 1, undefined, 'Dune Part Two (2024) imported'],
+        ['language_check_passed', 8, 9, 'English and Japanese audio found'],
+        ['language_check_failed', 7, 3, 'Only Japanese audio found'],
+        ['blocklisted', 7, 4, 'Wrong language'],
+        ['download_failed', 2, 7, 'No progress for 6 hours'],
+        ['import_failed', 6, undefined, 'Not enough disk space'],
+      ] as const
+    ).map(([type, title, releaseNumber, message], index) => ({
+      id: id('history', index + 1),
+      type,
+      titleId: id('title', title),
+      titleName: titleName(title),
+      ...(releaseNumber && { releaseId: id('release', releaseNumber) }),
+      message,
+      createdAt: ago(index * 7 + 1),
+    })),
+  );
+
+  const blocklist = z.array(BlocklistEntrySchema).parse([
+    {
+      id: id('blocklist', 1),
+      releaseId: id('release', 4),
+      releaseName: findRelease(4).releaseName,
+      titleId: id('title', 7),
+      reason: 'bad_language',
+      note: 'Subtitles only',
+      createdAt: ago(29),
+    },
+    {
+      id: id('blocklist', 2),
+      releaseId: id('release', 7),
+      releaseName: findRelease(7).releaseName,
+      titleId: id('title', 2),
+      reason: 'no_seeds',
+      createdAt: ago(36),
+    },
+  ]);
+
+  const catalogue = z.array(MetadataResultSchema).parse(
+    (
+      [
+        ['film', 'Spirited Away', 2001, { tmdb: '129' }],
+        ['film', 'Arrival', 2016, { tmdb: '329865' }],
+        ['film', 'Sinners', 2025, { tmdb: '1233413' }],
+        ['series', 'Shōgun', 2024, { tmdb: '126308' }],
+        ['series', 'The Bear', 2022, { tmdb: '136315' }],
+        ['anime', 'Delicious in Dungeon', 2024, { anilist: '153518' }],
+        ['anime', 'The Apothecary Diaries', 2023, { anilist: '161645' }],
+        ['anime', 'Spy x Family', 2022, { anilist: '140960' }],
+      ] as const
+    ).map(([mediaType, title, year, externalIds], index) => ({
+      mediaType,
+      title,
+      year,
+      externalIds,
+      overview: `A short description of ${title}.`,
+      posterUrl: `/api/images/catalogue-${String(index + 1)}`,
+    })),
+  );
+
+  const qualityNames = [
+    ['HDTV-720p', 720, 'hdtv', 30],
+    ['WEBDL-720p', 720, 'web', 40],
+    ['HDTV-1080p', 1080, 'hdtv', 60],
+    ['WEBRip-1080p', 1080, 'webrip', 80],
+    ['WEBDL-1080p', 1080, 'web', 80],
+    ['Bluray-1080p', 1080, 'bluray', 120],
+    ['Remux-1080p', 1080, 'remux', 250],
+    ['WEBDL-2160p', 2160, 'web', 200],
+    ['Bluray-2160p', 2160, 'bluray', 300],
+    ['Remux-2160p', 2160, 'remux', 600],
+  ] as const;
+  const profile = (number: number, name: string, qualities: string[], best: string) => ({
+    id: id('profile', number),
+    name,
+    allowedQualities: qualities,
+    sizeLimits: qualityNames
+      .filter(([quality]) => qualities.includes(quality))
+      .map(([quality, , , max]) => ({
+        quality,
+        minMbPerMinute: 5,
+        preferredMbPerMinute: max / 2,
+        maxMbPerMinute: max,
+      })),
+    upgradeUntilQuality: best,
+    allowUpgrades: true,
+    ...stamps(900),
+  });
+
+  const disks: DiskSpace[] = [
+    { path: '/media', freeBytes: 820 * gigabyte, totalBytes: 8000 * gigabyte },
+    { path: '/downloads', freeBytes: 95 * gigabyte, totalBytes: 1000 * gigabyte },
+  ];
+  const language: LanguageSettings = {
+    libraryDefault: 'any',
+    animeDefault: 'english_preferred',
+    confidenceThreshold: 0.8,
+  };
+  const mcp: McpConfig = { hasToken: false, homeNetworkOnly: true };
+
+  return {
+    titles,
+    releases,
+    shortlist,
+    searches: [] as Search[],
+    queue,
+    attention,
+    history,
+    blocklist,
+    catalogue,
+    indexers,
+    definitions,
+    disks,
+    language,
+    mcp,
+    qualities: z.array(QualitySchema).parse(
+      qualityNames.map(([name, resolution, source], order) => ({
+        name,
+        resolution,
+        source,
+        order,
+      })),
+    ),
+    profiles: z.array(QualityProfileSchema).parse([
+      profile(
+        1,
+        'Best available',
+        qualityNames.map(([name]) => name),
+        'Remux-2160p',
+      ),
+      profile(2, '1080p', ['WEBRip-1080p', 'WEBDL-1080p', 'Bluray-1080p'], 'Bluray-1080p'),
+    ]),
+    reputation: z.array(ReputationSchema).parse([
+      { kind: 'release_group', key: 'Judas', correct: 41, wrong: 1, updatedAt: ago(30) },
+      { kind: 'release_group', key: 'Yameii', correct: 18, wrong: 0, updatedAt: ago(60) },
+      { kind: 'release_group', key: 'FakeSubs', correct: 2, wrong: 9, updatedAt: ago(20) },
+      { kind: 'indexer', key: id('indexer', 6), correct: 120, wrong: 14, updatedAt: ago(20) },
+    ]),
+    devices: z.array(DeviceSchema).parse([
+      {
+        id: id('device', 1),
+        name: 'iPhone',
+        platform: 'iOS',
+        lastSeenAt: ago(1),
+        revoked: false,
+        createdAt: ago(700),
+      },
+      {
+        id: id('device', 2),
+        name: 'Laptop',
+        platform: 'Windows',
+        lastSeenAt: ago(20),
+        revoked: false,
+        createdAt: ago(600),
+      },
+      { id: id('device', 3), name: 'Old tablet', revoked: true, createdAt: ago(2000) },
+    ]),
+    settings: SettingsSchema.parse({
+      mediaFolders: [
+        { mediaType: 'film', path: '/media/films' },
+        { mediaType: 'series', path: '/media/series' },
+        { mediaType: 'anime', path: '/media/anime' },
+      ],
+      pathMappings: [{ downloadClientPath: '/data/torrents', serverPath: '/downloads' }],
+      defaultQualityProfiles: {
+        film: id('profile', 1),
+        series: id('profile', 1),
+        anime: id('profile', 2),
+      },
+      flareSolverrUrl: 'http://192.168.1.10:8191',
+      seedRatio: 2,
+      seedMinutes: 10_080,
+      addresses: { lan: 'http://192.168.1.10:4848', tailscale: 'https://media.example.ts.net' },
+    }),
+    downloadClient: DownloadClientConfigSchema.parse({
+      baseUrl: 'http://192.168.1.10:8080',
+      username: 'admin',
+      hasPassword: true,
+      vpnInterface: 'wg0',
+      categories: { film: 'v2-film', series: 'v2-series', anime: 'v2-anime' },
+    }),
+    ai: AiConfigSchema.parse({
+      local: { baseUrl: 'http://192.168.1.20:11434/v1', model: 'qwen3:14b', hasApiKey: false },
+      fallback: 'none',
+      timeoutSeconds: 30,
+      autoGrab: 'when_confident',
+      autoPickClosest: true,
+    }),
+  };
+};
+export type MockState = ReturnType<typeof createSeed>;

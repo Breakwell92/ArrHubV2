@@ -1,0 +1,642 @@
+import {
+  AiConfigSchema,
+  attentionActions,
+  type CalendarEntry,
+  DeviceSchema,
+  type DiscoverSection,
+  DownloadClientConfigSchema,
+  type ExternalIds,
+  IndexerEntrySchema,
+  LanguageSettingsSchema,
+  type LibraryTitleDetail,
+  LibraryTitleDetailSchema,
+  type MediaFile,
+  type MediaType,
+  mergePatch,
+  type MetadataResult,
+  problemTypes,
+  QualityProfileSchema,
+  type Route,
+  type RouteInput,
+  type RouteOutput,
+  type Routes,
+  SearchSchema,
+  SettingsSchema,
+  type TitleStatus,
+} from '@arrhub/contracts';
+import { HttpResponse } from 'msw';
+import { fail } from './problem.js';
+import type { MockState } from './seed.js';
+import type { Simulation } from './simulation.js';
+
+type Handler<R extends Route> = (
+  input: RouteInput<R>,
+  request: Request,
+) => RouteOutput<R> | Response;
+
+/** A handler for every route, so a route without one is a type error. */
+type Handlers = {
+  [Group in keyof Routes]: {
+    [Name in keyof Routes[Group]]: Routes[Group][Name] extends Route
+      ? Handler<Routes[Group][Name]>
+      : never;
+  };
+};
+
+const find = <T extends { id: string }>(items: readonly T[], id: string): T =>
+  items.find((item) => item.id === id) ?? fail(404, 'Not found');
+
+const remove = (items: { id: string }[], id: string) => {
+  items.splice(items.indexOf(find(items, id)), 1);
+};
+
+const replace = <T>(items: T[], old: T, updated: T): T => {
+  items[items.indexOf(old)] = updated;
+  return updated;
+};
+
+/** Sorts and cuts a list as the query asks. Items without the sort field come last. */
+const pageOf = <T extends object>(
+  items: readonly T[],
+  { page, pageSize, sort }: { page: number; pageSize: number; sort: string },
+) => {
+  const direction = sort.startsWith('-') ? -1 : 1;
+  const field = sort.replace(/^-/, '') as keyof T;
+  const sorted = [...items].sort((left, right) => {
+    const a = left[field] as string | number | undefined;
+    const b = right[field] as string | number | undefined;
+    if (a === b) return 0;
+    if (a === undefined) return 1;
+    if (b === undefined) return -1;
+    return (a < b ? -1 : 1) * direction;
+  });
+  return { items: sorted.slice((page - 1) * pageSize, page * pageSize), total: items.length };
+};
+
+const matches = <T>(wanted: readonly T[] | undefined, value: T) =>
+  wanted === undefined || wanted.includes(value);
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const statusOf = (title: LibraryTitleDetail): TitleStatus => {
+  const held = new Set(title.files.flatMap((file) => file.episodeIds));
+  const absent =
+    title.mediaType === 'film'
+      ? title.files.length === 0
+        ? [title]
+        : []
+      : title.episodes.filter(
+          ({ id, airDate }) => !held.has(id) && airDate !== undefined && airDate <= today(),
+        );
+  if (absent.length === 0) return 'downloaded';
+  return title.monitored && absent.some((entry) => entry.monitored) ? 'wanted' : 'missing';
+};
+
+const sameTitle = (
+  left: { mediaType: MediaType; externalIds: ExternalIds },
+  right: { mediaType: MediaType; externalIds: ExternalIds },
+) =>
+  left.mediaType === right.mediaType &&
+  Object.entries(left.externalIds).some(
+    ([source, value]) => right.externalIds[source as keyof ExternalIds] === value,
+  );
+
+const poster = (label: string) => {
+  const hue = Array.from(label).reduce((sum, letter) => sum + letter.charCodeAt(0) * 7, 0) % 360;
+  const words = label.replace(/[<>&]/g, '').split(' ');
+  const lines = words.map((word, index) => {
+    const y = 150 + (index - words.length / 2) * 28;
+    return `<text x="100" y="${String(y)}">${word}</text>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="hsl(${String(hue)} 45% 30%)"/><g fill="white" font-family="sans-serif" font-size="22" text-anchor="middle">${lines.join('')}</g></svg>`;
+};
+
+// Not a real video. The player ticket (DEV-343) brings its own sample.
+const fileBytes = new Uint8Array(64 * 1024).map((_, index) => index % 251);
+
+const sendFile = (request: Request, headers: Record<string, string>) => {
+  const size = fileBytes.length;
+  const common = { 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes', ...headers };
+  const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range') ?? '');
+  if (!range) return new HttpResponse(fileBytes, { headers: common });
+  const start = Number(range[1]);
+  const end = Math.min(range[2] ? Number(range[2]) : size - 1, size - 1);
+  if (start > end) fail(416, 'Range not satisfiable');
+  return new HttpResponse(fileBytes.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      ...common,
+      'Content-Range': `bytes ${String(start)}-${String(end)}/${String(size)}`,
+    },
+  });
+};
+
+const signature = 'mock-signature';
+
+const checkSignature = (given: string) => {
+  if (given !== signature) fail(401, 'The link has expired');
+};
+
+const linksTo = ({ id, episodeIds, sizeBytes, path }: MediaFile) => ({
+  id,
+  episodeIds,
+  sizeBytes,
+  fileName: path.split('/').pop() ?? path,
+  streamUrl: `/api/files/${id}/stream?signature=${signature}`,
+  downloadUrl: `/api/files/${id}/download?signature=${signature}`,
+  expiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString(),
+});
+
+/** Whether a secret is stored after a PATCH: left out keeps it, null clears it. */
+const hasSecret = (had: boolean, change: string | null | undefined) =>
+  change === undefined ? had : change !== null;
+
+export const createRouteHandlers = (state: MockState, simulation: Simulation): Handlers => {
+  const detail = (titleId: string): LibraryTitleDetail => {
+    const title = find(state.titles, titleId);
+    return { ...title, status: statusOf(title) };
+  };
+
+  /** What the metadata providers know: the catalogue, and everything in the library. */
+  const metadata = (): MetadataResult[] => {
+    const owned = state.titles.map((title) => {
+      const { mediaType, externalIds, year, overview, posterUrl } = title;
+      const library = { titleId: title.id, status: statusOf(title) };
+      return { mediaType, externalIds, title: title.title, year, overview, posterUrl, library };
+    });
+    const others = state.catalogue.filter(
+      (result) => !owned.some((title) => sameTitle(result, title)),
+    );
+    return [...others, ...owned];
+  };
+
+  const findFile = (fileId: string) =>
+    find(
+      state.titles.flatMap((title) => title.files),
+      fileId,
+    );
+
+  return {
+    pairing: {
+      createOffer: () => ({
+        code: 'ABC123',
+        qr: { addresses: { lan: 'http://192.168.1.10:4848' }, secret: 'mock-pairing-secret' },
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      }),
+      claim: ({ body }) => {
+        if (body.method === 'code' && body.code === 'EXP1RD') {
+          fail(410, 'This code has expired', problemTypes.pairingCodeExpired);
+        }
+        const valid =
+          body.method === 'code' ? body.code === 'ABC123' : body.secret === 'mock-pairing-secret';
+        if (!valid) fail(404, 'This code is not right', problemTypes.pairingCodeInvalid);
+        const device = DeviceSchema.parse({
+          id: simulation.newId('device'),
+          name: body.name,
+          platform: body.platform,
+          revoked: false,
+          createdAt: simulation.now(),
+        });
+        state.devices.push(device);
+        const { lan = 'http://192.168.1.10:4848', tailscale } = state.settings.addresses;
+        return { token: 'mock-device-token', device, addresses: { lan, tailscale } };
+      },
+    },
+    devices: {
+      list: ({ query }) => pageOf(state.devices, query),
+      revoke: ({ params }) => {
+        find(state.devices, params.deviceId).revoked = true;
+        return undefined;
+      },
+    },
+    library: {
+      list: ({ query }) => {
+        const search = query.search?.toLowerCase() ?? '';
+        const titles = state.titles
+          .map(({ seasons, episodes, files, ...title }) => ({
+            ...title,
+            status: statusOf({ ...title, seasons, episodes, files }),
+          }))
+          .filter(
+            (title) =>
+              matches(query.mediaType, title.mediaType) &&
+              matches(query.status, title.status) &&
+              title.title.toLowerCase().includes(search),
+          );
+        return pageOf(titles, query);
+      },
+      get: ({ params }) => detail(params.titleId),
+      add: ({ body }) => {
+        const { library, ...result } =
+          metadata().find((entry) => sameTitle(body, entry)) ?? fail(404, 'No such title');
+        if (library) {
+          fail(409, `${result.title} is already in the library`, problemTypes.alreadyInLibrary);
+        }
+        const { mediaFolders, defaultQualityProfiles } = state.settings;
+        const now = simulation.now();
+        const title = LibraryTitleDetailSchema.parse({
+          ...result,
+          id: simulation.newId('title'),
+          monitored: body.monitored ?? true,
+          rootFolder:
+            body.rootFolder ??
+            mediaFolders.find((folder) => folder.mediaType === body.mediaType)?.path,
+          qualityProfileId: body.qualityProfileId ?? defaultQualityProfiles[body.mediaType],
+          languagePreference: body.languagePreference,
+          status: 'missing',
+          seasons: [],
+          episodes: [],
+          files: [],
+          createdAt: now,
+          updatedAt: now,
+        });
+        state.titles.push(title);
+        return detail(title.id);
+      },
+      update: ({ params, body }) => {
+        Object.assign(find(state.titles, params.titleId), body, { updatedAt: simulation.now() });
+        return detail(params.titleId);
+      },
+      remove: ({ params }) => {
+        remove(state.titles, params.titleId);
+        return undefined;
+      },
+      setSeasonMonitored: ({ params, body }) => {
+        const title = find(state.titles, params.titleId);
+        const season = find(title.seasons, params.seasonId);
+        season.monitored = body.monitored;
+        for (const episode of title.episodes) {
+          if (episode.seasonId === season.id) episode.monitored = body.monitored;
+        }
+        return detail(title.id);
+      },
+      setEpisodeMonitored: ({ params, body }) => {
+        const title = find(state.titles, params.titleId);
+        find(title.episodes, params.episodeId).monitored = body.monitored;
+        return detail(title.id);
+      },
+    },
+    calendar: {
+      list: ({ query }) => {
+        const entries = state.titles.flatMap((title): CalendarEntry[] => {
+          const entry = (date: string | undefined, downloaded: boolean) =>
+            date === undefined || date < query.from || date > query.to
+              ? []
+              : [
+                  {
+                    titleId: title.id,
+                    titleName: title.title,
+                    mediaType: title.mediaType,
+                    date,
+                    status: downloaded
+                      ? ('downloaded' as const)
+                      : date > today()
+                        ? ('upcoming' as const)
+                        : ('missing' as const),
+                  },
+                ];
+          if (title.mediaType === 'film') return entry(title.releaseDate, title.files.length > 0);
+          return title.episodes.flatMap((episode) => {
+            const { id, seasonNumber, episodeNumber } = episode;
+            const held = title.files.some((file) => file.episodeIds.includes(id));
+            return entry(episode.airDate, held).map((shared) => ({
+              ...shared,
+              episode: { id, seasonNumber, episodeNumber, title: episode.title },
+            }));
+          });
+        });
+        return pageOf(
+          entries.filter((entry) => matches(query.mediaType, entry.mediaType)),
+          query,
+        );
+      },
+    },
+    metadata: {
+      search: ({ query }) => ({
+        results: metadata().filter(
+          (result) =>
+            (query.mediaType === undefined || query.mediaType === result.mediaType) &&
+            result.title.toLowerCase().includes(query.query.toLowerCase()),
+        ),
+      }),
+      discover: () => {
+        const all = metadata();
+        const rows: DiscoverSection[] = [
+          { kind: 'trending', items: all.slice(0, 8) },
+          { kind: 'popular', items: all.slice(3, 12) },
+          { kind: 'upcoming', items: all.filter((result) => (result.year ?? 0) >= 2025) },
+        ];
+        const because = state.titles.find((title) => title.mediaType === 'anime');
+        if (because) {
+          rows.push({
+            kind: 'because_you_have',
+            titleId: because.id,
+            titleName: because.title,
+            items: all.filter((result) => result.mediaType === 'anime' && !result.library),
+          });
+        }
+        return { rows };
+      },
+      image: ({ params }) => {
+        const { title } =
+          [...state.titles, ...state.catalogue].find(
+            (entry) => entry.posterUrl === `/api/images/${params.imageId}`,
+          ) ?? fail(404, 'Not found');
+        return new HttpResponse(poster(title), { headers: { 'Content-Type': 'image/svg+xml' } });
+      },
+    },
+    search: {
+      start: ({ body }) => {
+        find(state.titles, body.titleId);
+        const search = SearchSchema.parse({
+          ...body,
+          id: simulation.newId('search'),
+          status: 'running',
+          indexers: state.indexers
+            .filter((indexer) => indexer.enabled)
+            .map(({ id, name }) => ({ indexerId: id, name, status: 'searching' })),
+          entries: [],
+          rejected: [],
+          releases: [],
+          createdAt: simulation.now(),
+        });
+        state.searches.push(search);
+        return search;
+      },
+      get: ({ params }) => find(state.searches, params.searchId),
+      automatic: ({ body }) => {
+        find(state.titles, body.titleId);
+        return undefined;
+      },
+      grab: ({ body }) => {
+        const search = find(state.searches, body.searchId);
+        const release = find(search.releases, body.releaseId);
+        return simulation.grab(find(state.titles, search.titleId), release);
+      },
+    },
+    queue: {
+      list: ({ query }) =>
+        pageOf(
+          state.queue.filter((item) => matches(query.status, item.status)),
+          query,
+        ),
+      remove: ({ params, query }) => {
+        const item = find(state.queue, params.downloadItemId);
+        remove(state.queue, item.id);
+        if (query.blocklist) simulation.blocklist(item);
+        simulation.emit({ type: 'queue_progress', items: [], removed: [item.id] });
+        return undefined;
+      },
+    },
+    history: {
+      list: ({ query }) =>
+        pageOf(
+          state.history.filter(
+            (event) =>
+              matches(query.type, event.type) &&
+              (query.titleId === undefined || query.titleId === event.titleId),
+          ),
+          query,
+        ),
+    },
+    blocklist: {
+      list: ({ query }) =>
+        pageOf(
+          state.blocklist.filter(
+            (entry) =>
+              matches(query.reason, entry.reason) &&
+              (query.titleId === undefined || query.titleId === entry.titleId),
+          ),
+          query,
+        ),
+      remove: ({ params }) => {
+        remove(state.blocklist, params.blocklistEntryId);
+        return undefined;
+      },
+    },
+    attention: {
+      list: ({ query }) =>
+        pageOf(
+          state.attention.filter(
+            (item) =>
+              matches(query.kind, item.kind) &&
+              (query.resolved === undefined || query.resolved === item.resolved),
+          ),
+          query,
+        ),
+      act: ({ params, body }) => {
+        const item = find(state.attention, params.attentionItemId);
+        if (item.resolved) fail(409, 'Already resolved', problemTypes.alreadyResolved);
+        if (!attentionActions[item.kind].includes(body.action)) {
+          fail(400, `This item does not allow ${body.action}`, problemTypes.validationFailed);
+        }
+        if (body.action === 'grab') {
+          const release = find(item.releases, body.releaseId);
+          simulation.grab(find(state.titles, item.titleId), release);
+        }
+        simulation.resolveAttention(item);
+        return item;
+      },
+    },
+    indexers: {
+      list: ({ query }) => pageOf(state.indexers, query),
+      definitions: ({ query }) => pageOf(state.definitions, query),
+      create: ({ body: { apiKey, ...body } }) => {
+        const now = simulation.now();
+        const indexer = IndexerEntrySchema.parse({
+          ...body,
+          id: simulation.newId('indexer'),
+          hasApiKey: apiKey !== undefined,
+          createdAt: now,
+          updatedAt: now,
+          health: { status: 'unknown', consecutiveFailures: 0 },
+        });
+        state.indexers.push(indexer);
+        return indexer;
+      },
+      update: ({ params, body: { apiKey, ...changes } }) => {
+        const indexer = find(state.indexers, params.indexerId);
+        const merged = mergePatch(indexer, {
+          ...changes,
+          hasApiKey: hasSecret(indexer.hasApiKey, apiKey),
+          updatedAt: simulation.now(),
+        });
+        return replace(state.indexers, indexer, IndexerEntrySchema.parse(merged));
+      },
+      remove: ({ params }) => {
+        remove(state.indexers, params.indexerId);
+        return undefined;
+      },
+      testNew: () => ({ ok: true }),
+      test: ({ params }) => {
+        const { lastError } = find(state.indexers, params.indexerId).health;
+        return lastError === undefined ? { ok: true } : { ok: false, message: lastError };
+      },
+    },
+    downloadClient: {
+      get: () => state.downloadClient,
+      update: ({ body: { password, ...changes } }) => {
+        const merged = mergePatch(state.downloadClient, {
+          ...changes,
+          hasPassword: hasSecret(state.downloadClient.hasPassword, password),
+        });
+        state.downloadClient = DownloadClientConfigSchema.parse(merged);
+        return state.downloadClient;
+      },
+      test: () => ({ ok: true, message: 'Connected, and bound to wg0' }),
+    },
+    quality: {
+      listQualities: ({ query }) => pageOf(state.qualities, query),
+      listProfiles: ({ query }) => pageOf(state.profiles, query),
+      createProfile: ({ body }) => {
+        const now = simulation.now();
+        const profile = QualityProfileSchema.parse({
+          ...body,
+          id: simulation.newId('profile'),
+          createdAt: now,
+          updatedAt: now,
+        });
+        state.profiles.push(profile);
+        return profile;
+      },
+      updateProfile: ({ params, body }) => {
+        const profile = find(state.profiles, params.qualityProfileId);
+        const merged = mergePatch(profile, { ...body, updatedAt: simulation.now() });
+        return replace(state.profiles, profile, QualityProfileSchema.parse(merged));
+      },
+      removeProfile: ({ params }) => {
+        if (state.titles.some((title) => title.qualityProfileId === params.qualityProfileId)) {
+          fail(409, 'Titles still use this profile', problemTypes.profileInUse);
+        }
+        remove(state.profiles, params.qualityProfileId);
+        return undefined;
+      },
+    },
+    language: {
+      getSettings: () => state.language,
+      updateSettings: ({ body }) => {
+        state.language = LanguageSettingsSchema.parse(mergePatch(state.language, body));
+        return state.language;
+      },
+      setTitlePreference: ({ params, body }) => {
+        const title = find(state.titles, params.titleId);
+        title.languagePreference = body.preference ?? undefined;
+        return undefined;
+      },
+      recheckTitle: ({ params }) => {
+        const title = find(state.titles, params.titleId);
+        for (const { id: fileId, verdict } of title.files) {
+          if (!verdict) continue;
+          const passed = verdict.audioLanguages.some((language) => language === 'en');
+          simulation.emit({ type: 'language_check', titleId: title.id, fileId, passed, verdict });
+        }
+        return undefined;
+      },
+      reputation: ({ query }) =>
+        pageOf(
+          state.reputation.filter((entry) => matches(query.kind, entry.kind)),
+          query,
+        ),
+    },
+    ai: {
+      getSettings: () => state.ai,
+      updateSettings: ({ body }) => {
+        const endpoint = (name: 'local' | 'frontier') => {
+          const changes = body[name];
+          if (!changes) return changes;
+          const { apiKey, ...rest } = changes;
+          return { ...rest, hasApiKey: hasSecret(state.ai[name]?.hasApiKey ?? false, apiKey) };
+        };
+        const merged = mergePatch(state.ai, {
+          ...body,
+          local: endpoint('local'),
+          frontier: endpoint('frontier'),
+        });
+        state.ai = AiConfigSchema.parse(merged);
+        return state.ai;
+      },
+      test: ({ body }) =>
+        body.endpoint === 'local'
+          ? { ok: true }
+          : { ok: false, message: 'The API key was refused' },
+      getMcp: () => state.mcp,
+      updateMcp: ({ body }) => Object.assign(state.mcp, body),
+      rotateMcpToken: () => {
+        state.mcp.hasToken = true;
+        return { token: 'mock-mcp-token' };
+      },
+    },
+    files: {
+      info: ({ params }) => {
+        const { verdict, quality = '' } = findFile(params.fileId);
+        const uhd = quality.includes('2160p');
+        const audio = verdict?.audioLanguages ?? [undefined];
+        return {
+          container: 'matroska',
+          durationSeconds: 1440,
+          video: uhd
+            ? { codec: 'hevc', width: 3840, height: 2160 }
+            : { codec: 'h264', width: 1920, height: 1080 },
+          audio: audio.map((language, index) => ({
+            index: index + 1,
+            codec: uhd ? 'truehd' : 'aac',
+            language,
+            channels: uhd ? 8 : 2,
+          })),
+          subtitles: (verdict?.subtitleLanguages ?? []).map((language, index) => ({
+            index: audio.length + index + 1,
+            codec: 'ass',
+            language,
+          })),
+          ...(uhd && { notPlayableReason: 'TrueHD audio' }),
+        };
+      },
+      createLinks: ({ params }) => linksTo(findFile(params.fileId)),
+      createSeasonLinks: ({ params }) => {
+        const title =
+          state.titles.find((entry) => entry.seasons.some(({ id }) => id === params.seasonId)) ??
+          fail(404, 'Not found');
+        const files = title.episodes
+          .filter((episode) => episode.seasonId === params.seasonId)
+          .flatMap(({ id }) => title.files.filter((file) => file.episodeIds.includes(id)));
+        return { files: [...new Set(files)].map(linksTo) };
+      },
+      stream: ({ query, params }, request) => {
+        checkSignature(query.signature);
+        findFile(params.fileId);
+        return sendFile(request, {});
+      },
+      download: ({ query, params }, request) => {
+        checkSignature(query.signature);
+        const name = encodeURIComponent(linksTo(findFile(params.fileId)).fileName);
+        return sendFile(request, {
+          'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
+        });
+      },
+    },
+    settings: {
+      get: () => state.settings,
+      update: ({ body }) => {
+        state.settings = SettingsSchema.parse(mergePatch(state.settings, body));
+        return state.settings;
+      },
+    },
+    system: {
+      health: () => ({ status: 'ok' }),
+      status: () => ({
+        version: '2.0.0-mock',
+        startedAt: new Date(Date.now() - 86_400_000).toISOString(),
+        downloadClient: { ok: true },
+        vpn: { ok: true, message: 'Bound to wg0, which is up' },
+        ai: { inUse: 'local' },
+        disks: state.disks,
+      }),
+    },
+    events: {
+      stream: (_, request) =>
+        new HttpResponse(simulation.connect(request.headers.get('last-event-id')), {
+          headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
+        }),
+    },
+  };
+};

@@ -1,0 +1,10 @@
+{
+  "extends": ["../tsconfig.json", "../../../tsconfig.build.json"],
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../dist/mock",
+    "tsBuildInfoFile": "../dist/mock/.tsbuildinfo"
+  },
+  "include": ["."],
+  "exclude": ["**/*.test.ts"]
+}

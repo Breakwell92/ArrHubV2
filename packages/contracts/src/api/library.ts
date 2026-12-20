@@ -1,0 +1,165 @@
+import { z } from 'zod';
+import {
+  EpisodeIdSchema,
+  EpisodeSchema,
+  IsoDateSchema,
+  MediaFileSchema,
+  MediaTypeSchema,
+  NonEmptyStringSchema,
+  SeasonIdSchema,
+  SeasonSchema,
+  TitleIdSchema,
+  TitleSchema,
+} from '../domain/index.js';
+import { listQuery, manyOf, pageOf, queryBoolean, ServerPathSchema } from './common.js';
+import { defineRoute } from './route.js';
+
+/**
+ * - `downloaded`: there is a file for everything that is out.
+ * - `wanted`: something is not downloaded, and it is monitored, so V2 looks for it.
+ * - `missing`: something is not downloaded, and V2 is not looking for it.
+ */
+export const TitleStatusSchema = z.enum(['downloaded', 'wanted', 'missing']);
+export type TitleStatus = z.infer<typeof TitleStatusSchema>;
+
+export const LibraryTitleSchema = TitleSchema.extend({
+  status: TitleStatusSchema,
+  posterUrl: ServerPathSchema.optional(),
+});
+export type LibraryTitle = z.infer<typeof LibraryTitleSchema>;
+
+/** Films have no seasons or episodes. A file names the episodes it holds. */
+export const LibraryTitleDetailSchema = LibraryTitleSchema.extend({
+  seasons: z.array(SeasonSchema),
+  episodes: z.array(EpisodeSchema),
+  files: z.array(MediaFileSchema),
+});
+export type LibraryTitleDetail = z.infer<typeof LibraryTitleDetailSchema>;
+
+/**
+ * Only what identifies the title is required. Left out: the default quality profile and first media
+ * folder for its type, the default language preference, monitored, and no search.
+ */
+export const AddTitleSchema = TitleSchema.pick({
+  mediaType: true,
+  externalIds: true,
+  qualityProfileId: true,
+  rootFolder: true,
+  languagePreference: true,
+}).extend({
+  monitored: z.boolean().optional(),
+  searchNow: z.boolean().optional(),
+});
+
+/** The language preference has its own route, see `language.setTitlePreference`. */
+export const UpdateTitleSchema = TitleSchema.pick({
+  monitored: true,
+  qualityProfileId: true,
+}).partial();
+
+const MonitoredSchema = z.strictObject({ monitored: z.boolean() });
+const titleParams = z.strictObject({ titleId: TitleIdSchema });
+
+export const libraryRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/library',
+    summary: 'List the library across media types',
+    auth: 'device',
+    query: listQuery(['title', 'year', 'createdAt'], 'title', {
+      search: NonEmptyStringSchema.optional(),
+      mediaType: manyOf(MediaTypeSchema),
+      status: manyOf(TitleStatusSchema),
+    }),
+    responses: { 200: pageOf(LibraryTitleSchema) },
+  }),
+  get: defineRoute({
+    method: 'GET',
+    path: '/api/library/:titleId',
+    summary: 'Get a title with its seasons, episodes and files',
+    auth: 'device',
+    params: titleParams,
+    responses: { 200: LibraryTitleDetailSchema },
+    errors: [404],
+  }),
+  add: defineRoute({
+    method: 'POST',
+    path: '/api/library',
+    summary: 'Add a title',
+    auth: 'device',
+    body: AddTitleSchema,
+    responses: { 201: LibraryTitleDetailSchema },
+    errors: [404, 409],
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/library/:titleId',
+    summary: "Change a title's monitoring or quality profile",
+    auth: 'device',
+    params: titleParams,
+    body: UpdateTitleSchema,
+    responses: { 200: LibraryTitleDetailSchema },
+    errors: [404],
+  }),
+  remove: defineRoute({
+    method: 'DELETE',
+    path: '/api/library/:titleId',
+    summary: 'Remove a title, and its files when deleteFiles is true',
+    auth: 'device',
+    params: titleParams,
+    query: z.strictObject({ deleteFiles: queryBoolean() }),
+    responses: { 204: null },
+    errors: [404],
+  }),
+  setSeasonMonitored: defineRoute({
+    method: 'PATCH',
+    path: '/api/library/:titleId/seasons/:seasonId',
+    summary: 'Monitor a season and all its episodes, or stop',
+    auth: 'device',
+    params: titleParams.extend({ seasonId: SeasonIdSchema }),
+    body: MonitoredSchema,
+    responses: { 200: LibraryTitleDetailSchema },
+    errors: [404],
+  }),
+  setEpisodeMonitored: defineRoute({
+    method: 'PATCH',
+    path: '/api/library/:titleId/episodes/:episodeId',
+    summary: 'Monitor an episode, or stop',
+    auth: 'device',
+    params: titleParams.extend({ episodeId: EpisodeIdSchema }),
+    body: MonitoredSchema,
+    responses: { 200: LibraryTitleDetailSchema },
+    errors: [404],
+  }),
+};
+
+/** A film's release, or one episode. `missing` is out but has no file. */
+export const CalendarEntrySchema = z.strictObject({
+  titleId: TitleIdSchema,
+  titleName: NonEmptyStringSchema,
+  mediaType: MediaTypeSchema,
+  date: IsoDateSchema,
+  episode: EpisodeSchema.pick({
+    id: true,
+    seasonNumber: true,
+    episodeNumber: true,
+    title: true,
+  }).optional(),
+  status: z.enum(['downloaded', 'missing', 'upcoming']),
+});
+export type CalendarEntry = z.infer<typeof CalendarEntrySchema>;
+
+export const calendarRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/calendar',
+    summary: 'List episodes and film releases between two dates, both included',
+    auth: 'device',
+    query: listQuery(['date'], 'date', {
+      from: IsoDateSchema,
+      to: IsoDateSchema,
+      mediaType: manyOf(MediaTypeSchema),
+    }),
+    responses: { 200: pageOf(CalendarEntrySchema) },
+  }),
+};

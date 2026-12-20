@@ -11,6 +11,17 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./client": {
+      "@arrhub/source": "./src/client/index.ts",
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    },
+    "./mock": {
+      "@arrhub/source": "./mock/index.ts",
+      "types": "./dist/mock/index.d.ts",
+      "default": "./dist/mock/index.js"
+    },
+    "./openapi.json": "./openapi.json",
     "./fakes": {
       "@arrhub/source": "./src/fakes/index.ts",
       "types": "./dist/fakes/index.d.ts",
@@ -18,14 +29,18 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "openapi.json"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p mock/tsconfig.build.json && node scripts/openapi.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @arrhub/contracts"
   },
   "dependencies": {
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "msw": "^3.0.12"
   }
 }
