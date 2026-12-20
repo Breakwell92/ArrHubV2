@@ -1,0 +1,366 @@
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import {
+  InfoHashSchema,
+  IndexerIdSchema,
+  LanguageCodeSchema,
+  PluginError,
+} from '@arrhub/contracts';
+import type { FileEntry, Grab, SearchTarget, ServerEvent, Title } from '@arrhub/contracts';
+import { createFakeMediaTypeModule, FakeDownloadClient } from '@arrhub/contracts/fakes';
+import { openMemoryDatabase } from '@arrhub/db';
+import type { Database } from '@arrhub/db';
+import { grabTag } from '@arrhub/search';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { PostImportHook } from './hook.js';
+import { Importer, QueueError } from './importer.js';
+import type { ImporterDeps } from './ports.js';
+import type { FileSystem } from './transfer.js';
+
+const hash = InfoHashSchema.parse('08ada5a7a6183aae1e09d831df6748d566095a10');
+const releaseName = 'The.Matrix.1999.1080p.BluRay.x264-GRP';
+const remoteSave = '/remote/downloads';
+
+// Keeps videos, without samples, and names them "Title (year)/Title (year).ext".
+const module = createFakeMediaTypeModule({
+  selectFiles: (files: readonly FileEntry[]) =>
+    files
+      .filter(({ path }) => path.endsWith('.mkv') && !/sample/i.test(path))
+      .map((file) => ({ file, episodes: [] })),
+  buildPath: ({ item, file }) => {
+    const name = `${item.title.title} (${String(item.title.year)})`;
+    return `${name}/${name}${file.path.slice(file.path.lastIndexOf('.'))}`;
+  },
+});
+
+let folder: string;
+let downloads: string;
+let library: string;
+let database: Database;
+let client: FakeDownloadClient;
+let events: ServerEvent[];
+let searches: SearchTarget[];
+let title: Title;
+let grab: Grab;
+
+const make = (deps: Partial<ImporterDeps> = {}) =>
+  new Importer({
+    store: database,
+    modules: { get: (id) => (id === 'film' ? module : undefined) },
+    client: () => client,
+    settings: () => ({
+      pathMappings: [{ downloadClientPath: remoteSave, serverPath: downloads }],
+      mediaRoots: [library],
+      rootFolder: () => join(library, 'Films'),
+    }),
+    events: { publish: (event) => events.push(event) },
+    searchAgain: (target) => searches.push(target),
+    ...deps,
+  });
+
+const write = async (path: string, content: string) => {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, content);
+};
+
+const torrentFiles = [
+  { path: `${releaseName}/${releaseName}.mkv`, sizeBytes: 5 },
+  { path: `${releaseName}/Sample/sample.mkv`, sizeBytes: 1 },
+  { path: `${releaseName}/info.nfo`, sizeBytes: 1 },
+];
+
+const finish = () => {
+  client.update(hash, {
+    status: 'seeding',
+    progress: 1,
+    sizeBytes: 7,
+    downloadedBytes: 7,
+    contentPath: `${remoteSave}/${releaseName}`,
+  });
+};
+
+const libraryFile = () => join(library, 'Films', 'The Matrix (1999)', 'The Matrix (1999).mkv');
+const ofType = <T extends ServerEvent['type']>(type: T) =>
+  events.filter((event): event is Extract<ServerEvent, { type: T }> => event.type === type);
+
+beforeEach(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'arrhub-importer-'));
+  downloads = join(folder, 'downloads');
+  library = join(folder, 'library');
+  database = openMemoryDatabase();
+  client = new FakeDownloadClient();
+  events = [];
+  searches = [];
+  title = database.titles.create({
+    mediaType: 'film',
+    title: 'The Matrix',
+    year: 1999,
+    externalIds: { tmdb: '603' },
+    alternativeTitles: [],
+    monitored: true,
+    waitForMatch: false,
+  });
+  const release = database.releases.record({
+    parsed: {
+      rawTitle: releaseName,
+      alternativeTitles: [],
+      seasons: [],
+      episodes: [],
+      absoluteEpisodes: [],
+      complete: false,
+      quality: 'bluray-1080p',
+      releaseGroup: 'GRP',
+      audioLanguages: [LanguageCodeSchema.parse('en')],
+      subtitleLanguages: [],
+      languageTokens: [],
+      proper: false,
+      repack: false,
+    },
+    titleId: title.id,
+    releaseName,
+    indexerId: IndexerIdSchema.parse('0b5c3a52-8d0c-4c4e-9f0e-3c6d3f2b1a01'),
+    downloadUrl: 'https://indexer.example/download/1.torrent',
+    infoHash: hash,
+    sizeBytes: 7,
+    categories: [2000],
+    attributes: {},
+  });
+  grab = database.grabs.create({
+    titleId: title.id,
+    releaseId: release.id,
+    magnetUri: `magnet:?xt=urn:btih:${hash}`,
+    infoHash: hash,
+    status: 'sent',
+  });
+  await client.add({
+    source: { kind: 'magnet', magnetUri: `magnet:?xt=urn:btih:${hash}` },
+    mode: 'start',
+    category: 'arrhub-films',
+    tags: [grabTag(grab.id)],
+  });
+  client.setFiles(hash, torrentFiles);
+  client.update(hash, {
+    torrentName: releaseName,
+    savePath: remoteSave,
+    progress: 0.5,
+    downloadedBytes: 3,
+    downloadBytesPerSecond: 100,
+    etaSeconds: 40,
+  });
+  for (const file of torrentFiles) await write(join(downloads, ...file.path.split('/')), 'video');
+});
+
+afterEach(async () => {
+  database.close();
+  await rm(folder, { recursive: true, force: true });
+});
+
+describe('Importer.poll', () => {
+  it('follows a download and sends its progress', async () => {
+    await make().poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    expect(item).toMatchObject({
+      status: 'downloading',
+      progress: 0.5,
+      torrentName: releaseName,
+      downloadPath: downloads,
+    });
+    expect(ofType('queue_progress')).toEqual([
+      {
+        type: 'queue_progress',
+        items: [expect.objectContaining({ titleName: 'The Matrix', downloadBytesPerSecond: 100 })],
+        removed: [],
+      },
+    ]);
+    await expect(stat(library)).rejects.toThrow();
+  });
+
+  it('sends nothing when nothing changed', async () => {
+    const importer = make();
+    await importer.poll();
+    await importer.poll();
+    expect(ofType('queue_progress')).toHaveLength(1);
+  });
+
+  it('links a finished download into the library and keeps it seeding', async () => {
+    const importer = make();
+    await importer.poll();
+    finish();
+    await importer.poll();
+
+    const source = join(downloads, releaseName, `${releaseName}.mkv`);
+    expect((await stat(libraryFile())).ino).toBe((await stat(source)).ino);
+    expect(await readFile(source, 'utf8')).toBe('video');
+    expect(client.calls.map(({ method }) => method)).not.toContain('remove');
+
+    const [item] = database.downloads.list({ grabId: grab.id });
+    expect(item?.status).toBe('imported');
+    expect(database.grabs.get(grab.id)?.status).toBe('grabbed');
+    expect(database.files.listByTitle(title.id)).toEqual([
+      expect.objectContaining({
+        path: libraryFile(),
+        quality: 'bluray-1080p',
+        releaseGroup: 'GRP',
+        episodeIds: [],
+      }),
+    ]);
+    expect(database.history.list({ limit: 10 })[0]).toMatchObject({ type: 'imported' });
+    const [done] = ofType('import_done');
+    expect(done?.result).toMatchObject({
+      status: 'imported',
+      files: [{ sourcePath: source, destinationPath: libraryFile(), sizeBytes: 5 }],
+    });
+    expect(ofType('queue_progress').at(-1)?.items[0]).toMatchObject({
+      status: 'imported',
+      importResult: { status: 'imported' },
+    });
+
+    // Imported downloads are no longer followed.
+    const calls = client.calls.length;
+    await importer.poll();
+    expect(client.calls).toHaveLength(calls);
+  });
+
+  it('copies when the library is on another disk', async () => {
+    const crossDisk: FileSystem = {
+      link: () => Promise.reject(Object.assign(new Error('cross-device'), { code: 'EXDEV' })),
+    };
+    finish();
+    await make({ fileSystem: crossDisk }).poll();
+    const source = join(downloads, releaseName, `${releaseName}.mkv`);
+    expect(await readFile(libraryFile(), 'utf8')).toBe('video');
+    expect((await stat(libraryFile())).ino).not.toBe((await stat(source)).ino);
+  });
+
+  it('replaces the file of an older release', async () => {
+    const old = join(library, 'Films', 'The Matrix (1999)', 'The Matrix (1999) DVD.mkv');
+    await write(old, 'old');
+    database.files.create({ titleId: title.id, episodeIds: [], path: old, sizeBytes: 3 });
+    finish();
+    await make().poll();
+    await expect(stat(old)).rejects.toThrow();
+    expect(database.files.listByTitle(title.id).map(({ path }) => path)).toEqual([libraryFile()]);
+  });
+
+  it('can be paused by the post-import hook, and resumed', async () => {
+    const seen: string[] = [];
+    const hook: PostImportHook = (input) => {
+      seen.push(...input.files.map(({ destinationPath }) => destinationPath));
+      expect(input.release).not.toHaveProperty('downloadUrl');
+      return Promise.resolve({ action: 'pause', reason: 'Waiting for the language check' });
+    };
+    const importer = make({ hook });
+    finish();
+    await importer.poll();
+    expect(seen).toEqual([libraryFile()]);
+    await expect(stat(library)).rejects.toThrow();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    expect(item).toMatchObject({
+      status: 'seeding',
+      error: 'Import paused: Waiting for the language check',
+    });
+
+    // Held, so it isn't asked again.
+    await importer.poll();
+    expect(seen).toHaveLength(1);
+
+    const result = await importer.resume(item?.id ?? fail());
+    expect(result?.status).toBe('imported');
+    expect(await readFile(libraryFile(), 'utf8')).toBe('video');
+    expect(database.downloads.get(item?.id ?? fail())).not.toHaveProperty('error');
+  });
+
+  it('writes nothing outside the media roots', async () => {
+    database.titles.update(title.id, { rootFolder: join(folder, 'elsewhere') });
+    finish();
+    await make().poll();
+    await expect(stat(join(folder, 'elsewhere'))).rejects.toThrow();
+    expect(ofType('import_done')[0]?.result).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('not inside a media root') as unknown,
+    });
+    expect(database.history.list({ limit: 10 })[0]).toMatchObject({ type: 'import_failed' });
+    const [item] = database.downloads.list({ grabId: grab.id });
+    expect(item?.error).toMatch(/^Import failed: /);
+  });
+
+  it('says when a path mapping is missing', async () => {
+    finish();
+    await make({
+      settings: () => ({ pathMappings: [], mediaRoots: [library], rootFolder: () => library }),
+    }).poll();
+    expect(ofType('import_done')[0]?.result.error).toContain('add a path mapping');
+  });
+
+  it('skips a download with nothing worth importing', async () => {
+    client.setFiles(hash, [{ path: `${releaseName}/sample.mkv`, sizeBytes: 1 }]);
+    finish();
+    await make().poll();
+    expect(ofType('import_done')[0]?.result.status).toBe('skipped');
+  });
+
+  it('notices a torrent removed in qBittorrent', async () => {
+    const importer = make();
+    await importer.poll();
+    await client.remove(hash, { deleteData: false });
+    await importer.poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    expect(item).toMatchObject({
+      status: 'error',
+      error: 'The torrent is no longer in qBittorrent',
+    });
+    expect(database.history.list({ limit: 10 })[0]).toMatchObject({ type: 'download_failed' });
+    expect(database.grabs.get(grab.id)?.status).toBe('failed');
+  });
+});
+
+describe('Importer.remove', () => {
+  it('removes the torrent and its data, blocklists it and searches again', async () => {
+    const importer = make();
+    await importer.poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    const id = item?.id ?? fail();
+    await importer.remove(id, { blocklist: true, searchAgain: true });
+
+    expect(client.calls.at(-1)).toEqual({ method: 'remove', args: [hash, { deleteData: true }] });
+    expect(database.downloads.get(id)).toBeUndefined();
+    expect(database.blocklist.list()).toEqual([
+      expect.objectContaining({ releaseName, reason: 'manual', titleId: title.id }),
+    ]);
+    expect(database.grabs.get(grab.id)?.status).toBe('failed');
+    expect(searches).toEqual([{ titleId: title.id }]);
+    expect(ofType('queue_progress').at(-1)).toEqual({
+      type: 'queue_progress',
+      items: [],
+      removed: [id],
+    });
+  });
+
+  it("leaves a torrent that doesn't carry the grab's tag", async () => {
+    const importer = make();
+    await importer.poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    await client.removeTags(hash, [grabTag(grab.id)]);
+    await importer.remove(item?.id ?? fail(), {});
+    expect(client.calls.map(({ method }) => method)).not.toContain('remove');
+    expect(searches).toEqual([]);
+    expect(database.blocklist.list()).toEqual([]);
+  });
+
+  it('refuses an unknown download, and one qBittorrent cannot remove', async () => {
+    const importer = make();
+    await expect(importer.remove(title.id as never, {})).rejects.toBeInstanceOf(QueueError);
+    await importer.poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    client.fail('listByTag', new PluginError('unreachable', 'down'));
+    await expect(importer.remove(item?.id ?? fail(), {})).rejects.toMatchObject({
+      kind: 'unreachable',
+    });
+    expect(database.downloads.list()).toHaveLength(1);
+  });
+});
+
+function fail(): never {
+  throw new Error('missing');
+}

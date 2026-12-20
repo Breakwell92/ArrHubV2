@@ -8,6 +8,7 @@ export type { CacheValue } from './repositories/cache.js';
 export type { NewBlocklistEntry, NewDownloadItem, NewGrab } from './repositories/downloads.js';
 export type { EpisodeInput, SeasonInput } from './repositories/episodes.js';
 export type { Repositories } from './repositories/index.js';
+export type { ImportRecord } from './repositories/imports.js';
 export type { NewIndexer } from './repositories/indexers.js';
 export type { NewHistoryEvent, NewMediaFile } from './repositories/library.js';
 export type { NewQualityProfile } from './repositories/quality.js';

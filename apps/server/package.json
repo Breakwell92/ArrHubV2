@@ -16,6 +16,7 @@
     "@arrhub/contracts": "workspace:*",
     "@arrhub/db": "workspace:*",
     "@arrhub/download-qbittorrent": "workspace:*",
+    "@arrhub/importer": "workspace:*",
     "@arrhub/indexers": "workspace:*",
     "@arrhub/media-anime": "workspace:*",
     "@arrhub/media-film": "workspace:*",

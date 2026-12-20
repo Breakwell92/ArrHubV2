@@ -1,0 +1,82 @@
+import { readdir, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PluginError } from '@arrhub/contracts';
+import type { QueueItem } from '@arrhub/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { hash, startQueueServer } from './testing.js';
+
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+const start = () => startQueueServer(cleanups);
+
+describe('the queue', () => {
+  it('lists downloads as the poll finds them, and imports finished ones', async () => {
+    const { app, send, events, finish, library: root, title } = await start();
+    await app.importer.poll();
+    const listed = await send('GET', '/api/queue');
+    expect(listed).toMatchObject({
+      status: 200,
+      body: { total: 1, items: [{ titleName: 'Heat', status: 'downloading', progress: 0.2 }] },
+    });
+    expect(events.filter(({ type }) => type === 'queue_progress')).toHaveLength(1);
+
+    finish();
+    await app.importer.poll();
+    const folder = join(root, 'Films', 'Heat (1995)');
+    expect(await readdir(folder)).toEqual([expect.stringMatching(/^Heat \(1995\).*\.mkv$/)]);
+    const done = events.find((event) => event.type === 'import_done');
+    expect(done?.result.status).toBe('imported');
+
+    // Imported downloads leave the queue unless asked for.
+    expect((await send('GET', '/api/queue')).body).toEqual({ items: [], total: 0 });
+    const imported = await send('GET', '/api/queue?status=imported');
+    const [item] = (imported.body as { items: QueueItem[] }).items;
+    expect(item).toMatchObject({ status: 'imported', importResult: { status: 'imported' } });
+
+    const titleDetail = await send('GET', `/api/library/${title.id}`);
+    expect(titleDetail.body).toMatchObject({ status: 'downloaded' });
+  });
+
+  it('removes a download with its data, blocklists it and searches again', async () => {
+    const { app, send, client, database, searches, title } = await start();
+    await app.importer.poll();
+    const [item] = database.downloads.list();
+    const removed = await send(
+      'DELETE',
+      `/api/queue/${item?.id ?? ''}?blocklist=true&searchAgain=true`,
+    );
+    expect(removed.status).toBe(204);
+    expect(client.calls.at(-1)).toMatchObject({
+      method: 'remove',
+      args: [hash, { deleteData: true }],
+    });
+    expect(database.blocklist.list()).toHaveLength(1);
+    expect(searches).toEqual([{ titleId: title.id }]);
+    expect((await send('GET', '/api/queue')).body).toEqual({ items: [], total: 0 });
+
+    const missing = await send('DELETE', `/api/queue/${item?.id ?? ''}`);
+    expect(missing.status).toBe(404);
+  });
+
+  it('answers 502 when qBittorrent cannot remove it', async () => {
+    const { app, send, client, database } = await start();
+    await app.importer.poll();
+    const [item] = database.downloads.list();
+    client.fail('listByTag', new PluginError('unreachable', 'qBittorrent did not answer'));
+    const failed = await send('DELETE', `/api/queue/${item?.id ?? ''}`);
+    expect(failed).toMatchObject({ status: 502, body: { title: 'qBittorrent did not answer' } });
+  });
+
+  it('never writes outside the media roots', async () => {
+    const { app, database, title, finish } = await start();
+    const outside = join(tmpdir(), 'arrhub-not-a-root');
+    database.titles.update(title.id, { rootFolder: outside });
+    finish();
+    await app.importer.poll();
+    await expect(stat(outside)).rejects.toThrow();
+    expect(database.downloads.list()[0]?.error).toMatch(/not inside a media root/);
+  });
+});

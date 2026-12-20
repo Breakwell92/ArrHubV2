@@ -21,6 +21,10 @@
     "test": "vitest run --root ../.. --project @arrhub/importer"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "@arrhub/search": "workspace:*"
+  },
+  "devDependencies": {
+    "@arrhub/db": "workspace:*"
   }
 }
