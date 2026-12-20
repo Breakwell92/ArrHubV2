@@ -42,6 +42,12 @@ test('opens without a connection, and never stores API answers', async ({ page, 
   await expect(page.getByText('Live updates paused')).toBeVisible({ timeout: 10_000 });
 });
 
+let restoreWorker: (() => Promise<void>) | undefined;
+test.afterEach(async () => {
+  await restoreWorker?.();
+  restoreWorker = undefined;
+});
+
 test('moves to a new version at the next change of screen', async ({ page }) => {
   await page.goto('/library');
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -49,8 +55,9 @@ test('moves to a new version at the next change of screen', async ({ page }) => 
   const oldCaches = await page.evaluate(() => caches.keys());
   expect(oldCaches).toHaveLength(1);
 
-  // A new build: the same worker with another version.
+  // A new build: the same worker with another version. Put back afterwards, so a retry starts clean.
   const script = await readFile(workerFile, 'utf8');
+  restoreWorker = () => writeFile(workerFile, script);
   await writeFile(workerFile, script.replace(/(const cacheName = .*)';/, "$1new';"));
   await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
