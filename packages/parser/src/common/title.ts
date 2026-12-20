@@ -43,7 +43,7 @@ function toWords(text: string): string {
     const joins =
       part.toLowerCase() === 'a'
         ? inAcronym || (next !== undefined && /^\p{L}$/u.test(next))
-        : letter && (inAcronym || (next !== undefined && !/^\d$/.test(next)));
+        : letter && (inAcronym || (next !== undefined && !/^\d?$/.test(next)));
     if (next !== undefined && (joins || part.toLowerCase() === 'dr')) {
       words += `${part}.`;
       inAcronym = joins;

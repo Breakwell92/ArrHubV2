@@ -42,6 +42,7 @@ it.each([
   ['Dr.Strangelove.1964.1080p.BluRay', 'Dr. Strangelove', 1964],
   ['Face/Off (1997) 1080p BluRay', 'Face/Off', 1997],
   ['Pulp Fiction', 'Pulp Fiction', undefined],
+  ['X.2022.1080p.WEB.H264-GRP', 'X', 2022],
 ])('finds the title and year of %s', (name, title, year) => {
   expect(parse(name)).toMatchObject({ title, alternativeTitles: [] });
   expect(parse(name).year).toBe(year);
@@ -64,4 +65,10 @@ it.each([
   ['Movie.The.Final.Chapter.2016.1080p', undefined],
 ])('finds the edition of %s', (name, edition) => {
   expect(parse(name).edition).toBe(edition);
+});
+
+it('does not take a bitrate for the release group', () => {
+  expect(parse('Leo (2023) Tamil WEB-DL - 1080p - AVC - (DD+5.1 - 640Kbps).mkv').releaseGroup).toBe(
+    undefined,
+  );
 });
