@@ -64,6 +64,9 @@ export const createApp = async ({
   app.setErrorHandler(answerError);
 
   const auth = new Authenticator(config.adminToken, database.devices);
+  // Without an admin token, the server is open to whoever can reach it, like an app at home or on
+  // Tailscale. Setting one turns sign-in back on. `signed` routes check their links either way.
+  const open = config.adminToken === undefined;
   const events = new EventBus(log);
   const jobs = new JobScheduler(database.settings, log);
   const registry = new Registry();
@@ -72,7 +75,8 @@ export const createApp = async ({
   app.addHook('onRequest', async (request) => {
     // A path without a route has nothing to protect. A route that doesn't say is closed.
     const needs = request.is404 ? 'none' : (request.routeOptions.config.auth ?? 'device');
-    request.caller = await auth.check(request, needs);
+    request.caller =
+      open && needs === 'device' ? { kind: 'admin' } : await auth.check(request, needs);
   });
   // Not for a test that only sends requests, so nothing runs behind its back.
   app.addHook('onListen', () => {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { migrateDatabase, openDatabase, seedDatabase } from '@arrhub/db';
 import type { Config } from '../config/config.js';
 import { createApp } from './app.js';
+import { logAccess } from './exposure.js';
 import { openLog } from './log.js';
 
 // Docker kills a container 10 seconds after asking it to stop, and jobs may take 5 of them.
@@ -62,10 +63,12 @@ export const runServer = async (
       });
     }
 
-    if (config.adminToken === undefined) {
-      log.info('there is no admin token, so only paired devices can sign in');
-    }
     await app.listen({ host: config.host, port: config.port });
+    // A string is a pipe or socket, which only this computer can reach.
+    const listening = app
+      .addresses()
+      .flatMap((bound) => (typeof bound === 'string' ? [] : bound.address));
+    logAccess(log, config.adminToken, listening);
   } catch (error) {
     die(error);
   }
