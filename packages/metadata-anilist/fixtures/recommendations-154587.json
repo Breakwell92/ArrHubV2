@@ -1,0 +1,71 @@
+{
+  "data": {
+    "Media": {
+      "recommendations": {
+        "nodes": [
+          {
+            "mediaRecommendation": {
+              "id": 182255,
+              "idMal": 59978,
+              "type": "ANIME",
+              "format": "TV",
+              "isAdult": false,
+              "countryOfOrigin": "JP",
+              "episodes": null,
+              "duration": 24,
+              "synonyms": [],
+              "bannerImage": null,
+              "title": {
+                "romaji": "Sousou no Frieren 2nd Season",
+                "english": "Frieren: Beyond Journey’s End Season 2",
+                "native": "葬送のフリーレン 第2期"
+              },
+              "description": null,
+              "startDate": {
+                "year": 2026,
+                "month": 1,
+                "day": null
+              },
+              "coverImage": {
+                "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx182255-OkRDOS3ZwLVf.jpg",
+                "large": null
+              }
+            }
+          },
+          {
+            "mediaRecommendation": null
+          },
+          {
+            "mediaRecommendation": {
+              "id": 900001,
+              "idMal": null,
+              "type": "ANIME",
+              "format": "OVA",
+              "isAdult": true,
+              "countryOfOrigin": "JP",
+              "episodes": 2,
+              "duration": 30,
+              "synonyms": [],
+              "bannerImage": null,
+              "title": {
+                "romaji": "Adult Example",
+                "english": null,
+                "native": null
+              },
+              "description": null,
+              "startDate": {
+                "year": 2020,
+                "month": null,
+                "day": null
+              },
+              "coverImage": {
+                "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx900001-AbCdEfGh.jpg",
+                "large": null
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

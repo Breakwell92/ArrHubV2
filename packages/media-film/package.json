@@ -21,6 +21,7 @@
     "test": "vitest run --root ../.. --project @arrhub/media-film"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "@arrhub/parser": "workspace:*"
   }
 }

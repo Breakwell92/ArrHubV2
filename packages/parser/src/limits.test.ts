@@ -1,8 +1,15 @@
 import { loadReleaseCases } from '@arrhub/contracts/testing';
 import { describe, expect, it } from 'vitest';
-import { filmReleaseParser, seriesReleaseParser } from './index.js';
+import { animeReleaseParser, filmReleaseParser, seriesReleaseParser } from './index.js';
 
-const parsers = { film: filmReleaseParser, series: seriesReleaseParser };
+const parsers = { film: filmReleaseParser, series: seriesReleaseParser, anime: animeReleaseParser };
+
+// The tests check their own time limits, so vitest's limit of 5 seconds a test is raised.
+const TIMEOUT = 30_000;
+
+// Time for 10,000 names. Anime names are longer and carry more tags, so they get more. Either is
+// far from what a slow pattern would take, which is what this test is here to catch.
+const LIMIT_MS = { film: 1000, series: 1000, anime: 2500 };
 
 /** The quickest of a few runs, so that a busy machine doesn't fail the test. */
 function fastest(run: () => void): number {
@@ -15,21 +22,25 @@ function fastest(run: () => void): number {
   return best;
 }
 
-describe.each(['film', 'series'] as const)('%s parser', (mediaType) => {
+describe.each(['film', 'series', 'anime'] as const)('%s parser', (mediaType) => {
   const parse = (name: string) => parsers[mediaType].parse(name);
 
-  it('reads 10,000 names in under a second', () => {
-    const golden = loadReleaseCases({ mediaType }).map((entry) => entry.name);
-    // All different, so that nothing is gained from seeing a name again.
-    const names = Array.from(
-      { length: 10_000 },
-      (_, index) => `${String(index)} ${golden[index % golden.length] ?? ''}`,
-    );
-    const time = fastest(() => {
-      for (const name of names) parse(name);
-    });
-    expect(time).toBeLessThan(1000);
-  });
+  it(
+    'reads 10,000 names in time',
+    () => {
+      const golden = loadReleaseCases({ mediaType }).map((entry) => entry.name);
+      // All different, so that nothing is gained from seeing a name again.
+      const names = Array.from(
+        { length: 10_000 },
+        (_, index) => `${String(index)} ${golden[index % golden.length] ?? ''}`,
+      );
+      const time = fastest(() => {
+        for (const name of names) parse(name);
+      });
+      expect(time).toBeLessThan(LIMIT_MS[mediaType]);
+    },
+    TIMEOUT,
+  );
 
   const pieces = [
     ...['a', '1', ' ', '.', '-', '_', '[', ']', '(', ')', '/', '|', 'я', '全', '𝒳', '\0', '\n'],
@@ -50,20 +61,28 @@ describe.each(['film', 'series'] as const)('%s parser', (mediaType) => {
     ...['a.', 'a-', 'A.K.A.', ' AKA ', ' / ', 'Sub ', 'Eng ', 'Cat ', 'Sub Eng ', '| D, ', '-GRP'],
     ...['German ', 'Extended ', 'Directors Cut ', 'WEB ', 'BD ', '1080p ', '4k ', 'DVD-', '-RP'],
     ...['www.a', 'a.com ', '[第01-15集]', '字幕', '简', 'Part ', 'Season ', 'of ', ' от a'],
+    // What anime names are made of.
+    ...[' - 01', ' - 1', '01-', '-01-', 'v2', '[01]', '(01)', '[01-', '01~', ' - 1.5', '1.5.'],
+    ...['Batch ', 'OVA ', '★', ' | ', '][', '[CHS]', '[简繁]', '(a, b)', '第1', '話', '1话'],
+    ...['S2 ', '2nd Season ', 'Season 1,', 'S1 + ', '1920x1080 ', '[ABCD1234]', '(JA)', 'Eng-'],
   ];
   const endings = ['', '!', ']', ')', '-GRP', ' 1080p', '.S01E01', ' (2012) 1080p WEB-DL'];
 
-  it('stays fast on long hostile names', () => {
-    for (const piece of pieces) {
-      for (const ending of endings) {
-        const fits = piece.repeat(Math.floor((990 - ending.length) / piece.length)) + ending;
-        for (const name of [fits, `Show ${fits}`, piece.repeat(50_000) + ending]) {
-          const time = fastest(() => parse(name));
-          expect(time, `${JSON.stringify(piece)} and ${JSON.stringify(ending)}`).toBeLessThan(50);
+  it(
+    'stays fast on long hostile names',
+    () => {
+      for (const piece of pieces) {
+        for (const ending of endings) {
+          const fits = piece.repeat(Math.floor((990 - ending.length) / piece.length)) + ending;
+          for (const name of [fits, `Show ${fits}`, piece.repeat(50_000) + ending]) {
+            const time = fastest(() => parse(name));
+            expect(time, `${JSON.stringify(piece)} and ${JSON.stringify(ending)}`).toBeLessThan(50);
+          }
         }
       }
-    }
-  });
+    },
+    TIMEOUT,
+  );
 
   it('never throws and keeps the name as it was', () => {
     for (const name of ['', ' ', '...', '\ud800', '[]', '()', 'S', ...pieces]) {

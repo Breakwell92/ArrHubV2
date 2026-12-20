@@ -1,4 +1,29 @@
 // Filters, scoring and search and grab orchestration.
+export {
+  checkBlocklist,
+  checkLanguage,
+  checkQuality,
+  checkRelease,
+  checkReleaseSize,
+  checkSeeders,
+  defaultMinSeeders,
+  findBlock,
+  formatGb,
+  passLanguage,
+  sizeFilter,
+} from './filters/filters.js';
+export type {
+  BlockedRelease,
+  FilterCode,
+  FilterOptions,
+  FilterResult,
+  LanguageHook,
+  LanguageResult,
+  Rejection,
+  ReleaseCheck,
+  ShortlistRelease,
+  ShortlistTitle,
+} from './filters/filters.js';
 export { defaultProfiles, defaultSizeLimit } from './quality/defaults.js';
 export type { NewQualityProfile } from './quality/defaults.js';
 export { isQuality, qualities } from './quality/qualities.js';
@@ -6,3 +31,9 @@ export { checkSize, gbToMbPerMinute, mbPerMinuteToGb, sizeLimitInGb } from './qu
 export type { Runtime, SizeCheck, SizeLimitGb, SizeRange, SizeRelease } from './quality/size.js';
 export { setTierLimit, sizeTierOf, sizeTiers } from './quality/tiers.js';
 export type { SizeTier } from './quality/tiers.js';
+export { defaultWeights, explainScore, scoreRelease } from './score/score.js';
+export type { RuleScore, ScoreOptions, ScoreParts, ScoreWeights } from './score/score.js';
+export { nearestOffers, qualityTier } from './shortlist/offers.js';
+export type { Offer } from './shortlist/offers.js';
+export { buildShortlist, shortlistLength } from './shortlist/shortlist.js';
+export type { ShortlistOptions, ShortlistResult } from './shortlist/shortlist.js';
