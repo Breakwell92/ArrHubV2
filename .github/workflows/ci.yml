@@ -48,3 +48,35 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web exec playwright install --with-deps --only-shell chromium
       - run: pnpm --filter web test:e2e
+
+  qbittorrent:
+    name: qbittorrent (${{ matrix.version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: 4.6.7
+            image: qbittorrentofficial/qbittorrent-nox:4.6.7-1@sha256:4f8059f1ec56f404fca04193b1134563e3aed3179428b1bc659cfe69bfedb951
+          - version: 5.3.1
+            image: qbittorrentofficial/qbittorrent-nox:5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: packages/download-qbittorrent/test-server/compose.yaml
+      QBITTORRENT_IMAGE: ${{ matrix.image }}
+      QBITTORRENT_TEST_URL: http://127.0.0.1:8080
+      QBITTORRENT_TEST_PEER_URL: http://127.0.0.1:8081
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: docker compose up -d
+      - run: pnpm --filter @arrhub/download-qbittorrent test integration
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

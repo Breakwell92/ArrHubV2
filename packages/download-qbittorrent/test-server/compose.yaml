@@ -1,0 +1,43 @@
+# Two throwaway qBittorrents for src/integration.test.ts. From the repository root:
+#
+#   export QBITTORRENT_IMAGE=qbittorrentofficial/qbittorrent-nox:5.3.1-1
+#   docker compose -f packages/download-qbittorrent/test-server/compose.yaml up -d
+#   QBITTORRENT_TEST_URL=http://127.0.0.1:8080 QBITTORRENT_TEST_PEER_URL=http://127.0.0.1:8081 \
+#     pnpm --filter download-qbittorrent test integration
+#   docker compose -f packages/download-qbittorrent/test-server/compose.yaml down -v
+name: arrhub-qbittorrent-test
+
+x-qbittorrent: &qbittorrent
+  image: ${QBITTORRENT_IMAGE:?set it to a qbittorrentofficial/qbittorrent-nox image}
+  init: true
+  # qBittorrent rewrites its settings, so give it a copy.
+  entrypoint:
+    - /bin/sh
+    - -c
+    - >-
+      mkdir -p /downloads /config/qBittorrent/config &&
+      cp /test-server/qBittorrent.conf /config/qBittorrent/config/ &&
+      exec /entrypoint.sh
+  volumes:
+    - ./qBittorrent.conf:/test-server/qBittorrent.conf:ro
+
+services:
+  # qBittorrent checks the port in the address, so it must be the same inside and out.
+  client:
+    <<: *qbittorrent
+    environment: { QBT_LEGAL_NOTICE: confirm, QBT_WEBUI_PORT: 8080 }
+    ports: ['127.0.0.1:8080:8080']
+    networks:
+      default: { ipv4_address: 172.30.99.2 }
+  # Gives the client metadata.
+  peer:
+    <<: *qbittorrent
+    environment: { QBT_LEGAL_NOTICE: confirm, QBT_WEBUI_PORT: 8081 }
+    ports: ['127.0.0.1:8081:8081']
+    networks:
+      default: { ipv4_address: 172.30.99.3 }
+
+networks:
+  default:
+    ipam:
+      config: [{ subnet: 172.30.99.0/24 }]
