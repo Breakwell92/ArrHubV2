@@ -7,9 +7,10 @@ const parsers = { film: filmReleaseParser, series: seriesReleaseParser, anime: a
 // The tests check their own time limits, so vitest's limit of 5 seconds a test is raised.
 const TIMEOUT = 30_000;
 
-// Time for 10,000 names. Anime names are longer and carry more tags, so they get more. Either is
-// far from what a slow pattern would take, which is what this test is here to catch.
-const LIMIT_MS = { film: 1000, series: 1000, anime: 2500 };
+// Time for 10,000 names. Shared CI machines vary a lot from run to run, so the limit is well above
+// the usual time (about 0.4 s for films and series, 0.7 s for anime here). A slow pattern takes far
+// longer than this, and that is what the test is here to catch.
+const LIMIT_MS = { film: 3000, series: 3000, anime: 4000 };
 
 /** The quickest of a few runs, so that a busy machine doesn't fail the test. */
 function fastest(run: () => void): number {
