@@ -1,2 +1,2 @@
-// Release name parsing.
-export {};
+export { filmReleaseParser } from './film/film-parser.js';
+export { seriesReleaseParser } from './series/series-parser.js';
