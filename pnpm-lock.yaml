@@ -239,6 +239,12 @@ importers:
       '@arrhub/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@arrhub/metadata-tmdb':
+        specifier: workspace:*
+        version: link:../../packages/metadata-tmdb
+      '@arrhub/search':
+        specifier: workspace:*
+        version: link:../../packages/search
       '@fastify/static':
         specifier: ^11.0.0
         version: 11.0.0
@@ -458,6 +464,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/metadata-tvdb:
     dependencies:
