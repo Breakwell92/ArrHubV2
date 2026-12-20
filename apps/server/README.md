@@ -1,0 +1,85 @@
+# @arrhub/server
+
+The running server: the API, background jobs, live events and the built web UI. Each feature adds itself from its own folder.
+
+`pnpm --filter server dev` needs no configuration. It listens on `http://127.0.0.1:4848`, keeps its data in `apps/server/.data`, fills an empty library with the seed titles, and accepts the token `arrhub-dev-token`. That token is not in the build.
+
+## Configuration
+
+Every setting can be an environment variable or a key in a JSON file. The variable wins. The file is `config.json` in the data folder, or the one `ARRHUB_CONFIG` names.
+
+| Variable               | In the file    | Default                                             | What it is                                                                                         |
+| ---------------------- | -------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `ARRHUB_DATA_DIR`      | `dataDir`      | `~/.local/share/arrhub`, or `%LOCALAPPDATA%\ArrHub` | Holds `arrhub.db` and `logs`                                                                       |
+| `ARRHUB_HOST`          | `host`         | `0.0.0.0`                                           | The address to listen on                                                                           |
+| `ARRHUB_PORT`          | `port`         | `4848`                                              | The port to listen on                                                                              |
+| `ARRHUB_MEDIA_ROOTS`   | `mediaRoots`   | None                                                | The folders media may live in. In the variable, put `:` between them on Linux and `;` on Windows   |
+| `ARRHUB_WEB_DIR`       | `webDir`       | `apps/web/dist`                                     | The built web UI. The server also starts without one                                               |
+| `ARRHUB_LOG_LEVEL`     | `logLevel`     | `info`                                              | `trace`, `debug`, `info`, `warn` or `error`                                                        |
+| `ARRHUB_ADMIN_TOKEN`   | `adminToken`   | None                                                | Signs in without pairing. At least 16 characters                                                   |
+| `ARRHUB_SECRET_<NAME>` | `secrets.name` | None                                                | A key for an outside service. `ARRHUB_SECRET_TMDB` is `config.secrets.tmdb`. At least 8 characters |
+
+A relative path in the file starts from the file's folder. Give the file and the data folder to the server's user only, because they hold secrets.
+
+## Adding a feature
+
+Make a folder in `src/routes` with an `index.ts`. The server finds it by itself, so no shared file changes.
+
+```ts
+import { fail } from '../../app/problem.js';
+import { defineFeature } from '../../app/feature.js';
+
+export default defineFeature(({ route, jobs, registry, events, database }) => {
+  route(libraryRoutes.remove).handle(({ params }) => {
+    if (!database.titles.delete(params.titleId)) fail(404, 'There is no such title');
+  });
+
+  jobs.every(15 * 60_000, {
+    name: 'indexers.health',
+    run: async ({ signal, log }) => {
+      for (const indexer of registry.indexers.list()) await indexer.test({ signal });
+      log.info('checked the indexers');
+    },
+  });
+
+  registry.mediaTypes.register(createFilmModule());
+
+  events.publish({ type: 'disk_space', disks: [] });
+});
+```
+
+Features load in name order. Look up what another feature registers when a request or job needs it, not while the feature loads. `src/testing/app.ts` builds a server around a database in memory for tests.
+
+### Routes
+
+- The input is already checked, and a bad request is answered with a 400. The output is checked too. If it breaks the contract, the client gets a 500 and the log says where.
+- Throw `ProblemError`, or call `fail`, to answer with an error. The client sees nothing of any other error.
+- A route whose response isn't JSON sends it with `reply` and returns the reply.
+- `request.caller` says which device is asking.
+- A contract route without a handler answers 501. A path that isn't in the contract answers 404.
+- For a route outside the contract, use `app`. It needs a device token unless it sets `config: { auth: 'none' }`.
+
+### Signing in
+
+The contract says which token a route needs. A device token is stored as its SHA-256 in lower case hex, which `hashToken` in `src/auth/auth.ts` makes. `signed` routes refuse everyone until a feature calls `auth.setSignedVerifier`.
+
+### Jobs
+
+- `every` runs a job at an interval, and soon after a start when it is overdue. `runNow` starts one early. `once` runs a job a single time, and forgets it if the server stops first.
+- A job never overlaps itself. A failure is logged, and the next run comes at its usual time.
+- Pass `signal` on. The server waits 5 seconds for a job to stop. A job that was cut short runs again after the next start.
+- Give a job a fixed name, not one for each title. Its last run is stored under it for good.
+
+### Modules
+
+`registry` holds the media modules, indexers, metadata providers, language stages, the download client and the AI client. Routes get them from there and never import them. When a module's settings change, remove it and register a new one.
+
+### Events
+
+`events.publish` sends an event to every open `/api/events` stream. The last 500 are kept for clients that reconnect. A client that missed more, or that was connected before a restart, is told to `resync`. `events.subscribe` listens inside the server.
+
+## Logs
+
+Logs are JSON lines, on standard output and in `logs` in the data folder. A file rolls over at 10 MB, and old ones are removed.
+
+Secrets from the configuration, tokens, signatures and key fields are taken out of every line. A URL keeps only its host, because an indexer's key can be anywhere in it. Still, don't log a secret on purpose.

@@ -1,0 +1,2 @@
+# What `pnpm dev` stores: the development database and logs.
+.data/
