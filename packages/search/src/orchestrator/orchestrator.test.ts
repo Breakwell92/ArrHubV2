@@ -149,7 +149,7 @@ class MemoryStore implements OrchestratorStore {
       runtimeMinutes: 170,
       overview: 'A secret overview from the metadata provider',
       alternativeTitles: [],
-      externalIds: { tmdb: '949' },
+      externalIds: { tmdb: 'tmdb-949' },
       monitored: true,
       waitForMatch: false,
       createdAt: stamp(),
@@ -399,7 +399,8 @@ describe('automatic search', () => {
     expect(text).not.toContain('secret overview');
     expect(text).not.toContain('Heat (Original)');
     expect(text).not.toContain(title.id);
-    expect(text).not.toContain('949');
+    // A plain number could turn up in a size or a date, so the id is made unmistakable.
+    expect(text).not.toContain('tmdb-949');
   });
 
   it('adds the shortlist to Needs attention when auto-pick is off', async () => {

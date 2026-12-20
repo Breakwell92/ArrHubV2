@@ -4,6 +4,7 @@ import { libraryRoutes, mergePatch, TitleSchema } from '@arrhub/contracts';
 import type { MediaType, Title } from '@arrhub/contracts';
 import { defineFeature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { animeLibrary } from './anime/index.js';
 import { filmLibrary } from './film/index.js';
 import { seriesLibrary } from './series/index.js';
 import { inside, invalid, libraryTitle } from './kind.js';
@@ -13,6 +14,7 @@ import type { LibraryKind, LibraryKindFactory } from './kind.js';
 const kinds: Partial<Record<MediaType, LibraryKindFactory>> = {
   film: filmLibrary,
   series: seriesLibrary,
+  anime: animeLibrary,
 };
 
 const sortValue = {

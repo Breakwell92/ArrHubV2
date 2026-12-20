@@ -21,6 +21,8 @@
     "test": "vitest run --root ../.. --project @arrhub/media-anime"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "@arrhub/media-series": "workspace:*",
+    "@arrhub/parser": "workspace:*"
   }
 }
