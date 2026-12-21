@@ -208,6 +208,17 @@ describe('checkRelease', () => {
     ]);
   });
 
+  it("doesn't ask a game's release for a video quality", () => {
+    const game = release();
+    delete game.parsed.quality;
+    const games: ShortlistTitle = {
+      profile: { allowedQualities: [], sizeLimits: [] },
+      runtime: { mediaType: 'game' },
+    };
+    expect(checkRelease(game, games).failures).toEqual([]);
+    expect(checkRelease(game, title).failures.map(({ code }) => code)).toEqual(['quality']);
+  });
+
   it('asks the hook with the title preference, or any', () => {
     const asked: string[] = [];
     const language: LanguageHook = (_, preference) => {

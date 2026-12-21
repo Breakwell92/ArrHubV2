@@ -28,7 +28,11 @@ const commonParameters = ({ maxResults }: TorznabCaps): Parameters => ({
 });
 
 function matchingCategories(query: IndexerQuery, { capabilities }: TorznabCaps): number[] {
-  const { mediaType, platform, kind } = query;
+  const { mediaType, platform, kind, categories } = query;
+  // Chosen for this indexer, such as a game category map changed in the settings.
+  if (categories !== undefined) {
+    return capabilities.categories.filter(({ id }) => categories.includes(id)).map(({ id }) => id);
+  }
   return capabilities.categories
     .filter(
       ({ mediaTypes, platforms }) =>

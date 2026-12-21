@@ -530,11 +530,16 @@ export class Importer {
     const destinations = new Set(files.map(({ destinationPath }) => destinationPath));
     return store.transaction(() => {
       const superseded: string[] = [];
+      // A game's files replace only those for the same platform, so each platform keeps its own.
+      const samePlatform = (old: { releaseId?: Release['id'] | undefined }) =>
+        title.mediaType !== 'game' ||
+        (old.releaseId !== undefined &&
+          store.releases.get(old.releaseId)?.parsed.platform === release.parsed.platform);
       for (const old of store.files.listByTitle(title.id)) {
         if (destinations.has(old.path)) continue;
         const overlaps = files.some(({ episodes }) =>
           episodes.length === 0
-            ? old.episodeIds.length === 0
+            ? old.episodeIds.length === 0 && samePlatform(old)
             : episodes.some(({ id }) => old.episodeIds.includes(id)),
         );
         if (!overlaps) continue;

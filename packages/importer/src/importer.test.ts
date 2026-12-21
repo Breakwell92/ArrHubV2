@@ -262,6 +262,45 @@ describe('Importer.poll', () => {
     expect(database.files.listByTitle(title.id).map(({ path }) => path)).toEqual([libraryFile()]);
   });
 
+  it("replaces only a game's files for the same platform", async () => {
+    database.titles.update(title.id, { mediaType: 'game', externalIds: { igdb: '1942' } });
+    const grabbed = database.releases.get(grab.releaseId) ?? fail();
+    const sameAs = (name: string, platform?: 'switch') =>
+      database.releases.record({
+        ...grabbed,
+        releaseName: name,
+        downloadUrl: `https://indexer.example/download/${name}.torrent`,
+        infoHash: undefined,
+        parsed: { ...grabbed.parsed, rawTitle: name, ...(platform && { platform }) },
+      });
+    const switchFile = join(library, 'Films', 'Switch', 'game.nsp');
+    const older = join(library, 'Films', 'Older', 'game.iso');
+    const unknown = join(library, 'Films', 'Found', 'game.iso');
+    for (const path of [switchFile, older, unknown]) await write(path, 'old');
+    const add = (path: string, releaseId?: string) =>
+      database.files.create({
+        titleId: title.id,
+        episodeIds: [],
+        path,
+        sizeBytes: 3,
+        ...(releaseId !== undefined && { releaseId: releaseId as never }),
+      });
+    add(switchFile, sameAs('Game.NSW-GRP', 'switch').id);
+    add(older, sameAs('Game.Older-GRP').id);
+    // Already in the library, with no release to say its platform.
+    add(unknown);
+    finish();
+    await make({ modules: { get: (id) => (id === 'game' ? module : undefined) } }).poll();
+    await expect(stat(older)).rejects.toThrow();
+    expect(await readFile(switchFile, 'utf8')).toBe('old');
+    expect(
+      database.files
+        .listByTitle(title.id)
+        .map(({ path }) => path)
+        .toSorted(),
+    ).toEqual([unknown, switchFile, libraryFile()].toSorted());
+  });
+
   it('can be paused by the post-import hook, and resumed', async () => {
     const seen: string[] = [];
     const hook: PostImportHook = (input) => {

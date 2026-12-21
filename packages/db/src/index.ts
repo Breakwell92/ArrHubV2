@@ -7,6 +7,7 @@ export type { NewAttentionItem } from './repositories/attention.js';
 export type { CacheValue } from './repositories/cache.js';
 export type { NewBlocklistEntry, NewDownloadItem, NewGrab } from './repositories/downloads.js';
 export type { EpisodeInput, SeasonInput } from './repositories/episodes.js';
+export type { GamePlatformChoice } from './repositories/games.js';
 export type { Repositories } from './repositories/index.js';
 export type { ImportRecord } from './repositories/imports.js';
 export type { NewIndexer } from './repositories/indexers.js';

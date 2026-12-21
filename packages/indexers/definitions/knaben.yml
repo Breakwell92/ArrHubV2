@@ -6,7 +6,8 @@
 # ArrHub changes:
 # - The search is a POST with a JSON body, through ArrHub's own `body` key.
 # - Game categories name their platforms (ArrHub's `platforms` key), where the standard ones are
-#   wrong or missing, such as Switch, PS1, PS2 and GameCube.
+#   wrong or missing, such as Switch, PS1, PS2 and GameCube. Other holds only the consoles that
+#   have no category of their own, so a Switch search doesn't ask it (DEV-391).
 id: knaben
 name: Knaben
 description: 'Knaben is a Public torrent meta-search engine'
@@ -80,7 +81,26 @@ caps:
     - { id: 7012000, cat: Console/WiiU, desc: 'WiiU' }
     - { id: 7013000, cat: Console/3DS, desc: '3DS' }
     - { id: 7014000, cat: Console/Wii, desc: 'GameCube', platforms: [gamecube] }
-    - { id: 7015000, cat: Console/Other, desc: 'Other' }
+    # Consoles without a category of their own here. Those with one are left out.
+    - {
+        id: 7015000,
+        cat: Console/Other,
+        desc: 'Other',
+        platforms:
+          [
+            nes,
+            snes,
+            n64,
+            game_boy,
+            game_boy_advance,
+            dreamcast,
+            mega_drive,
+            ps5,
+            xbox_one,
+            xbox_series,
+            other,
+          ],
+      }
     - { id: 8000000, cat: PC/Mobile-Other, desc: 'Mobile' }
     - { id: 8001000, cat: PC/Mobile-Android, desc: 'Android' }
     - { id: 8002000, cat: PC/Mobile-iOS, desc: 'IOS' }
