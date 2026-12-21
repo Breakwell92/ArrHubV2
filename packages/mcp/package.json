@@ -12,15 +12,21 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "arrhub-mcp": "./dist/stdio/cli.js"
+  },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @arrhub/mcp"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
   }
 }

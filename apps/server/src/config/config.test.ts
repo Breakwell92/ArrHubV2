@@ -138,6 +138,25 @@ describe('loadConfig', () => {
     expect(message).not.toMatch(/ftp:|not an address|nope/);
   });
 
+  it('reads the MCP home networks from the environment and the file', () => {
+    expect(loadConfig({ ARRHUB_DATA_DIR: folder }).mcpHomeNetworks).toBeUndefined();
+    const fromEnv = loadConfig({
+      ARRHUB_DATA_DIR: folder,
+      ARRHUB_MCP_HOME_NETWORKS: '192.168.50.0/24, 100.64.0.0/10',
+    });
+    expect(fromEnv.mcpHomeNetworks).toEqual(['192.168.50.0/24', '100.64.0.0/10']);
+    writeConfig({ mcpHomeNetworks: ['10.0.0.0/8'] });
+    expect(loadConfig({ ARRHUB_DATA_DIR: folder }).mcpHomeNetworks).toEqual(['10.0.0.0/8']);
+    expect(loadConfig({ ARRHUB_DATA_DIR: folder, ARRHUB_MCP_HOME_NETWORKS: '' })).toMatchObject({
+      mcpHomeNetworks: ['10.0.0.0/8'],
+    });
+  });
+
+  it('refuses an MCP home network it cannot read', () => {
+    const message = errorOf({ ARRHUB_DATA_DIR: folder, ARRHUB_MCP_HOME_NETWORKS: '192.168.1.1' });
+    expect(message).toContain('mcpHomeNetworks.0: use networks such as 192.168.0.0/16');
+  });
+
   it('does not quote a file that is not JSON', () => {
     writeConfig('{"adminToken": hunter2}');
     const message = errorOf({ ARRHUB_DATA_DIR: folder });
