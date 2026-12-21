@@ -19,7 +19,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --project @arrhub/language"
+    "test": "vitest run --root ../.. --project @arrhub/language",
+    "eval": "tsx --conditions=@arrhub/source eval/accuracy.ts"
   },
   "dependencies": {
     "@arrhub/ai": "workspace:*",
