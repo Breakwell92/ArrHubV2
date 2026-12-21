@@ -4,6 +4,7 @@ import {
   GamePlatformSchema,
   NonEmptyStringSchema,
   SeasonSchema,
+  TitleFormatSchema,
   TitleSchema,
   type ExternalIds,
   type MediaType,
@@ -37,7 +38,7 @@ const catalogueFields = TitleSchema.pick({
 
 /** A title as a provider describes it, which may not be in the library. */
 export const MetadataTitleSchema = catalogueFields.extend({
-  format: z.enum(['tv', 'movie', 'ova', 'ona', 'special']).optional(),
+  format: TitleFormatSchema.optional(),
   episodeCount: z.number().int().min(0).optional(),
   studios: z.array(NonEmptyStringSchema).optional(),
   relations: z

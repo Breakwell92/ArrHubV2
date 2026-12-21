@@ -22,8 +22,11 @@ const moreBadge = computed(() => more.value.reduce((total, item) => total + item
 const moreActive = computed(() => more.value.some((item) => item.active));
 
 const tabClass =
-  'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50';
-const badgeClass = 'absolute top-1.5 left-1/2 ml-1.5';
+  'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50';
+// As in v1, a green pill behind the icon marks the screen that is open.
+const pillClass = 'flex h-7 w-14 items-center justify-center rounded-full transition-colors';
+const activePillClass = 'bg-primary text-primary-foreground';
+const badgeClass = 'absolute top-0.5 left-1/2 ml-2.5 ring-2 ring-sidebar';
 </script>
 
 <template>
@@ -39,13 +42,17 @@ const badgeClass = 'absolute top-1.5 left-1/2 ml-1.5';
         :aria-current="item.active ? 'page' : undefined"
         :class="[tabClass, item.active ? 'text-brand' : 'text-muted-foreground']"
       >
-        <component :is="item.icon" class="size-5.5" />
+        <span :class="[pillClass, item.active && activePillClass]">
+          <component :is="item.icon" class="size-5.5" />
+        </span>
         <span class="max-w-full truncate px-0.5">{{ item.shortLabel }}</span>
         <NavBadge :count="item.badge" :class="badgeClass" />
       </RouterLink>
       <Sheet v-model:open="moreOpen">
         <SheetTrigger :class="[tabClass, moreActive ? 'text-brand' : 'text-muted-foreground']">
-          <EllipsisIcon class="size-5.5" />
+          <span :class="[pillClass, moreActive && activePillClass]">
+            <EllipsisIcon class="size-5.5" />
+          </span>
           More
           <NavBadge :count="moreBadge" :class="badgeClass" />
         </SheetTrigger>

@@ -193,7 +193,12 @@ export function newAnime(
     linkedIds.flatMap((source) => (linked[source] === undefined ? [] : [[source, linked[source]]])),
   ) as Partial<ExternalIds>;
   const series = newSeries(found, choices);
-  return { ...series, mediaType: 'anime', externalIds: { ...ids, ...found.externalIds } };
+  return {
+    ...series,
+    mediaType: 'anime',
+    ...(found.format !== undefined && { format: found.format }),
+    externalIds: { ...ids, ...found.externalIds },
+  };
 }
 
 /**

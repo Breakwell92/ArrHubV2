@@ -195,13 +195,13 @@ test('fills the box from an example without sending it', async ({ page }) => {
 
 test('opens beside any screen on a desktop', async ({ page }) => {
   test.skip(isPhone(), 'A phone has the chat screen instead');
-  await page.goto('/library');
+  await page.goto('/films');
   await page.getByRole('button', { name: 'Ask AI' }).click();
   const dock = page.getByTestId('chat-dock');
   await expect(dock).toBeVisible();
   expect((await dock.boundingBox())?.width).toBe(400);
   // The screen is still there beside it.
-  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Films' })).toBeVisible();
 
   await send(page, 'hello');
   await expect(panel(page).getByTestId('assistant-message')).toContainText('I can look');

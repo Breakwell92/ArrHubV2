@@ -5,6 +5,7 @@ import type {
   QualityProfileId,
   TitleId,
 } from '@arrhub/contracts';
+import { librarySectionOf } from '@arrhub/contracts';
 import { ApiError } from '@arrhub/contracts/client';
 import {
   ChevronDownIcon,
@@ -15,7 +16,7 @@ import {
   SparklesIcon,
 } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch, watchEffect } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { api } from '@/api';
 import { useServerEvent } from '@/api/live-events';
@@ -41,10 +42,12 @@ import { useResource } from '@/stores/_base/resource';
 import { profilesFor } from '@/stores/quality-profiles';
 import FileList from './FileList.vue';
 import { formatBytes, formatDate, mediaTypeLabels } from './format';
+import { openTitleSection } from './open-title';
 import { useLibraryOptionsStore } from './options-store';
 import PosterImage from './PosterImage.vue';
 import RemoveTitleDialog from './RemoveTitleDialog.vue';
 import SeasonList from './SeasonList.vue';
+import { sectionAt, sectionById } from './sections';
 import StatusBadge from './StatusBadge.vue';
 import TitleActions from './TitleActions.vue';
 import TitleMoreMenu from './TitleMoreMenu.vue';
@@ -149,14 +152,26 @@ const facts = computed(() => {
 });
 
 const router = useRouter();
-// Back to the library as it was left, filters included, when that is where this came from. After a
+const cameFrom = () => sectionAt((window.history.state as { back?: unknown } | null)?.back);
+// The title's part of the library. Until it loads, the one this came from.
+const section = computed(() => {
+  const id = detail.value && librarySectionOf(detail.value);
+  return id ? sectionById(id) : cameFrom();
+});
+watchEffect(() => {
+  openTitleSection.value = section.value?.id;
+});
+onScopeDispose(() => {
+  openTitleSection.value = undefined;
+});
+
+// Back to its section as it was left, text included, when that is where this came from. After a
 // removal the title's page is replaced, as it would only say the title is gone.
 const goBack = (afterRemoval = false) => {
-  const state = window.history.state as { back?: unknown } | null;
-  const back = state?.back;
-  if (typeof back === 'string' && back.startsWith('/library')) router.back();
-  else if (afterRemoval) void router.replace('/library');
-  else void router.push('/library');
+  const path = section.value?.path ?? '/library';
+  if (section.value && cameFrom() === section.value) router.back();
+  else if (afterRemoval) void router.replace(path);
+  else void router.push(path);
 };
 
 const removing = shallowRef(false);
@@ -169,7 +184,7 @@ const removing = shallowRef(false);
     <div class="flex items-center justify-between gap-2">
       <Button variant="ghost" class="-ml-2.5 text-muted-foreground" @click="goBack()">
         <ChevronLeftIcon data-icon="inline-start" />
-        Library
+        {{ section?.label ?? 'Library' }}
       </Button>
       <TitleMoreMenu v-if="detail && !notFound" @remove="removing = true" />
     </div>
