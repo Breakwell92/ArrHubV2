@@ -1,4 +1,4 @@
-import { LanguageCodeSchema, ReleaseIdSchema } from '@arrhub/contracts';
+import { LanguageCodeSchema, PluginError, ReleaseIdSchema } from '@arrhub/contracts';
 import type {
   LanguageStageContext,
   LanguageStageRelease,
@@ -17,7 +17,7 @@ const context: Omit<LanguageStageContext, 'signals' | 'findings'> = {
   preference: 'english_preferred',
 };
 
-const says = (stage: 'release_name' | 'file_list', confidence: number) => ({
+const says = (stage: 'release_name' | 'file_list' | 'ai_judge', confidence: number) => ({
   signal: {
     stage,
     audioLanguages: [LanguageCodeSchema.parse('en')],
@@ -28,7 +28,7 @@ const says = (stage: 'release_name' | 'file_list', confidence: number) => ({
   },
 });
 
-const setUp = (nameConfidence: number) => {
+const setUp = (nameConfidence: number, filesConfidence = 0.95) => {
   const rows = new Map<ReleaseId, LanguageVerdict>();
   const store = {
     getVerdict: (key: ReleaseId) => rows.get(key),
@@ -38,11 +38,20 @@ const setUp = (nameConfidence: number) => {
   const files = new FakeLanguageStage({
     id: 'file_list',
     costTier: 2,
-    result: says('file_list', 0.95),
+    result: says('file_list', filesConfidence),
   });
-  const pipelines = languagePipelines({ stages: [files, name], store, now: () => new Date(at) });
+  const judge = new FakeLanguageStage({
+    id: 'ai_judge',
+    costTier: 3,
+    result: says('ai_judge', 0.9),
+  });
+  const pipelines = languagePipelines({
+    stages: [files, name, judge],
+    store,
+    now: () => new Date(at),
+  });
   const calls = (stage: FakeLanguageStage) => stage.calls.length;
-  return { ...pipelines, rows, name, files, calls };
+  return { ...pipelines, rows, name, files, judge, calls };
 };
 
 describe('languagePipelines', () => {
@@ -63,5 +72,25 @@ describe('languagePipelines', () => {
     await grab.judge(release, context);
     expect(calls(name)).toBe(1);
     expect(calls(files)).toBe(0);
+  });
+
+  it('asks only the AI judge at the next grab when the verdict waits on it', async () => {
+    const { search, grab, name, files, judge, calls, rows } = setUp(0.3, 0.4);
+    judge.fail('evaluate', new PluginError('unreachable', 'The GPU is busy'));
+    await search.judge(release, context);
+    const pending = await grab.judge(release, context);
+    expect(pending?.aiPending).toBe(true);
+    expect(rows.get(id)?.aiPending).toBe(true);
+    expect([calls(name), calls(files), calls(judge)]).toEqual([2, 1, 1]);
+
+    // The search pipeline has no judge, so it keeps the verdict pending.
+    expect((await search.judge(release, context))?.aiPending).toBe(true);
+
+    judge.recover('evaluate');
+    const verdict = await grab.judge(release, context);
+    expect([calls(name), calls(files), calls(judge)]).toEqual([2, 1, 2]);
+    expect(verdict?.decidingStage).toBe('ai_judge');
+    expect(verdict?.aiPending).toBeUndefined();
+    expect(rows.get(id)?.aiPending).toBeUndefined();
   });
 });

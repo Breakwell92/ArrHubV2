@@ -8,6 +8,7 @@ import {
   ReleaseNameStage,
   TorrentFileListStage,
 } from '@arrhub/language';
+import type { LanguagePipeline } from '@arrhub/language';
 import type { AiClient } from '@arrhub/contracts';
 import { preferAnimeIndexers } from '@arrhub/media-anime';
 import {
@@ -24,6 +25,7 @@ import { reputationOf } from '../language/reputation.js';
 import { readLanguageSettings } from '../language/settings.js';
 
 const instances = new WeakMap<FeatureContext['registry'], SearchOrchestrator>();
+const judges = new WeakMap<FeatureContext['registry'], LanguagePipeline>();
 
 /** How long a passed VPN check lets the file list stage reach the download client. */
 const vpnPassLastsMs = 60_000;
@@ -71,7 +73,8 @@ export const orchestratorOf = (
       // Its cost tier keeps it for the grab, where it checks only an unsure pick.
       fileList,
       // Only asked when the cheaper stages are unsure or disagree. Its prompt holds no TMDB data.
-      new AiJudgeStage({ ai: currentAi(registry) }),
+      // With an AI set up but out of reach, the verdict waits on the judge and is asked again.
+      new AiJudgeStage({ ai: currentAi(registry), configured: () => registry.ai !== undefined }),
     ],
     store: database.releases,
     threshold: () => settings().confidenceThreshold,
@@ -113,8 +116,20 @@ export const orchestratorOf = (
     log: log.child({ part: 'search' }),
   });
   instances.set(registry, orchestrator);
+  judges.set(registry, pipelines.grab);
   app.addHook('onClose', () => orchestrator.close());
   return orchestrator;
+};
+
+/**
+ * The grab's language pipeline, which has every stage and shares its memory with the grabs: a
+ * verdict waiting on the AI judge is asked again here with what the earlier stages found.
+ */
+export const grabJudgeOf = (context: FeatureContext): LanguagePipeline => {
+  orchestratorOf(context);
+  const judge = judges.get(context.registry);
+  if (!judge) throw new Error('The language pipeline was not built');
+  return judge;
 };
 
 /** Answers an orchestrator's refusal as a problem. */

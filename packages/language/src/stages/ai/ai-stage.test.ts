@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { HttpAiClient } from '@arrhub/ai';
-import { LanguageCodeSchema, LanguageSignalSchema } from '@arrhub/contracts';
+import { LanguageCodeSchema, LanguageSignalSchema, PluginError } from '@arrhub/contracts';
 import type {
   LanguageStageContext,
   LanguageStageRelease,
@@ -125,9 +125,18 @@ describe('AiJudgeStage', () => {
     });
   });
 
-  it('says nothing when no AI is in reach', async () => {
+  it('says nothing when no AI is set up', async () => {
     const stage = new AiJudgeStage({ ai: new FakeAiClient() });
     expect(await stage.evaluate(release, context())).toBeUndefined();
+    const notSetUp = new AiJudgeStage({ ai: new FakeAiClient(), configured: () => false });
+    expect(await notSetUp.evaluate(release, context())).toBeUndefined();
+  });
+
+  it('throws an unreachable PluginError when an AI is set up but gives no answer', async () => {
+    const stage = new AiJudgeStage({ ai: new FakeAiClient(), configured: () => true });
+    const failure = stage.evaluate(release, context());
+    await expect(failure).rejects.toBeInstanceOf(PluginError);
+    await expect(failure).rejects.toMatchObject({ kind: 'unreachable' });
   });
 
   it('says nothing when the model names no language', async () => {
@@ -174,6 +183,57 @@ describe('AiJudgeStage in the pipeline', () => {
     expect(verdict?.decidingStage).toBe('ai_judge');
     expect(verdict?.audioLanguages).toEqual(['ja', 'en']);
     await pipeline.judge(release, judgeContext);
+    expect(ai.calls).toHaveLength(1);
+  });
+
+  it('keeps the verdict pending while the AI is down, and asks only the judge once it is back', async () => {
+    const ai = new FakeAiClient();
+    const store = new MapStore();
+    const name = new FakeLanguageStage({
+      result: {
+        signal: LanguageSignalSchema.parse({
+          stage: 'release_name',
+          audioLanguages: ['ja'],
+          subtitleLanguages: [],
+          confidence: 0.4,
+          reasons: ['Japanese named'],
+          checkedAt: at,
+        }),
+      },
+    });
+    const pipeline = new LanguagePipeline({
+      stages: [name, new AiJudgeStage({ ai, configured: () => true, now })],
+      store,
+      now,
+    });
+    const pending = await pipeline.judge(release, judgeContext);
+    expect(pending).toMatchObject({ decidingStage: 'release_name', aiPending: true });
+    expect(store.verdicts.get(release.id)?.aiPending).toBe(true);
+
+    ai.answer = () => sure;
+    const verdict = await pipeline.judge(release, judgeContext);
+    expect(verdict?.decidingStage).toBe('ai_judge');
+    expect(verdict?.aiPending).toBeUndefined();
+    expect(name.calls).toHaveLength(1);
+    expect(ai.calls).toHaveLength(2);
+  });
+
+  it('leaves the verdict final when no AI is set up', async () => {
+    const ai = new FakeAiClient();
+    const store = new MapStore();
+    const pipeline = new LanguagePipeline({
+      stages: [
+        new ReleaseNameStage({ now }),
+        new AiJudgeStage({ ai, configured: () => false, now }),
+      ],
+      store,
+      threshold: () => 0.99,
+      now,
+    });
+    const verdict = await pipeline.judge(release, judgeContext);
+    expect(verdict?.aiPending).toBeUndefined();
+    ai.answer = () => sure;
+    expect(await pipeline.judge(release, judgeContext)).toEqual(verdict);
     expect(ai.calls).toHaveLength(1);
   });
 

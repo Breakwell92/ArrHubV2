@@ -539,6 +539,21 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         }
         return undefined;
       },
+      // The mock's AI is always back: a pending verdict loses its mark, and the rest stay as they are.
+      rejudgeRelease: ({ params }) => {
+        const judged = [
+          ...state.searches.flatMap((search) => search.releases),
+          ...state.attention.filter((item) => item.releaseId !== undefined),
+        ].filter(
+          (found) => ('releaseId' in found ? found.releaseId : found.id) === params.releaseId,
+        );
+        const verdict = judged.find((found) => found.verdict)?.verdict ?? fail(404, 'Not judged');
+        if (!verdict.aiPending) return verdict;
+        const answered = { ...verdict };
+        delete answered.aiPending;
+        for (const found of judged) if (found.verdict) found.verdict = answered;
+        return answered;
+      },
       reputation: ({ query }) =>
         pageOf(
           state.reputation.filter((entry) => matches(query.kind, entry.kind)),
