@@ -675,17 +675,188 @@ export const createSeed = (now: Date) => {
     }),
   ]);
 
+  /** An offer from a release that isn't in `releases`, so an interactive search doesn't list it. */
+  const offer = (
+    found: (typeof releases)[number],
+    score: number,
+    reason: string,
+    meetsRequirements = true,
+  ) => ({
+    releaseId: found.id,
+    score,
+    reasons: [reason],
+    ...(found.verdict && { verdict: found.verdict }),
+    meetsRequirements,
+    qualityName: found.parsed.quality,
+    sizeBytes: found.sizeBytes,
+    seeders: found.seeders,
+  });
+  const judgedRelease = (
+    base: ReturnType<typeof release>,
+    verdictOf: object,
+    languageMatch: string,
+  ) => SearchReleaseSchema.parse({ ...base, verdict: verdictOf, languageMatch });
+
+  // Ten for Frieren's episode 6, for the AI-unreachable item: three from the shortlist and seven more.
+  const frierenMore = [
+    [
+      11,
+      '[Erai-raws] Sousou no Frieren - 06 [1080p][Multiple Subtitle][Dual Audio]',
+      6,
+      1.4,
+      640,
+      'WEBDL-1080p',
+      'Erai-raws',
+      frierenVerdicts.dual,
+    ],
+    [
+      12,
+      '[EMBER] Frieren - S01E06 [1080p][Dual Audio][HEVC WEBRip]',
+      6,
+      0.6,
+      220,
+      'WEBRip-1080p',
+      'EMBER',
+      frierenVerdicts.dual,
+    ],
+    [
+      13,
+      'Frieren.Beyond.Journeys.End.S01E06.1080p.CR.WEB-DL.DUAL.AAC2.0.H.264-VARYG',
+      1,
+      1.4,
+      310,
+      'WEBDL-1080p',
+      'VARYG',
+      frierenVerdicts.remux,
+    ],
+    [
+      14,
+      '[Yameii] Frieren - S01E06 [English Dub] [CR WEB-DL 720p]',
+      5,
+      0.7,
+      60,
+      'WEBDL-720p',
+      'Yameii',
+      frierenVerdicts.dub,
+    ],
+    [
+      15,
+      '[ASW] Frieren - 06 [1080p HEVC x265 10Bit][AAC] Dual',
+      6,
+      0.4,
+      95,
+      'WEBRip-1080p',
+      'ASW',
+      frierenVerdicts.dual,
+    ],
+    [
+      16,
+      'Frieren.Beyond.Journeys.End.S01E06.720p.WEB.DUAL-NanDesuKa',
+      1,
+      0.8,
+      44,
+      'WEBDL-720p',
+      'NanDesuKa',
+      frierenVerdicts.remux,
+    ],
+    [
+      17,
+      '[Anime Time] Frieren - 06 [Dual Audio][1080p][HEVC 10bit x265][AAC]',
+      5,
+      0.5,
+      20,
+      'WEBRip-1080p',
+      'Anime Time',
+      frierenVerdicts.dual,
+    ],
+  ] as const;
+  const frierenOffers = frierenMore.map(
+    ([number, name, indexer, sizeGb, seeders, quality, releaseGroup, check]) =>
+      judgedRelease(
+        release(number, 7, name, indexer, sizeGb, seeders, {
+          ...frieren,
+          quality,
+          releaseGroup,
+          audioLanguages: check.audioLanguages,
+        }),
+        check,
+        'match',
+      ),
+  );
+  const frierenReason: Record<number, string> = {
+    11: 'Dual audio from Erai-raws, with plenty of seeders',
+    12: 'Small HEVC dual audio from a group that is usually right',
+    13: 'The name says DUAL; a Crunchyroll WEB-DL',
+    14: 'English dub, but only 720p',
+    15: 'Very small HEVC encode, dual audio',
+    16: 'Dual audio, but only 720p and few seeders',
+    17: 'Dual audio, very few seeders',
+  };
+  const aiShortlist = [
+    entry(1, 92, 'Real dual audio from a group with a good record', true, frierenVerdicts.dual),
+    offer(frierenOffers[0] ?? findRelease(1), 88, frierenReason[11] ?? ''),
+    entry(2, 85, 'English dub', true, frierenVerdicts.dub),
+    ...frierenOffers
+      .slice(1)
+      .map((found, index) =>
+        offer(found, [84, 82, 71, 68, 63, 59][index] ?? 50, frierenReason[index + 12] ?? ''),
+      ),
+    entry(
+      3,
+      41,
+      'Says Dual-Audio, but the file list has no English audio',
+      false,
+      frierenVerdicts.unsure,
+    ),
+  ];
+
+  const severanceNext = SearchReleaseSchema.parse(
+    release(18, 5, 'Severance.S02E05.1080p.ATVP.WEB-DL.DDP5.1.Atmos.H.264-FLUX', 1, 3.6, 812, {
+      title: 'Severance',
+      seasons: [2],
+      episodes: [5],
+      resolution: 1080,
+      quality: 'WEBDL-1080p',
+      releaseGroup: 'FLUX',
+    }),
+  );
+  const dandadanCheck = judged('downloaded_file_check', [
+    ['release_name', ['en', 'ja'], [], 0.85, 'The name says Dual Audio', 'Dual Audio'],
+    [
+      'downloaded_file_check',
+      ['ja'],
+      ['en'],
+      0.98,
+      'The file has one audio track, in Japanese, and English subtitles',
+      'Dandadan - 04 [1080p].mkv: audio jpn; subtitles eng',
+    ],
+  ]);
+  const dandadanFour = judgedRelease(
+    release(19, 8, '[Anime Time] Dandadan - 04 [1080p][Dual Audio][HEVC 10bit x265]', 5, 0.6, 150, {
+      title: 'Dandadan',
+      seasons: [1],
+      episodes: [4],
+      resolution: 1080,
+      quality: 'WEBRip-1080p',
+      releaseGroup: 'Anime Time',
+      audioLanguages: ['en', 'ja'],
+    }),
+    dandadanCheck,
+    'no_match',
+  );
+
   const attention = z.array(AttentionEntrySchema).parse([
     {
       id: id('attention', 1),
       titleId: id('title', 2),
       titleName: titleName(2),
       kind: 'nothing_meets_requirements',
+      // As the orchestrator writes it, with the AI's one-line comparison at the end.
       message:
-        'Both offers are over the size limit. The 1080p Remux is closer and looks nearly as good.',
+        'None of the 9 releases found meets the requirements. The nearest are offered. Both are over the limit, the 1080p Remux by 3 GB and the 2160p WEB-DL by 3.5 GB; the Remux looks nearly as good on most screens.',
       offers: [
-        entry(6, 60, '3.5 GB over the limit', false),
-        entry(7, 58, '3 GB over the limit', false),
+        entry(6, 60, '3.5 GB over the 20 GB limit', false),
+        entry(7, 58, '3 GB over the 15 GB limit', false),
       ],
       releases: [findRelease(6), findRelease(7)],
       resolved: false,
@@ -696,9 +867,10 @@ export const createSeed = (now: Date) => {
       titleId: id('title', 7),
       titleName: titleName(7),
       kind: 'ai_unreachable',
-      message: 'The AI model did not answer, so pick one yourself.',
-      offers: shortlist.entries,
-      releases: [findRelease(1), findRelease(2), findRelease(3)],
+      message:
+        'No AI answered (the local model timed out after 30 seconds) and Auto-pick closest match is off, so the shortlist waits for a choice',
+      offers: aiShortlist,
+      releases: [findRelease(1), findRelease(2), findRelease(3), ...frierenOffers],
       resolved: false,
       ...stamps(5),
     },
@@ -736,6 +908,52 @@ export const createSeed = (now: Date) => {
       releases: [],
       resolved: false,
       ...stamps(12),
+    },
+    {
+      id: id('attention', 6),
+      titleId: id('title', 5),
+      titleName: titleName(5),
+      kind: 'approval_required',
+      message: `"Always ask" is on. V2 would grab ${severanceNext.releaseName}: WEB-DL 1080p from FLUX, with the most seeders`,
+      releaseId: severanceNext.id,
+      offers: [offer(severanceNext, 90, 'WEB-DL 1080p from FLUX, with the most seeders')],
+      releases: [severanceNext],
+      resolved: false,
+      ...stamps(1),
+    },
+    {
+      id: id('attention', 7),
+      titleId: id('title', 8),
+      titleName: titleName(8),
+      kind: 'failed_check',
+      // Its download has since gone from qBittorrent, so "keep anyway" has nothing to import.
+      message: 'The file has only Japanese audio, but its name promised Dual Audio.',
+      releaseId: dandadanFour.id,
+      verdict: dandadanCheck,
+      offers: [],
+      releases: [dandadanFour],
+      resolved: false,
+      ...stamps(2),
+    },
+    {
+      id: id('attention', 8),
+      kind: 'vpn_check_failed',
+      message:
+        "qBittorrent is not bound to wg0. ArrHub won't send qBittorrent anything until this is fixed",
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(6),
+    },
+    {
+      id: id('attention', 9),
+      indexerId: id('indexer', 2),
+      kind: 'indexer_failing',
+      message: 'RuTor failed 4 times in a row: Cloudflare challenge: FlareSolverr did not answer',
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(10),
     },
   ]);
 
