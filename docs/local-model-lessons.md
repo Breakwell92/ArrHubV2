@@ -31,6 +31,9 @@ Each rule comes from a real review. The reviewer adds to this file after each ti
 - **Cover every export**, not a sample of them.
 - **Assert the exact result.** `toBeTruthy()` on a parsed object proves very little.
 
+- **Think about who else calls what you change.** Making a route do slow or network work affects every caller, including tools and other features' tests. Search for the route's callers and run their tests too.
+- **Run independent slow work in parallel.** A check that can take seconds goes in the same `Promise.all` as the others, not after them.
+
 ## Before you finish
 
 - Reread the ticket one line at a time and check that each one is done.
