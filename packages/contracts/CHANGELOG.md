@@ -61,3 +61,7 @@ All notable changes to `@arrhub/contracts` are documented here.
 - `SearchRelease` gained `verdict` and `languageMatch` (`LanguageMatch`: `match`, `fallback` or
   `no_match`), so a search shows each judged release's language and how it meets the title's
   preference (DEV-357).
+- The library scan (DEV-365): `library_mismatch`, a Needs attention kind for a file already in the
+  library that fails its title's language preference, allowing `search_again`, `keep_anyway` and
+  `dismiss`; `languageRoutes.scanLibrary` (`POST /api/language/library-scan`), which scans the
+  whole library or one title; and `SystemStatus.libraryScan`, its progress (`LibraryScanStatus`).

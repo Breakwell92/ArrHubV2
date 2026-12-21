@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   aiUnreachable,
   failedCheck,
+  libraryMismatch,
   lowConfidence,
   nothingMeets,
   releaseId,
@@ -16,7 +17,14 @@ const problem = (status: number, title: string, type = 'about:blank') =>
 
 describe('cardActions', () => {
   it('offers only what the kind allows, from the contract', () => {
-    for (const item of [aiUnreachable, nothingMeets, lowConfidence, failedCheck, vpnFailed]) {
+    for (const item of [
+      aiUnreachable,
+      nothingMeets,
+      lowConfidence,
+      failedCheck,
+      vpnFailed,
+      libraryMismatch,
+    ]) {
       for (const action of cardActions(item)) {
         expect(attentionActions[item.kind]).toContain(action.name);
       }
@@ -44,6 +52,15 @@ describe('cardActions', () => {
       'Keep anyway',
       'Dismiss',
     ]);
+  });
+
+  it('offers a replacement or keeping the file for a library file in the wrong language', () => {
+    expect(cardActions(libraryMismatch).map(({ label }) => label)).toEqual([
+      'Search for a replacement',
+      'Keep',
+      'Dismiss',
+    ]);
+    expect(subjectView(libraryMismatch)).toBeUndefined();
   });
 
   it('checks the VPN again for an item about the server', () => {

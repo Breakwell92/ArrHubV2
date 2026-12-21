@@ -6,7 +6,8 @@ import { describeOffer, subjectView } from './items';
 
 /**
  * The one release an item is about, such as a low-confidence pick or a download that failed its
- * language check, with its language badge that opens why. Nothing for an item about the server.
+ * language check, with its language badge that opens why. A library file that failed the scan has
+ * only the badge. Nothing for an item about the server.
  */
 const props = defineProps<{ item: AttentionEntry }>();
 
@@ -27,7 +28,9 @@ const verdict = computed(() => props.item.verdict ?? release.value?.verdict);
         v-if="verdict"
         :verdict
         :match="release?.languageMatch"
-        :release-name="release?.name ?? 'This release'"
+        :release-name="
+          release?.name ?? (item.kind === 'library_mismatch' ? 'This file' : 'This release')
+        "
       />
       <span v-if="release" class="tabular-nums">{{ describeOffer(release) }}</span>
     </div>

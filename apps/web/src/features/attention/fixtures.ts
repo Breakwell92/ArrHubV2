@@ -125,6 +125,14 @@ export const failedCheck = entry(4, 'failed_check', {
   releases: [unsureRelease],
 });
 
+/** Found by the library scan: a file already in the library, with no release or download. */
+export const libraryMismatch = entry(6, 'library_mismatch', {
+  titleName: 'Frieren',
+  message:
+    "2 files in the library don't meet the language preference. S01E03: the file has Japanese audio and English subtitles, but English audio is wanted",
+  verdict: unsure,
+});
+
 /** About the server, so about no title. */
 export const vpnFailed: AttentionEntry = {
   id: itemId(5),
