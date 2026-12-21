@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import type { LibraryTitle } from '@arrhub/contracts';
 import { RouterLink } from 'vue-router';
-import { mediaTypeLabels, statusDetails } from './format';
 import PosterImage from './PosterImage.vue';
+import StateIcon from './StateIcon.vue';
+import { titleStateOf, titleStates } from './title-state';
 
-/** A poster in the grid. */
+/** A poster in the grid, with its state and name beneath, as in v1. */
 defineProps<{ title: LibraryTitle; eager?: boolean }>();
-
-const dots = {
-  downloaded: 'bg-primary',
-  wanted: 'bg-warning',
-  missing: 'bg-faint-foreground',
-};
 </script>
 
 <template>
@@ -23,19 +18,12 @@ const dots = {
       :src="title.posterUrl"
       :eager
       class="transition-colors group-hover:border-brand/50"
-    >
-      <span
-        class="absolute top-1.5 right-1.5 flex items-center gap-1 rounded-full bg-background/85 px-1.5 py-0.5 text-[10px] font-medium backdrop-blur-sm"
-      >
-        <span class="size-1.5 rounded-full" :class="dots[title.status]" aria-hidden="true" />
-        {{ statusDetails[title.status].label }}
-      </span>
-    </PosterImage>
-    <span class="flex flex-col px-0.5">
-      <span class="truncate text-[13px] font-medium">{{ title.title }}</span>
-      <span class="truncate text-xs text-muted-foreground">
-        {{ [title.year, mediaTypeLabels[title.mediaType]].filter(Boolean).join(' · ') }}
-      </span>
+    />
+    <!-- Always two lines high, so the posters line up whether a name wraps or not. -->
+    <span class="flex h-8 gap-1 text-xs leading-4 md:h-10 md:text-[13px] md:leading-5">
+      <StateIcon :title class="md:mt-0.5" />
+      <span class="line-clamp-2 min-w-0 wrap-break-word">{{ title.title }}</span>
+      <span class="sr-only">, {{ titleStates[titleStateOf(title)].label }}</span>
     </span>
   </RouterLink>
 </template>

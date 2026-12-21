@@ -4,6 +4,7 @@ import {
   EpisodeSchema,
   GamePlatformSchema,
   IsoDateSchema,
+  LibrarySectionSchema,
   MediaFileSchema,
   MediaTypeSchema,
   NonEmptyStringSchema,
@@ -25,6 +26,8 @@ export type TitleStatus = z.infer<typeof TitleStatusSchema>;
 
 export const LibraryTitleSchema = TitleSchema.extend({
   status: TitleStatusSchema,
+  // In the queue now. Only the list says so.
+  downloading: z.boolean().optional(),
   posterUrl: ServerPathSchema.optional(),
   backdropUrl: ServerPathSchema.optional(),
 });
@@ -101,7 +104,10 @@ export const libraryRoutes = {
     query: listQuery(['title', 'year', 'createdAt'], 'title', {
       search: NonEmptyStringSchema.optional(),
       mediaType: manyOf(MediaTypeSchema),
+      section: LibrarySectionSchema.optional(),
       status: manyOf(TitleStatusSchema),
+      monitored: queryBoolean(),
+      downloading: queryBoolean(),
     }),
     responses: { 200: pageOf(LibraryTitleSchema) },
   }),

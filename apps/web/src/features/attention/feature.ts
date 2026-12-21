@@ -17,7 +17,7 @@ export default defineFeature({
     icon: BellIcon,
     to: '/attention',
     order: 60,
-    phone: 'bar',
+    phone: 'more',
     useBadge: () => {
       const count = useAttentionCountStore();
       count.keepFresh();

@@ -1,6 +1,12 @@
 import { rm, rmdir } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { libraryRoutes, mergePatch, TitleSchema } from '@arrhub/contracts';
+import {
+  DownloadItemStatusSchema,
+  libraryRoutes,
+  librarySectionOf,
+  mergePatch,
+  TitleSchema,
+} from '@arrhub/contracts';
 import type { MediaType, SearchTarget, Title } from '@arrhub/contracts';
 import { OrchestratorError } from '@arrhub/search';
 import { defineFeature } from '../../app/feature.js';
@@ -22,6 +28,9 @@ const kinds: Partial<Record<MediaType, LibraryKindFactory>> = {
   anime: animeLibrary,
   game: gamesLibrary,
 };
+
+// What the queue shows: everything on its way until it is imported.
+const inQueue = DownloadItemStatusSchema.options.filter((status) => status !== 'imported');
 
 const sortValue = {
   title: (title: Title) => (title.sortTitle ?? title.title).toLowerCase(),
@@ -80,16 +89,28 @@ export const createLibraryFeature = (
 
     route(libraryRoutes.list).handle(({ query }) => {
       const search = query.search?.toLowerCase();
+      const downloading = new Set(
+        database.downloads.list({ statuses: inQueue }).map(({ titleId }) => titleId),
+      );
       const items = database.titles
         .list()
         .flatMap((title) => {
           const kind = served.get(title.mediaType);
-          return kind ? [libraryTitle(context, title, kind.status(title))] : [];
+          if (!kind) return [];
+          return [
+            {
+              ...libraryTitle(context, title, kind.status(title)),
+              downloading: downloading.has(title.id),
+            },
+          ];
         })
         .filter(
           (title) =>
             (query.mediaType === undefined || query.mediaType.includes(title.mediaType)) &&
+            (query.section === undefined || query.section === librarySectionOf(title)) &&
             (query.status === undefined || query.status.includes(title.status)) &&
+            (query.monitored === undefined || query.monitored === title.monitored) &&
+            (query.downloading === undefined || query.downloading === title.downloading) &&
             (search === undefined ||
               [title.title, title.originalTitle, ...title.alternativeTitles].some((name) =>
                 name?.toLowerCase().includes(search),

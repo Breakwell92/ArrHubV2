@@ -2,7 +2,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LanguageCodeSchema, PluginError } from '@arrhub/contracts';
+import {
+  IndexerIdSchema,
+  InfoHashSchema,
+  LanguageCodeSchema,
+  PluginError,
+} from '@arrhub/contracts';
 import type {
   LibraryTitle,
   LibraryTitleDetail,
@@ -356,6 +361,61 @@ describe('the library', () => {
     expect(namesOf(await send('GET', '/api/library?sort=-year&pageSize=1&page=2'))).toEqual([
       'Heat',
     ]);
+  });
+
+  it('filters by monitoring, and by what is in the queue', async () => {
+    const { send, database, theMatrix, theHeat } = await filled();
+    database.titles.update(theHeat.id, { monitored: false });
+    expect(namesOf(await send('GET', '/api/library?monitored=false'))).toEqual(['Heat']);
+    expect(namesOf(await send('GET', '/api/library?downloading=true'))).toEqual([]);
+
+    const releaseName = 'The.Matrix.1999.1080p';
+    const infoHash = InfoHashSchema.parse('a'.repeat(40));
+    const release = database.releases.record({
+      parsed: {
+        rawTitle: releaseName,
+        alternativeTitles: [],
+        seasons: [],
+        episodes: [],
+        absoluteEpisodes: [],
+        complete: false,
+        audioLanguages: [],
+        subtitleLanguages: [],
+        languageTokens: [],
+        proper: false,
+        repack: false,
+      },
+      titleId: theMatrix.id,
+      releaseName,
+      indexerId: IndexerIdSchema.parse('0b5c3a52-8d0c-4c4e-9f0e-3c6d3f2b1a01'),
+      downloadUrl: `magnet:?xt=urn:btih:${infoHash}`,
+      infoHash,
+      sizeBytes: 1,
+      categories: [2000],
+      attributes: {},
+    });
+    const grab = database.grabs.create({
+      titleId: theMatrix.id,
+      releaseId: release.id,
+      magnetUri: `magnet:?xt=urn:btih:${infoHash}`,
+      infoHash,
+      status: 'grabbed',
+    });
+    const item = database.downloads.create({
+      grabId: grab.id,
+      titleId: theMatrix.id,
+      releaseId: release.id,
+      infoHash,
+      torrentName: releaseName,
+      sizeBytes: 1,
+      downloadedBytes: 0,
+      progress: 0,
+      status: 'downloading',
+    });
+    expect(namesOf(await send('GET', '/api/library?downloading=true'))).toEqual(['The Matrix']);
+    expect(namesOf(await send('GET', '/api/library?downloading=false'))).toEqual(['Heat']);
+    database.downloads.update(item.id, { status: 'imported' });
+    expect(namesOf(await send('GET', '/api/library?downloading=true'))).toEqual([]);
   });
 
   it('gets a film with its files', async () => {

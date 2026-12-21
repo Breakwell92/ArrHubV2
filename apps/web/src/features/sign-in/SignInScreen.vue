@@ -14,7 +14,7 @@ const signIn = async () => {
   setDeviceToken(token.value.trim());
   const { next } = route.query;
   // A path in this app only, never another site.
-  const back = typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/library';
+  const back = typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/films';
   await router.replace(back);
 };
 </script>

@@ -384,6 +384,13 @@
             }
           },
           {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LibrarySection"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "schema": {
@@ -391,6 +398,20 @@
               "items": {
                 "$ref": "#/components/schemas/TitleStatus"
               }
+            }
+          },
+          {
+            "name": "monitored",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "downloading",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -8578,6 +8599,9 @@
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
           },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
+          },
           "title": {
             "$ref": "#/components/schemas/NonEmptyString"
           },
@@ -8648,6 +8672,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/TitleStatus"
+          },
+          "downloading": {
+            "type": "boolean"
           },
           "seasons": {
             "type": "array",
@@ -11972,6 +11999,13 @@
         ],
         "additionalProperties": false
       },
+      "LibrarySection": {
+        "type": "string",
+        "enum": [
+          "films",
+          "tv"
+        ]
+      },
       "LibraryState": {
         "type": "string",
         "enum": [
@@ -11988,6 +12022,9 @@
           },
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
           },
           "title": {
             "$ref": "#/components/schemas/NonEmptyString"
@@ -12059,6 +12096,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/TitleStatus"
+          },
+          "downloading": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12084,6 +12124,9 @@
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
           },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
+          },
           "title": {
             "$ref": "#/components/schemas/NonEmptyString"
           },
@@ -12154,6 +12197,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/TitleStatus"
+          },
+          "downloading": {
+            "type": "boolean"
           },
           "seasons": {
             "type": "array",
@@ -12396,6 +12442,9 @@
         "properties": {
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
           },
           "externalIds": {
             "$ref": "#/components/schemas/ExternalIds"
@@ -14238,6 +14287,16 @@
           "recommendations"
         ],
         "additionalProperties": false
+      },
+      "TitleFormat": {
+        "type": "string",
+        "enum": [
+          "tv",
+          "movie",
+          "ova",
+          "ona",
+          "special"
+        ]
       },
       "TitleId": {
         "type": "string",

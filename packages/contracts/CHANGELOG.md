@@ -124,3 +124,6 @@ All notable changes to `@arrhub/contracts` are documented here.
   `canDescribeGames`, as details are with `MetadataDescriber`; `MetadataTitle` and the REST API are
   unchanged. `FakeMetadataProvider` answers `game` from seeded `platforms` and `releaseDates`.
   Additive (DEV-428).
+- `Title.format` keeps what AniList calls an anime, and `librarySectionOf` says whether a title is
+  listed with the films or the TV shows. The library list takes `section`, `monitored` and
+  `downloading`, and each `LibraryTitle` says whether it is `downloading`.

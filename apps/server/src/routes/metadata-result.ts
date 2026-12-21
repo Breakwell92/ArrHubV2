@@ -81,6 +81,7 @@ export const resultMaker = ({
     const posterUrl = imagePath({ database, config }, title.posterUrl);
     return {
       mediaType: title.mediaType,
+      ...(title.mediaType === 'anime' && title.format !== undefined && { format: title.format }),
       externalIds: title.externalIds,
       title: title.title,
       ...(title.year !== undefined && { year: title.year }),
