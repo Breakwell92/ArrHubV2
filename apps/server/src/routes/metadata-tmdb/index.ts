@@ -11,6 +11,8 @@ export default defineFeature(({ config, database, registry, log }) => {
   registry.metadata.register(
     new TmdbMetadataProvider({
       credential,
+      ...(config.tmdbUrl !== undefined && { apiUrl: config.tmdbUrl }),
+      ...(config.tmdbImageUrl !== undefined && { imageUrl: config.tmdbImageUrl }),
       cache: {
         get: (key) => database.cache.get('tmdb', key),
         set: (key, value, ttlSeconds) => {

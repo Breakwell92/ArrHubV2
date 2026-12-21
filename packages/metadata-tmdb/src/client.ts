@@ -2,7 +2,9 @@ import { PluginError } from '@arrhub/contracts';
 import type { CallOptions } from '@arrhub/contracts';
 import type { z } from 'zod';
 
-const apiBase = 'https://api.themoviedb.org/3';
+/** TMDB's own addresses. Tests and the end-to-end test give a fake's. */
+export const defaultApiUrl = 'https://api.themoviedb.org/3';
+export const defaultImageUrl = 'https://image.tmdb.org/t/p/';
 const timeoutMs = 15_000;
 
 /** Where the provider keeps answers. It never sees the credential. */
@@ -15,6 +17,8 @@ export interface ResponseCache {
 export interface TmdbClientOptions {
   /** A v4 API Read Access Token, or a v3 API key. */
   credential: string;
+  /** `https://api.themoviedb.org/3` unless given. */
+  apiUrl?: string;
   /** Titles and overviews come in this language. `en-US` unless given. */
   language?: string;
   cache?: ResponseCache;
@@ -51,12 +55,14 @@ const failureOf = (response: Response): PluginError => {
  */
 export class TmdbClient {
   readonly #credential: string;
+  readonly #apiUrl: string;
   readonly #language: string;
   readonly #cache: ResponseCache | undefined;
   readonly #fetch: typeof fetch | undefined;
 
   constructor(options: TmdbClientOptions) {
     this.#credential = options.credential.trim();
+    this.#apiUrl = (options.apiUrl ?? defaultApiUrl).replace(/\/+$/, '');
     this.#language = options.language ?? 'en-US';
     this.#cache = options.cache;
     this.#fetch = options.fetch;
@@ -100,7 +106,7 @@ export class TmdbClient {
       throw new PluginError('auth', 'The TMDB key has characters a key never has');
     }
     const headers: Record<string, string> = { accept: 'application/json' };
-    const url = new URL(`${apiBase}${path}`);
+    const url = new URL(`${this.#apiUrl}${path}`);
     url.search = params.toString();
     // A v3 key is 32 hex digits and goes in the query. Anything else is a v4 token.
     if (/^[0-9a-f]{32}$/i.test(this.#credential)) url.searchParams.set('api_key', this.#credential);

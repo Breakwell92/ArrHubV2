@@ -11,7 +11,7 @@ import type {
   MetadataRef,
   MetadataTitle,
 } from '@arrhub/contracts';
-import { TmdbClient } from './client.js';
+import { TmdbClient, defaultImageUrl } from './client.js';
 import type { Query, TmdbClientOptions } from './client.js';
 import { episodesOf, movieTitle, seasonOf, titlesOf, tvTitle } from './map.js';
 import {
@@ -58,15 +58,20 @@ const unlessMissing = async <T>(work: Promise<T>): Promise<T | undefined> => {
 /** Today in UTC, as TMDB's dates are. */
 const today = () => new Date().toISOString().slice(0, 10);
 
-export type TmdbOptions = TmdbClientOptions;
+export interface TmdbOptions extends TmdbClientOptions {
+  /** Where TMDB's images are. `https://image.tmdb.org/t/p/` unless given. */
+  imageUrl?: string;
+}
 
 /** Films and TV series from TMDB. */
 export class TmdbMetadataProvider implements MetadataProvider {
   readonly id = 'tmdb';
   readonly #client: TmdbClient;
+  readonly #imageUrl: string;
 
   constructor(options: TmdbOptions) {
     this.#client = new TmdbClient(options);
+    this.#imageUrl = (options.imageUrl ?? defaultImageUrl).replace(/\/*$/, '/');
   }
 
   async search(
@@ -89,8 +94,8 @@ export class TmdbMetadataProvider implements MetadataProvider {
         const id = await this.#tmdbId(kind, ref, options);
         if (id === undefined) return undefined;
         return kind === 'movie'
-          ? movieTitle(await this.#movie(id, options))
-          : tvTitle(await this.#tv(id, options));
+          ? movieTitle(await this.#movie(id, options), this.#imageUrl)
+          : tvTitle(await this.#tv(id, options), this.#imageUrl);
       })(),
     );
   }
@@ -195,10 +200,10 @@ export class TmdbMetadataProvider implements MetadataProvider {
   ): Promise<MetadataTitle[]> {
     if (kind === 'movie') {
       const page = await this.#client.get(path, query, MoviePageSchema, ttlSeconds, options);
-      return titlesOf(page.results, movieTitle);
+      return titlesOf(page.results, (movie) => movieTitle(movie, this.#imageUrl));
     }
     const page = await this.#client.get(path, query, TvPageSchema, ttlSeconds, options);
-    return titlesOf(page.results, tvTitle);
+    return titlesOf(page.results, (tv) => tvTitle(tv, this.#imageUrl));
   }
 
   #movie(id: number, options?: CallOptions) {

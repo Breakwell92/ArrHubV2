@@ -62,7 +62,7 @@ export const filmLibrary: LibraryKindFactory = ({ registry, database, config }) 
   const detail = (title: Title) => {
     const files = database.files.listByTitle(title.id);
     return {
-      ...libraryTitle(database, title, filmStatus(title, files.length)),
+      ...libraryTitle({ database, config }, title, filmStatus(title, files.length)),
       seasons: [],
       episodes: [],
       files,

@@ -49,7 +49,7 @@ const statusOf = (database: Database, title: Title): TitleStatus => {
  * while. Whether each title is in the library is worked out fresh on every request. Display only:
  * TMDB data here must never reach a model.
  */
-export default defineFeature(({ route, registry, database, log }) => {
+export default defineFeature(({ route, registry, database, config, log }) => {
   const cache = new Map<MediaType, Cached>();
   const failing = new Set<MediaType>();
 
@@ -106,7 +106,7 @@ export default defineFeature(({ route, registry, database, log }) => {
     };
     const toResult = (title: MetadataTitle): MetadataResult => {
       const owned = inLibrary(title);
-      const posterUrl = imagePath(database, title.posterUrl);
+      const posterUrl = imagePath({ database, config }, title.posterUrl);
       return {
         mediaType: title.mediaType,
         externalIds: title.externalIds,
