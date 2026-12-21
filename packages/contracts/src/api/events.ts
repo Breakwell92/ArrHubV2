@@ -11,6 +11,7 @@ import {
   TitleIdSchema,
 } from '../domain/index.js';
 import { AttentionEntrySchema } from './attention.js';
+import { CopyIdSchema, CopyStatusSchema } from './files.js';
 import { QueueItemSchema } from './queue.js';
 import { defineRoute } from './route.js';
 import { GrabSummarySchema } from './search.js';
@@ -52,6 +53,14 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('disk_space'), disks: z.array(DiskSpaceSchema) }),
   // An interactive search has more to get.
   z.strictObject({ type: z.literal('search_progress'), searchId: ShortlistIdSchema }),
+  // A smaller copy moved on, finished, failed or was cancelled. Get the copy for its link.
+  z.strictObject({
+    type: z.literal('copy_progress'),
+    fileId: MediaFileIdSchema,
+    copyId: CopyIdSchema,
+    status: CopyStatusSchema,
+    progress: z.number().min(0).max(1),
+  }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

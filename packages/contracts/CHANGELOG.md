@@ -67,3 +67,8 @@ All notable changes to `@arrhub/contracts` are documented here.
   whole library or one title; and `SystemStatus.libraryScan`, its progress (`LibraryScanStatus`).
 - `ParsedRelease.part` (DEV-410): the part or cour of a season an anime name says it holds, as in
   "S3, Part 2" or "(Cour 4)", so a release is matched to the right AniList entry. Optional.
+- `copies.*`: smaller copies of a file for a phone, made with ffmpeg as queued jobs. Start one with a
+  height (720 or 1080), an audio track and optional subtitles, follow it with the `copy_progress`
+  event or `copies.get`, cancel it, and save it through a signed link once ready. `copies.list`
+  gives estimated sizes. `copies.getSettings` and `copies.updateSettings` set how long copies are
+  kept (7 days) and how much space they may take (DEV-381). Additive only.

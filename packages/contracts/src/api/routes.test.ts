@@ -24,6 +24,7 @@ describe('routes', () => {
       'metadata.image none',
       'files.stream signed',
       'files.download signed',
+      'copies.download signed',
       'system.health none',
     ]);
   });

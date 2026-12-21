@@ -20,6 +20,7 @@ import AwayFromHomeNote from './AwayFromHomeNote.vue';
 import DetailPage from './DetailPage.vue';
 import { useFileLinks } from './file-links';
 import SaveFileButton from './SaveFileButton.vue';
+import SmallerCopy from './SmallerCopy.vue';
 
 /** Saves one file, a film or an episode, to this phone, tablet or laptop. */
 const props = defineProps<{ fileId: string }>();
@@ -98,6 +99,12 @@ const saved = shallowRef(false);
           </div>
         </CardContent>
       </Card>
+
+      <SmallerCopy
+        :file-id="links.data.value.id"
+        :original-bytes="links.data.value.sizeBytes"
+        @saved="saved = true"
+      />
 
       <Alert v-if="saved" role="status">
         <CircleCheckIcon />

@@ -17,6 +17,7 @@ import {
   QueueItemSchema,
   ReputationSchema,
   type Search,
+  type Copy,
   SearchReleaseSchema,
   SettingsSchema,
   ShortlistEntrySchema,
@@ -1096,6 +1097,9 @@ export const createSeed = (now: Date) => {
       },
     ],
     searches: [] as Search[],
+    // Smaller copies for phones. The simulation makes them.
+    copies: [] as Copy[],
+    copySettings: { keepDays: 7, maxCacheGb: 50 },
     queue,
     attention,
     history,

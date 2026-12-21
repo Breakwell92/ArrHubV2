@@ -7,6 +7,11 @@ import {
   type DiscoverSection,
   DownloadClientConfigSchema,
   type ExternalIds,
+  type Copy,
+  type CopyHeight,
+  CopySchema,
+  CopySettingsSchema,
+  type MediaInfo,
   IndexerEntrySchema,
   LanguageSettingsSchema,
   type LibraryTitleDetail,
@@ -233,6 +238,49 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
       state.titles.flatMap((title) => title.files),
       fileId,
     );
+
+  const infoOf = ({ verdict, quality = '' }: MediaFile): MediaInfo => {
+    const uhd = quality.includes('2160p');
+    const audio = verdict?.audioLanguages ?? [undefined];
+    return {
+      container: 'matroska',
+      durationSeconds: 1440,
+      video: uhd
+        ? { codec: 'hevc', width: 3840, height: 2160 }
+        : { codec: 'h264', width: 1920, height: 1080 },
+      audio: audio.map((language, index) => ({
+        index: index + 1,
+        codec: uhd ? 'truehd' : 'aac',
+        ...(language && { language }),
+        channels: uhd ? 8 : 2,
+      })),
+      subtitles: (verdict?.subtitleLanguages ?? []).map((language, index) => ({
+        index: audio.length + index + 1,
+        codec: 'ass',
+        language,
+      })),
+      ...(uhd && { notPlayableReason: 'TrueHD audio' }),
+    };
+  };
+
+  // As the server guesses: a typical bitrate for the size, and 160 kbit/s of audio.
+  const estimate = (height: CopyHeight) =>
+    Math.round(((1440 * ((height === 720 ? 2_500_000 : 5_000_000) + 160_000)) / 8) * 1.02);
+
+  const findCopy = (fileId: string, copyId: string) => {
+    const copy = find(state.copies, copyId);
+    return copy.fileId === fileId ? copy : fail(404, 'No such copy');
+  };
+
+  // A ready copy gets a fresh link each time it is asked for, as from the server.
+  const withLink = (copy: Copy): Copy =>
+    copy.status === 'ready'
+      ? {
+          ...copy,
+          downloadUrl: `/api/files/${copy.fileId}/copies/${copy.id}/download?signature=${signature}`,
+          downloadExpiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString(),
+        }
+      : copy;
 
   return {
     pairing: {
@@ -733,30 +781,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
     },
     chat,
     files: {
-      info: ({ params }) => {
-        const { verdict, quality = '' } = findFile(params.fileId);
-        const uhd = quality.includes('2160p');
-        const audio = verdict?.audioLanguages ?? [undefined];
-        return {
-          container: 'matroska',
-          durationSeconds: 1440,
-          video: uhd
-            ? { codec: 'hevc', width: 3840, height: 2160 }
-            : { codec: 'h264', width: 1920, height: 1080 },
-          audio: audio.map((language, index) => ({
-            index: index + 1,
-            codec: uhd ? 'truehd' : 'aac',
-            language,
-            channels: uhd ? 8 : 2,
-          })),
-          subtitles: (verdict?.subtitleLanguages ?? []).map((language, index) => ({
-            index: audio.length + index + 1,
-            codec: 'ass',
-            language,
-          })),
-          ...(uhd && { notPlayableReason: 'TrueHD audio' }),
-        };
-      },
+      info: ({ params }) => infoOf(findFile(params.fileId)),
       createLinks: ({ params }) => linksTo(findFile(params.fileId)),
       createSeasonLinks: ({ params }) => {
         const title =
@@ -778,6 +803,86 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         return sendFile(request, {
           'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
         });
+      },
+    },
+    copies: {
+      list: ({ params }) => {
+        const file = findFile(params.fileId);
+        return {
+          sizeBytes: file.sizeBytes,
+          estimates: ([720, 1080] as const).map((height) => ({
+            height,
+            estimatedSizeBytes: estimate(height),
+          })),
+          copies: state.copies.filter((copy) => copy.fileId === file.id).map(withLink),
+        };
+      },
+      // Converts nothing: the simulation moves each copy on a tenth a tick, one at a time.
+      start: ({ params, body }) => {
+        const file = findFile(params.fileId);
+        const info = infoOf(file);
+        if (!info.audio.some(({ index }) => index === body.audioTrack)) {
+          fail(422, `The file has no audio track ${String(body.audioTrack)}`);
+        }
+        const subtitle = info.subtitles.find(({ index }) => index === body.subtitleTrack);
+        if (body.subtitleTrack !== undefined && !subtitle) {
+          fail(422, `The file has no subtitle track ${String(body.subtitleTrack)}`);
+        }
+        const same = state.copies.find(
+          (copy) =>
+            copy.fileId === file.id &&
+            copy.height === body.height &&
+            copy.audioTrack === body.audioTrack &&
+            copy.subtitleTrack === body.subtitleTrack &&
+            copy.status !== 'failed',
+        );
+        if (same) return withLink(same);
+        const name = linksTo(file).fileName.replace(/\.[^.]{1,5}$/, '');
+        const copy = CopySchema.parse({
+          id: (state.copies.length + 1).toString(16).padStart(32, '0'),
+          fileId: file.id,
+          ...body,
+          status: 'queued',
+          progress: 0,
+          subtitles: subtitle ? 'track' : 'none',
+          estimatedSizeBytes: estimate(body.height),
+          fileName: `${name} (${String(body.height)}p).mp4`,
+          createdAt: new Date().toISOString(),
+        });
+        state.copies.unshift(copy);
+        simulation.emit({
+          type: 'copy_progress',
+          fileId: copy.fileId,
+          copyId: copy.id,
+          status: copy.status,
+          progress: 0,
+        });
+        return copy;
+      },
+      get: ({ params }) => withLink(findCopy(params.fileId, params.copyId)),
+      cancel: ({ params }) => {
+        const copy = findCopy(params.fileId, params.copyId);
+        remove(state.copies, copy.id);
+        simulation.emit({
+          type: 'copy_progress',
+          fileId: copy.fileId,
+          copyId: copy.id,
+          status: 'cancelled',
+          progress: copy.progress,
+        });
+      },
+      download: ({ query, params }, request) => {
+        checkSignature(query.signature);
+        const copy = findCopy(params.fileId, params.copyId);
+        if (copy.status !== 'ready') fail(404, 'The copy is not ready');
+        return sendFile(request, {
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(copy.fileName)}`,
+        });
+      },
+      getSettings: () => state.copySettings,
+      updateSettings: ({ body }) => {
+        state.copySettings = CopySettingsSchema.parse({ ...state.copySettings, ...body });
+        return state.copySettings;
       },
     },
     settings: {
