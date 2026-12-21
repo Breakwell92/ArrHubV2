@@ -9,6 +9,7 @@ import {
   importStatusDetails,
   type Tone,
 } from './format';
+import type { ImportRetry } from './import-retry';
 import type { LanguageCheck } from './queue-store';
 import { releaseFacts } from './release-facts';
 import { type QueueStatus, queueStatus } from './status';
@@ -45,6 +46,10 @@ export interface QueueRow {
   /** A check that passed met the title's preference, and one that failed didn't. */
   languageMatch: LanguageMatch | undefined;
   error: string | undefined;
+  /** Whether its import failed, so it can be tried again now. */
+  canRetryImport: boolean;
+  /** The latest "Retry import", while it runs and once it ended. */
+  retry: ImportRetry | undefined;
 }
 
 const languageCheckOf = (item: QueueItem, check: LanguageCheck | undefined) => {
@@ -65,7 +70,11 @@ const languageCheckOf = (item: QueueItem, check: LanguageCheck | undefined) => {
   } satisfies Labelled;
 };
 
-export const toRow = (item: QueueItem, check: LanguageCheck | undefined): QueueRow => {
+export const toRow = (
+  item: QueueItem,
+  check: LanguageCheck | undefined,
+  retry?: ImportRetry,
+): QueueRow => {
   const status = queueStatus(item, check);
   const done = item.downloadedBytes >= item.sizeBytes;
   const downloading = item.status === 'downloading';
@@ -97,5 +106,7 @@ export const toRow = (item: QueueItem, check: LanguageCheck | undefined): QueueR
     verdict,
     languageMatch: verdict && (passed ? 'match' : 'no_match'),
     error: item.error ?? result?.error,
+    canRetryImport: result?.status === 'failed',
+    retry,
   };
 };

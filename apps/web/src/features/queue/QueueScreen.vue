@@ -29,7 +29,9 @@ const store = useQueueStore();
 store.keepFresh();
 
 const rows = computed(() =>
-  (store.data?.items ?? []).map((item) => toRow(item, store.checks.get(item.releaseId))),
+  (store.data?.items ?? []).map((item) =>
+    toRow(item, store.checks.get(item.releaseId), store.retries.get(item.id)),
+  ),
 );
 
 const confirming = shallowRef<{ item: QueueItem; action: QueueAction }>();
@@ -118,7 +120,7 @@ const removed = (item: QueueItem, action: QueueAction) => {
       </EmptyContent>
     </Empty>
 
-    <QueueList v-else :rows @action="choose" />
+    <QueueList v-else :rows @action="choose" @retry="store.retryImport($event.item.id)" />
 
     <RemoveDialog :target="confirming" :remove @close="confirming = undefined" @removed="removed" />
   </ScreenPage>

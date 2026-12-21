@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PluginError } from '@arrhub/contracts';
 import type { QueueItem } from '@arrhub/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { generalSettingsKey } from './importer.js';
 import { hash, startQueueServer } from './testing.js';
 
 const cleanups: (() => unknown)[] = [];
@@ -80,6 +83,59 @@ describe('the queue', () => {
     client.fail('listByTag', new PluginError('unreachable', 'qBittorrent did not answer'));
     const failed = await send('DELETE', `/api/queue/${item?.id ?? ''}`);
     expect(failed).toMatchObject({ status: 502, body: { title: 'qBittorrent did not answer' } });
+  });
+
+  it('tries a failed import again now, and says whether it worked', async () => {
+    const { app, send, database, finish, library: root } = await start();
+    // Without the path mapping, the files can't be found.
+    const general = database.settings.get(generalSettingsKey, z.looseObject({})) ?? {};
+    database.settings.set(generalSettingsKey, { ...general, pathMappings: [] });
+    finish();
+    await app.importer.poll();
+    const [item] = database.downloads.list();
+    const url = `/api/queue/${item?.id ?? ''}/import`;
+
+    const again = await send('POST', url);
+    expect(again).toMatchObject({
+      status: 200,
+      body: {
+        id: item?.id,
+        importResult: {
+          status: 'failed',
+          error: expect.stringContaining('add a path mapping') as unknown,
+        },
+        error: expect.stringMatching(/^Import failed: .*add a path mapping/) as unknown,
+      },
+    });
+
+    database.settings.set(generalSettingsKey, general);
+    const imported = await send('POST', url);
+    expect(imported).toMatchObject({
+      status: 200,
+      body: { status: 'imported', importResult: { status: 'imported' } },
+    });
+    expect(imported.body).not.toHaveProperty('error');
+    expect(await readdir(join(root, 'Films', 'Heat (1995)'))).toHaveLength(1);
+
+    // Nothing failed now, and an unknown download is not there.
+    expect((await send('POST', url)).status).toBe(409);
+    expect((await send('POST', `/api/queue/${randomUUID()}/import`)).status).toBe(404);
+  });
+
+  it('refuses a download still downloading, and answers 502 when qBittorrent is down', async () => {
+    const { app, send, client, database } = await start();
+    await app.importer.poll();
+    const [item] = database.downloads.list();
+    const url = `/api/queue/${item?.id ?? ''}/import`;
+    expect(await send('POST', url)).toMatchObject({
+      status: 409,
+      body: { title: 'Only a failed import can be tried again' },
+    });
+    client.fail('listByTag', new PluginError('unreachable', 'qBittorrent did not answer'));
+    expect(await send('POST', url)).toMatchObject({
+      status: 502,
+      body: { title: 'qBittorrent did not answer' },
+    });
   });
 
   it('never writes outside the media roots', async () => {

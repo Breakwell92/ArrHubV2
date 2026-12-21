@@ -269,6 +269,22 @@ describe('the mock', () => {
     expect(queue.items[0]?.grabId).toBe(grab.id);
   });
 
+  it('imports a download whose import failed when asked to try again, once', async () => {
+    const params = { downloadItemId: id('download', 5) };
+    const before = (await client.queue.list()).items.find(
+      (item) => item.id === params.downloadItemId,
+    );
+    expect(before?.importResult).toMatchObject({ status: 'failed' });
+    expect(before?.error).toMatch(/^Import failed: /);
+
+    const after = await client.queue.retryImport({ params });
+    expect(after).toMatchObject({ status: 'imported', importResult: { status: 'imported' } });
+    expect(after).not.toHaveProperty('error');
+    expect((await problemOf(client.queue.retryImport({ params }))).status).toBe(409);
+    const downloading = { downloadItemId: id('download', 1) };
+    expect((await problemOf(client.queue.retryImport({ params: downloading }))).status).toBe(409);
+  });
+
   it('resolves an attention item once, with an action it allows', async () => {
     const params = { attentionItemId: id('attention', 1) };
     const act = (action: 'keep_anyway' | 'wait_for_match') =>

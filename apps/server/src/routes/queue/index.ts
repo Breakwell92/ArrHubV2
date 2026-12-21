@@ -12,6 +12,20 @@ import type { LanguageCheckOptions } from './language-check.js';
 /** How often qBittorrent is asked how ArrHub's torrents are doing. */
 export const pollEveryMs = 5_000;
 const removeTimeoutMs = 30_000;
+// An import links or copies the files, and the language check may read them first.
+const importTimeoutMs = 10 * 60_000;
+
+const statusOf = { not_found: 404, conflict: 409, unreachable: 502 } as const;
+
+/** Answers the importer's refusals with their HTTP status. */
+const answered = async <Result>(work: () => Promise<Result>): Promise<Result> => {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof QueueError)) throw error;
+    return fail(statusOf[error.kind], error.message);
+  }
+};
 
 // The queue shows what is still on its way unless asked for imported downloads too.
 const unfinished: DownloadItemStatus[] = [
@@ -61,16 +75,24 @@ export const createQueueFeature = (
     });
 
     route(queueRoutes.remove).handle(async ({ params, query }) => {
-      try {
-        await importer.remove(
+      await answered(() =>
+        importer.remove(
           params.downloadItemId,
           { blocklist: query.blocklist ?? false, searchAgain: query.searchAgain ?? false },
           { signal: AbortSignal.timeout(removeTimeoutMs) },
-        );
-      } catch (error) {
-        if (!(error instanceof QueueError)) throw error;
-        fail(error.kind === 'not_found' ? 404 : 502, error.message);
-      }
+        ),
+      );
+    });
+
+    // Imports now instead of at the next hourly retry. The hourly retry keeps running.
+    route(queueRoutes.retryImport).handle(async ({ params }) => {
+      await answered(() =>
+        importer.retry(params.downloadItemId, { signal: AbortSignal.timeout(importTimeoutMs) }),
+      );
+      const item =
+        database.downloads.get(params.downloadItemId) ??
+        fail(404, 'The download left the queue while it was imported');
+      return importer.queueItem(item);
     });
   });
 

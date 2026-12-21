@@ -80,3 +80,8 @@ All notable changes to `@arrhub/contracts` are documented here.
   event or `copies.get`, cancel it, and save it through a signed link once ready. `copies.list`
   gives estimated sizes. `copies.getSettings` and `copies.updateSettings` set how long copies are
   kept (7 days) and how much space they may take (DEV-381). Additive only.
+- `queue.retryImport` (`POST /api/queue/:downloadItemId/import`): tries a failed import again now
+  instead of waiting for the hourly retry, and answers with the queue item once it ends, imported or
+  failed with the reason. 409 when the import hasn't failed or the download hasn't finished, 502
+  when qBittorrent didn't answer. The mock has a download whose import failed, for Andor
+  (DEV-415). Additive only.

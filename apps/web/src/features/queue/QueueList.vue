@@ -9,7 +9,10 @@ import type { QueueAction } from './status';
  * open while the rows move, as each row keeps its download's id.
  */
 defineProps<{ rows: QueueRow[] }>();
-const emit = defineEmits<{ action: [row: QueueRow, action: QueueAction] }>();
+const emit = defineEmits<{
+  action: [row: QueueRow, action: QueueAction];
+  retry: [row: QueueRow];
+}>();
 
 const openId = shallowRef<string>();
 const setOpen = (id: string, open: boolean) => {
@@ -43,6 +46,7 @@ const setOpen = (id: string, open: boolean) => {
         :open="openId === row.item.id"
         @update:open="setOpen(row.item.id, $event)"
         @action="emit('action', row, $event)"
+        @retry="emit('retry', row)"
       />
     </ul>
   </div>

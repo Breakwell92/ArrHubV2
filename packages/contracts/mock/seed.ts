@@ -628,6 +628,20 @@ export const createSeed = (now: Date) => {
     ]),
   };
 
+  // Not in `releases`, so a search doesn't list it. Its download is in the queue, import failed.
+  const andorRelease = SearchReleaseSchema.parse(
+    release(20, 6, 'Andor.S02E03.1080p.DSNP.WEB-DL.DDP5.1.H.264-NTb', 1, 2.4, 310, {
+      title: 'Andor',
+      seasons: [2],
+      episodes: [3],
+      resolution: 1080,
+      quality: 'WEBDL-1080p',
+      releaseGroup: 'NTb',
+    }),
+  );
+  const andorMissing =
+    '/downloads/Andor.S02E03.1080p.DSNP.WEB-DL.DDP5.1.H.264-NTb.mkv is not there. If qBittorrent sees its files under another path, add a path mapping';
+  const queueRelease = (number: number) => (number === 20 ? andorRelease : findRelease(number));
   const download = (
     number: number,
     title: number,
@@ -636,7 +650,7 @@ export const createSeed = (now: Date) => {
     status: string,
     more: object = {},
   ) => {
-    const { sizeBytes, infoHash, releaseName } = findRelease(releaseNumber);
+    const { sizeBytes, infoHash, releaseName } = queueRelease(releaseNumber);
     return {
       id: id('download', number),
       grabId: id('grab', number),
@@ -678,6 +692,21 @@ export const createSeed = (now: Date) => {
     }),
     // Waits for a download slot in qBittorrent.
     download(4, 2, 6, 0, 'queued', { seeders: 41 }),
+    // Downloaded, but the import couldn't find the files. "Retry import" imports it.
+    download(5, 6, 20, 1, 'seeding', {
+      seeders: 310,
+      error: `Import failed: ${andorMissing}`,
+      importResult: {
+        id: id('import', 5),
+        downloadItemId: id('download', 5),
+        grabId: id('grab', 5),
+        titleId: id('title', 6),
+        status: 'failed',
+        files: [],
+        error: andorMissing,
+        createdAt: ago(1),
+      },
+    }),
   ]);
 
   /** An offer from a release that isn't in `releases`, so an interactive search doesn't list it. */
