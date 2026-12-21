@@ -29,7 +29,14 @@ import SaveFileButton from '@/features/downloads/SaveFileButton.vue';
 import { formatBytes } from '@/features/library/format';
 import { useMediaInfo } from './media-info';
 import OpenInVlc from './OpenInVlc.vue';
-import { canShowSubtitles, canSwitchAudio, selectAudio, selectSubtitles } from './tracks';
+import { useSidecarSubtitles } from './sidecar-subtitles';
+import {
+  canShowSubtitles,
+  canSwitchAudio,
+  selectAudio,
+  selectSidecar,
+  selectSubtitles,
+} from './tracks';
 import TrackPicker from './TrackPicker.vue';
 
 /** Plays a film or an episode in the browser, straight from the server, with Range requests. */
@@ -38,6 +45,7 @@ const id = computed(() => props.fileId as MediaFileId);
 
 const links = useFileLinks(id);
 const media = useMediaInfo(id);
+const sidecars = useSidecarSubtitles(id);
 // Asked for once: new links mean a new address, and changing it would restart the video.
 const load = () => Promise.all([links.refresh(), media.refresh()]);
 void load();
@@ -47,6 +55,7 @@ const tryAnyway = shallowRef(false);
 const playError = shallowRef(false);
 watch(id, () => {
   src.value = undefined;
+  sidecar.value = undefined;
   tryAnyway.value = false;
   playError.value = false;
   void load();
@@ -77,6 +86,7 @@ const notFound = computed(
 const video = useTemplateRef<HTMLVideoElement>('video');
 const audio = shallowRef(0);
 const subtitles = shallowRef(-1);
+const sidecar = shallowRef<string>();
 const audioSwitchable = shallowRef(false);
 const subtitlesShowable = shallowRef(false);
 let resumeAt: number | undefined;
@@ -104,6 +114,21 @@ watch(subtitles, (position) => {
     selectSubtitles(video.value, position < 0 ? undefined : position);
   }
 });
+
+// A file without English audio starts with English subtitles from beside it, if there are any.
+watch([() => sidecars.tracks.value, info], ([tracks, current]) => {
+  if (sidecar.value !== undefined || subtitles.value >= 0 || !current) return;
+  if (current.audio.some(({ language }) => language?.split('-')[0] === 'en')) return;
+  sidecar.value = tracks.find(({ language }) => language?.split('-')[0] === 'en')?.fileName;
+});
+// After the render, so a new `<track>` is there to switch on.
+watch(
+  [sidecar, () => sidecars.tracks.value],
+  ([name]) => {
+    if (video.value) selectSidecar(video.value, name);
+  },
+  { flush: 'post' },
+);
 
 /** Links run out after a few hours. Ask for new ones and carry on from the same place. */
 const onError = async () => {
@@ -195,7 +220,17 @@ const onError = async () => {
           data-testid="player"
           @loadedmetadata="onLoadedMetadata"
           @error="onError"
-        />
+        >
+          <track
+            v-for="track in sidecars.tracks.value"
+            :key="track.fileName"
+            kind="subtitles"
+            :src="track.src"
+            :srclang="track.language"
+            :label="track.label"
+            :data-file-name="track.fileName"
+          />
+        </video>
 
         <Alert v-if="playError" variant="destructive" role="alert">
           <CircleAlertIcon />
@@ -226,6 +261,8 @@ const onError = async () => {
           v-if="info"
           v-model:audio="audio"
           v-model:subtitles="subtitles"
+          v-model:sidecar="sidecar"
+          :sidecars="sidecars.tracks.value"
           :info
           :audio-switchable
           :subtitles-showable

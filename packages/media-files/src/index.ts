@@ -27,3 +27,4 @@ export type { CopyServiceOptions, CopySource, CopyState } from './transcode/copi
 export { createProgressParser } from './transcode/progress.js';
 export { FfmpegFailedError, FfmpegMissingError, spawnFfmpeg } from './transcode/runner.js';
 export type { FfmpegRun, FfmpegRunner } from './transcode/runner.js';
+export * from './subtitles/index.js';

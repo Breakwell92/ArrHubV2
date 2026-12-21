@@ -60,6 +60,10 @@ describe('loadConfig', () => {
       ARRHUB_TMDB_URL: 'http://127.0.0.1:5001/3',
       ARRHUB_TMDB_IMAGE_URL: 'http://127.0.0.1:5001/t/p/',
       ARRHUB_ANILIST_URL: 'http://127.0.0.1:5002/',
+      ARRHUB_OPENSUBTITLES_URL: 'http://127.0.0.1:4540/api/v1',
+      ARRHUB_OPENSUBTITLES_USERNAME: 'dan',
+      ARRHUB_SECRET_OPENSUBTITLES: 'opensubtitles-key',
+      ARRHUB_SECRET_OPENSUBTITLES_PASSWORD: 'opensubtitles-password',
       ARRHUB_SPEECH_URL: 'http://127.0.0.1:4362',
       ARRHUB_SPEECH_MODEL: 'small',
       ARRHUB_DEFAULT_INDEXERS: 'false',
@@ -68,6 +72,8 @@ describe('loadConfig', () => {
       tmdbUrl: 'http://127.0.0.1:5001/3',
       tmdbImageUrl: 'http://127.0.0.1:5001/t/p/',
       anilistUrl: 'http://127.0.0.1:5002/',
+      opensubtitlesUrl: 'http://127.0.0.1:4540/api/v1',
+      opensubtitlesUsername: 'dan',
       speechUrl: 'http://127.0.0.1:4362',
       speechModel: 'small',
       defaultIndexers: false,
@@ -76,7 +82,11 @@ describe('loadConfig', () => {
       webDir: join(folder, 'web'),
       logLevel: 'warn',
       adminToken: 'sixteen-letters-x',
-      secrets: { tmdb: 'key-from-env' },
+      secrets: {
+        tmdb: 'key-from-env',
+        opensubtitles: 'opensubtitles-key',
+        opensubtitles_password: 'opensubtitles-password',
+      },
     });
   });
 

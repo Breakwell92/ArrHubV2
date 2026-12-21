@@ -320,7 +320,7 @@ const removing = shallowRef(false);
               </CardHeader>
               <CollapsibleContent>
                 <CardContent v-if="detail.files.length > 0" class="pt-4">
-                  <FileList :files="detail.files" :episodes="detail.episodes" />
+                  <FileList :title-id="id" :files="detail.files" :episodes="detail.episodes" />
                 </CardContent>
               </CollapsibleContent>
             </Collapsible>

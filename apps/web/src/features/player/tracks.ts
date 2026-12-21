@@ -95,20 +95,34 @@ export const selectAudio = (video: HTMLVideoElement, position: number): boolean 
   return true;
 };
 
+/** The text tracks the browser found inside the file, leaving out the `<track>` elements. */
+const inFileTracks = (video: HTMLVideoElement): TextTrack[] => {
+  const added = new Set(Array.from(video.querySelectorAll('track'), (element) => element.track));
+  return Array.from(video.textTracks).filter((track) => !added.has(track));
+};
+
 /**
  * Whether the browser found the file's subtitles inside it. Browsers rarely do for MKV or MP4,
  * so this is usually false and subtitles need a player app after saving the file.
  */
 export const canShowSubtitles = (video: HTMLVideoElement, expected: number): boolean =>
-  expected > 0 && video.textTracks.length === expected;
+  expected > 0 && inFileTracks(video).length === expected;
 
-/** Shows the subtitles at `position`, or none for undefined. */
+/** Shows the subtitles inside the file at `position`, or none of them for undefined. */
 export const selectSubtitles = (video: HTMLVideoElement, position: number | undefined): boolean => {
-  const tracks = video.textTracks;
+  const tracks = inFileTracks(video);
   if (position !== undefined && position >= tracks.length) return false;
-  for (let index = 0; index < tracks.length; index += 1) {
-    const track = tracks[index];
-    if (track) track.mode = index === position ? 'showing' : 'disabled';
-  }
+  tracks.forEach((track, index) => {
+    track.mode = index === position ? 'showing' : 'disabled';
+  });
   return true;
+};
+
+/** Shows the subtitle file whose `<track>` has this `data-file-name`, or none of them for undefined. */
+export const selectSidecar = (video: HTMLVideoElement, fileName: string | undefined): void => {
+  for (const element of video.querySelectorAll('track')) {
+    // Absent in jsdom.
+    const track = element.track as TextTrack | undefined;
+    if (track) track.mode = element.dataset.fileName === fileName ? 'showing' : 'disabled';
+  }
 };

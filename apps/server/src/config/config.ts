@@ -32,6 +32,12 @@ const ConfigSchema = z.strictObject({
   tmdbImageUrl: serviceUrl.optional(),
   anilistUrl: serviceUrl.optional(),
   /**
+   * OpenSubtitles' API, its real one unless given. Its key is `secrets.opensubtitles`, and the
+   * account that downloads is this username with `secrets.opensubtitles_password`.
+   */
+  opensubtitlesUrl: serviceUrl.optional(),
+  opensubtitlesUsername: z.string().min(1).optional(),
+  /**
    * The speech language check of imported files: an OpenAI-compatible transcription server, such as
    * a Whisper model on another PC. Off unless given. Its key, if any, is `secrets.speech`.
    */
@@ -87,6 +93,8 @@ const readEnv = (env: NodeJS.ProcessEnv): Values => {
     tmdbUrl: env.ARRHUB_TMDB_URL,
     tmdbImageUrl: env.ARRHUB_TMDB_IMAGE_URL,
     anilistUrl: env.ARRHUB_ANILIST_URL,
+    opensubtitlesUrl: env.ARRHUB_OPENSUBTITLES_URL,
+    opensubtitlesUsername: env.ARRHUB_OPENSUBTITLES_USERNAME,
     speechUrl: env.ARRHUB_SPEECH_URL,
     speechModel: env.ARRHUB_SPEECH_MODEL,
     defaultIndexers: booleanOf(env.ARRHUB_DEFAULT_INDEXERS),

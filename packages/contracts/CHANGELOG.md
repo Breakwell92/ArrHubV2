@@ -46,6 +46,12 @@ All notable changes to `@arrhub/contracts` are documented here.
   `dismiss`; clients link to the media folder settings. `library.add` answers with `AddedTitle`,
   whose optional `warning: 'no_media_folder'` says the title has no folder to import into yet.
   Additive (DEV-416).
+- `subtitles`: English subtitles from OpenSubtitles. `getTitle` and `getFile` list each file's
+  subtitle files beside it (`SidecarSubtitle`), where English subtitles were found (`english`),
+  whether the language preference wants them (`needed`) and the last search; `find` searches now
+  and saves the best beside the file; `read` gives a subtitle file as WebVTT for the player.
+  `TitleSubtitles.enabled` is false, with a `message`, until there is an OpenSubtitles key and
+  account. Additive (DEV-378).
 
 ## Rules
 

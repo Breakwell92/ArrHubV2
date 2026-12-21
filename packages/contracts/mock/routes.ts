@@ -12,6 +12,8 @@ import {
   CopySchema,
   CopySettingsSchema,
   type MediaInfo,
+  type FileSubtitles,
+  LanguageCodeSchema,
   IndexerEntrySchema,
   type IndexerHealthEntry,
   LanguageSettingsSchema,
@@ -318,6 +320,37 @@ export const createRouteHandlers = (
           downloadExpiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString(),
         }
       : copy;
+
+  const englishCode = LanguageCodeSchema.parse('en');
+  // Subtitles saved by the mock's "Find subtitles", by file.
+  const savedSubtitles = new Map<string, string>();
+  const subtitlesOf = (file: MediaFile): FileSubtitles => {
+    const audio = file.verdict?.audioLanguages ?? [];
+    const inside = file.verdict?.subtitleLanguages.some((code) => code === 'en') ?? false;
+    const saved = savedSubtitles.get(file.id);
+    const english = inside ? 'inside' : saved ? 'beside' : file.verdict ? 'none' : 'unknown';
+    return {
+      fileId: file.id,
+      english,
+      needed: english === 'none' && audio.length > 0 && !audio.some((code) => code === 'en'),
+      sidecars: saved
+        ? [
+            {
+              fileName: saved,
+              language: englishCode,
+              forced: false,
+              hearingImpaired: false,
+              playable: true,
+            },
+          ]
+        : [],
+      ...(saved && {
+        search: { status: 'saved' as const, at: simulation.now(), attempts: 0, fileName: saved },
+      }),
+    };
+  };
+  const sidecarName = (file: MediaFile) =>
+    `${(file.path.split(/[\\/]/).at(-1) ?? 'Film').replace(/\.[^.]+$/, '')}.en.srt`;
 
   return {
     pairing: {
@@ -870,6 +903,30 @@ export const createRouteHandlers = (
         return sendFile(request, {
           'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
         });
+      },
+    },
+    subtitles: {
+      getTitle: ({ params }) => ({
+        enabled: true,
+        files: find(state.titles, params.titleId).files.map(subtitlesOf),
+      }),
+      getFile: ({ params }) => subtitlesOf(findFile(params.fileId)),
+      find: ({ params }) => {
+        const file = findFile(params.fileId);
+        const before = subtitlesOf(file);
+        if (before.english === 'inside') {
+          return { ...before, search: { status: 'present', at: simulation.now(), attempts: 0 } };
+        }
+        savedSubtitles.set(file.id, sidecarName(file));
+        return subtitlesOf(file);
+      },
+      read: ({ params }) => {
+        findFile(params.fileId);
+        return {
+          fileName: params.fileName,
+          language: englishCode,
+          vtt: 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nA subtitle from the mock.\n',
+        };
       },
     },
     copies: {

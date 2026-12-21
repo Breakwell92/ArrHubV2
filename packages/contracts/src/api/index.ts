@@ -20,3 +20,4 @@ export * from './route.js';
 export * from './routes.js';
 export * from './search.js';
 export * from './settings.js';
+export * from './subtitles.js';
