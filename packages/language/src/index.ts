@@ -15,3 +15,4 @@ export type {
 export { matchesPreference } from './preference-match/preference-match.js';
 export type { PreferenceMatch, VerdictLanguages } from './preference-match/preference-match.js';
 export { disagreeingStages, mergeSignals } from './verdict/merge.js';
+export * from './preferences/index.js';

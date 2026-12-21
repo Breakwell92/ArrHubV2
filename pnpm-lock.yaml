@@ -251,6 +251,9 @@ importers:
       '@arrhub/indexers':
         specifier: workspace:*
         version: link:../../packages/indexers
+      '@arrhub/language':
+        specifier: workspace:*
+        version: link:../../packages/language
       '@arrhub/media-anime':
         specifier: workspace:*
         version: link:../../packages/media-anime

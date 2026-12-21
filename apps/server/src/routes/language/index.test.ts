@@ -1,0 +1,172 @@
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { LanguageSettings, MediaType, Problem } from '@arrhub/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { asAdmin, createTestApp } from '../../testing/app.js';
+import language from './index.js';
+import { finishRecheck, recheckRequests, requestRecheck } from './recheck.js';
+
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+const start = async () => {
+  const server = await createTestApp({ features: { language } });
+  cleanups.push(() => server.app.close());
+  const { database } = server;
+  const send = async (method: 'GET' | 'PATCH' | 'PUT' | 'POST', url: string, payload?: object) => {
+    const response = await server.app.inject({
+      method,
+      url,
+      headers: asAdmin,
+      ...(payload && { payload }),
+    });
+    return {
+      status: response.statusCode,
+      body: response.body ? response.json<unknown>() : undefined,
+    };
+  };
+  const title = (mediaType: MediaType, name: string) =>
+    database.titles.create({
+      mediaType,
+      title: name,
+      externalIds: mediaType === 'anime' ? { anilist: name } : { tmdb: name },
+      alternativeTitles: [],
+      monitored: true,
+      waitForMatch: false,
+      languagePreference: 'english_required',
+    });
+  return { ...server, send, title };
+};
+
+const errorPaths = (body: unknown) => (body as Problem).errors?.map(({ path }) => path);
+
+describe('language settings', () => {
+  it('starts with Any for the library and English preferred for anime', async () => {
+    const { send, database } = await start();
+    expect(await send('GET', '/api/language/settings')).toEqual({
+      status: 200,
+      body: { libraryDefault: 'any', animeDefault: 'english_preferred', confidenceThreshold: 0.8 },
+    });
+    // Nothing is saved until something changes.
+    expect(database.settings.getLanguage()).toBeUndefined();
+  });
+
+  it('changes only what it is sent, and keeps it', async () => {
+    const { send, database } = await start();
+    const changed = await send('PATCH', '/api/language/settings', { animeDefault: 'any' });
+    const expected: LanguageSettings = {
+      libraryDefault: 'any',
+      animeDefault: 'any',
+      confidenceThreshold: 0.8,
+    };
+    expect(changed).toEqual({ status: 200, body: expected });
+    await send('PATCH', '/api/language/settings', { confidenceThreshold: 0.9 });
+    expect((await send('GET', '/api/language/settings')).body).toEqual({
+      ...expected,
+      confidenceThreshold: 0.9,
+    });
+    expect(database.settings.getLanguage()).toEqual({ ...expected, confidenceThreshold: 0.9 });
+  });
+
+  it('refuses a preference or threshold that does not exist', async () => {
+    const { send, database } = await start();
+    const wrong = await send('PATCH', '/api/language/settings', {
+      libraryDefault: 'english_only',
+      confidenceThreshold: 80,
+    });
+    expect(wrong.status).toBe(400);
+    expect(errorPaths(wrong.body)?.sort()).toEqual([
+      'body.confidenceThreshold',
+      'body.libraryDefault',
+    ]);
+    expect(database.settings.getLanguage()).toBeUndefined();
+  });
+});
+
+describe("a title's language preference", () => {
+  it('is set, then cleared to follow the default', async () => {
+    const { send, title, database } = await start();
+    const heat = title('film', 'Heat');
+    const url = `/api/language/titles/${heat.id}`;
+    expect(await send('PUT', url, { preference: 'original_preferred' })).toEqual({
+      status: 204,
+      body: undefined,
+    });
+    expect(database.titles.get(heat.id)?.languagePreference).toBe('original_preferred');
+    expect(await send('PUT', url, { preference: null })).toMatchObject({ status: 204 });
+    expect(database.titles.get(heat.id)).not.toHaveProperty('languagePreference');
+  });
+
+  it('never touches the files or asks for a re-check by itself', async () => {
+    const { send, title, database } = await start();
+    const heat = title('film', 'Heat');
+    database.files.create({
+      titleId: heat.id,
+      episodeIds: [],
+      path: join(tmpdir(), 'Heat.mkv'),
+      sizeBytes: 1,
+    });
+    await send('PUT', `/api/language/titles/${heat.id}`, { preference: 'any' });
+    expect(database.files.listByTitle(heat.id)).toHaveLength(1);
+    expect(recheckRequests(database)).toEqual([]);
+  });
+
+  it('refuses a title that does not exist, or a preference that does not', async () => {
+    const { send, title } = await start();
+    const missing = await send('PUT', `/api/language/titles/${randomUUID()}`, {
+      preference: 'any',
+    });
+    expect(missing.status).toBe(404);
+    const wrong = await send('PUT', `/api/language/titles/${title('film', 'Heat').id}`, {
+      preference: 'english_only',
+    });
+    expect(wrong.status).toBe(400);
+    expect(errorPaths(wrong.body)).toEqual(['body.preference']);
+  });
+});
+
+describe('re-checking a title', () => {
+  it("records a request for a title's files, once per title", async () => {
+    const { send, title, database } = await start();
+    const frieren = title('anime', 'Frieren');
+    const heat = title('film', 'Heat');
+    for (const { id, title: name } of [frieren, heat]) {
+      database.files.create({
+        titleId: id,
+        episodeIds: [],
+        path: join(tmpdir(), `${name}.mkv`),
+        sizeBytes: 1,
+      });
+    }
+    const recheck = (id: string) => send('POST', `/api/language/titles/${id}/recheck`);
+    expect(await recheck(frieren.id)).toEqual({ status: 202, body: undefined });
+    await recheck(heat.id);
+    await recheck(frieren.id);
+    expect(recheckRequests(database).map(({ titleId }) => titleId)).toEqual([heat.id, frieren.id]);
+    expect(recheckRequests(database)[0]?.requestedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+
+    finishRecheck(database, heat.id);
+    expect(recheckRequests(database).map(({ titleId }) => titleId)).toEqual([frieren.id]);
+  });
+
+  it('has nothing to do for a title without files, and refuses one that does not exist', async () => {
+    const { send, title, database } = await start();
+    const heat = title('film', 'Heat');
+    expect((await send('POST', `/api/language/titles/${heat.id}/recheck`)).status).toBe(202);
+    expect(recheckRequests(database)).toEqual([]);
+    const missing = await send('POST', `/api/language/titles/${randomUUID()}/recheck`);
+    expect(missing.status).toBe(404);
+  });
+
+  it('keeps the time it was asked', async () => {
+    const { title, database } = await start();
+    const heat = title('film', 'Heat');
+    requestRecheck(database, heat.id, new Date('2026-12-21T10:00:00Z'));
+    expect(recheckRequests(database)).toEqual([
+      { titleId: heat.id, requestedAt: '2026-12-21T10:00:00.000Z' },
+    ]);
+  });
+});

@@ -19,6 +19,7 @@
     "@arrhub/download-qbittorrent": "workspace:*",
     "@arrhub/importer": "workspace:*",
     "@arrhub/indexers": "workspace:*",
+    "@arrhub/language": "workspace:*",
     "@arrhub/media-anime": "workspace:*",
     "@arrhub/media-files": "workspace:*",
     "@arrhub/media-film": "workspace:*",
