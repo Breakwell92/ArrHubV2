@@ -52,6 +52,9 @@ All notable changes to `@arrhub/contracts` are documented here.
   and saves the best beside the file; `read` gives a subtitle file as WebVTT for the player.
   `TitleSubtitles.enabled` is false, with a `message`, until there is an OpenSubtitles key and
   account. Additive (DEV-378).
+- `plex`: get and change the Plex address and token, and test them, which lists Plex's libraries
+  and their folders. The token is never sent back; `hasToken` says whether one is kept. Additive
+  (DEV-422).
 
 ## Rules
 

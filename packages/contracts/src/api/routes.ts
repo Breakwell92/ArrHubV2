@@ -11,6 +11,7 @@ import { languageRoutes } from './language.js';
 import { calendarRoutes, libraryRoutes } from './library.js';
 import { metadataRoutes } from './metadata.js';
 import { migrateRoutes } from './migrate.js';
+import { plexRoutes } from './plex.js';
 import { deviceRoutes, pairingRoutes } from './pairing.js';
 import { qualityRoutes } from './quality.js';
 import { blocklistRoutes, historyRoutes, queueRoutes } from './queue.js';
@@ -46,5 +47,6 @@ export const routes = {
   events: eventRoutes,
   migrate: migrateRoutes,
   backup: backupRoutes,
+  plex: plexRoutes,
 };
 export type Routes = typeof routes;
