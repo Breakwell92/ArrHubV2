@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { parseNetwork } from '@arrhub/mcp';
+import { contactPattern } from '@arrhub/metadata-musicbrainz';
 import { z } from 'zod';
 
 // The name a feature asks for, such as `tmdb`. The same in the file and in the environment.
@@ -31,6 +32,15 @@ const ConfigSchema = z.strictObject({
   tmdbUrl: serviceUrl.optional(),
   tmdbImageUrl: serviceUrl.optional(),
   anilistUrl: serviceUrl.optional(),
+  /**
+   * A URL or email address MusicBrainz can reach whoever runs this server at, which goes in the
+   * User-Agent of its requests. The project's page unless given.
+   */
+  musicbrainzContact: z
+    .string()
+    .trim()
+    .regex(contactPattern, { error: 'use a URL or email address, without parentheses' })
+    .optional(),
   /**
    * OpenSubtitles' API, its real one unless given. Its key is `secrets.opensubtitles`, and the
    * account that downloads is this username with `secrets.opensubtitles_password`.
@@ -93,6 +103,7 @@ const readEnv = (env: NodeJS.ProcessEnv): Values => {
     tmdbUrl: env.ARRHUB_TMDB_URL,
     tmdbImageUrl: env.ARRHUB_TMDB_IMAGE_URL,
     anilistUrl: env.ARRHUB_ANILIST_URL,
+    musicbrainzContact: env.ARRHUB_MUSICBRAINZ_CONTACT,
     opensubtitlesUrl: env.ARRHUB_OPENSUBTITLES_URL,
     opensubtitlesUsername: env.ARRHUB_OPENSUBTITLES_USERNAME,
     speechUrl: env.ARRHUB_SPEECH_URL,
