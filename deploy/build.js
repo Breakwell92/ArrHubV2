@@ -5,7 +5,8 @@
 //
 // --target  adds the pinned Node runtime for that system, checked against nodejs.org's SHASUMS256.txt
 // --tarball also packs the folder as a .tar.gz
-// --smoke   starts the folder's server on a free port and checks that it answers
+// --smoke   starts the folder's server on a free port and checks that it answers, serves the web
+//           UI and reports its status
 //
 // The folder is dist/release/arrhub-<version>[-<target>]. Set PNPM to the command that runs pnpm, if
 // it isn't `pnpm`. Set RELEASE_VERSION to name the version; it is `git describe` otherwise. Windows
@@ -88,11 +89,16 @@ for (const extra of [
 ]) {
   rmSync(join(out, 'app', extra), { recursive: true, force: true });
 }
-// The deployed manifest names this computer's folders, and Node only needs the module type.
-writeFileSync(
-  join(out, 'app', 'package.json'),
-  `${JSON.stringify({ name: '@arrhub/server', private: true, license: 'GPL-3.0-only', type: 'module' }, null, 2)}\n`,
-);
+// The deployed manifest names this computer's folders. Node only needs the module type, and the
+// server reads its version from here for System status and backups.
+const serverManifest = {
+  name: '@arrhub/server',
+  version: version.replace(/^v/, ''),
+  private: true,
+  license: 'GPL-3.0-only',
+  type: 'module',
+};
+writeFileSync(join(out, 'app', 'package.json'), `${JSON.stringify(serverManifest, null, 2)}\n`);
 
 // The server looks for the web UI at web/dist beside its app folder.
 cpSync(join(root, 'apps', 'web', 'dist'), join(out, 'web', 'dist'), { recursive: true });
@@ -204,7 +210,10 @@ const smoke = async () => {
     if (!page.ok || !html.toLowerCase().includes('<!doctype html')) {
       throw new Error('the server did not serve the web UI');
     }
-    console.log(`Smoke test passed: ${url} answers and serves the web UI`);
+    // System status reads the server's version from the release's own package.json.
+    const status = await fetch(`${url}/api/system/status`);
+    if (!status.ok) throw new Error(`/api/system/status answered ${status.status}`);
+    console.log(`Smoke test passed: ${url} answers, serves the web UI and reports its status`);
   } catch (error) {
     problem = error instanceof Error ? error.message : String(error);
   } finally {
