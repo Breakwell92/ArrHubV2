@@ -144,6 +144,46 @@ describe('the mock', () => {
     expect(indexer).toMatchObject({ priority: 2, hasApiKey: true });
   });
 
+  it('treats AI endpoints as the server does, and tests them without calling a model', async () => {
+    const local = { baseUrl: 'http://127.0.0.1:11434/v1', apiKey: 'sk-test' };
+    await client.ai.updateSettings({ body: { local } });
+    // A new address drops the stored key, so it can't be sent somewhere else.
+    const moved = await client.ai.updateSettings({
+      body: { local: { baseUrl: 'http://model.invalid/v1' } },
+    });
+    expect(moved.local).toMatchObject({ baseUrl: 'http://model.invalid/v1', hasApiKey: false });
+    expect(await client.ai.test({ body: { endpoint: 'local' } })).toEqual({
+      ok: false,
+      message: 'Could not reach model.invalid',
+    });
+    const changes = { baseUrl: 'http://127.0.0.1:11434/v1' };
+    expect(await client.ai.test({ body: { endpoint: 'local', changes } })).toMatchObject({
+      ok: true,
+    });
+
+    const refused = await problemOf(client.ai.updateSettings({ body: { fallback: 'frontier' } }));
+    expect(refused.errors?.map(({ path }) => path)).toEqual(['body.frontier']);
+    const frontier = { protocol: 'anthropic' as const };
+    expect(await client.ai.test({ body: { endpoint: 'frontier', changes: frontier } })).toEqual({
+      ok: false,
+      message: 'The API key was refused',
+    });
+    const withKey = { ...frontier, apiKey: 'sk-test' };
+    const saved = await client.ai.updateSettings({
+      body: { fallback: 'frontier', frontier: withKey },
+    });
+    expect(saved.frontier).toMatchObject({ protocol: 'anthropic', hasApiKey: true });
+    expect(await client.ai.test({ body: { endpoint: 'frontier' } })).toMatchObject({ ok: true });
+  });
+
+  it('shows a new MCP token once per rotation, and keeps only that there is one', async () => {
+    expect(await client.ai.getMcp()).toEqual({ hasToken: false, homeNetworkOnly: true });
+    const first = await client.ai.rotateMcpToken();
+    const second = await client.ai.rotateMcpToken();
+    expect(first.token).not.toBe(second.token);
+    expect(await client.ai.getMcp()).toEqual({ hasToken: true, homeNetworkOnly: true });
+  });
+
   it('fills an interactive search in as indexers answer', async () => {
     const { id: searchId } = await client.search.start({ body: { titleId: frieren } });
     const get = (): Promise<Search> => client.search.get({ params: { searchId } });
