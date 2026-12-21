@@ -49,6 +49,8 @@ linux:
       arch: [x64]
   icon: assets/icon.png
   executableName: arrhub-desktop
+  # The deb needs a maintainer, which is otherwise the author's email in package.json.
+  maintainer: ArrHub contributors <noreply@github.com>
   # The sandbox flag must be on the command line before Chromium starts (v1, DAN-36).
   executableArgs:
     - --no-sandbox

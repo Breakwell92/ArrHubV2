@@ -1,6 +1,8 @@
-# Builds the Linux release tarball and keeps it as an artifact of the run. It publishes no GitHub
-# release. See deploy/README.md.
-name: Release build
+# Builds a release: the server tarballs for Linux and Windows, a SHA256SUMS file that lists them,
+# and the desktop app's installers with the latest*.yml files its auto-update reads. A v* tag
+# publishes them all as one GitHub release; a run by hand only keeps them as artifacts of the run.
+# It runs on tags and by hand only, as Actions minutes are limited. See deploy/README.md.
+name: Release
 
 on:
   push:
@@ -11,10 +13,19 @@ permissions:
   contents: read
 
 jobs:
-  linux:
-    name: linux-x64 tarball
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  server:
+    name: server ${{ matrix.target }}
+    # better-sqlite3's prebuilt binary is fetched for the system that installs it, so each
+    # tarball is built on its own system.
+    strategy:
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+          - target: win-x64
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,13 +38,79 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -w build
-      - run: node deploy/build.js --target linux-x64 --tarball --smoke
+      # Bash on Windows too, so Git's GNU tar packs the tarball: Windows' own tar.exe crashed on it.
+      - run: node deploy/build.js --target ${{ matrix.target }} --tarball --smoke
+        shell: bash
         env:
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - uses: actions/upload-artifact@v7
         with:
-          name: arrhub-linux-x64
+          name: server-${{ matrix.target }}
           path: dist/release/*.tar.gz
           if-no-files-found: error
           # Already compressed.
           compression-level: 0
+
+  desktop:
+    name: desktop ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: --linux
+          - os: windows-latest
+            platform: --win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build
+      # The installers and latest*.yml carry the tag's version. Only this run's copy changes.
+      - name: Set the app's version
+        if: github.ref_type == 'tag'
+        working-directory: apps/desktop
+        shell: bash
+        run: npm pkg set "version=${GITHUB_REF_NAME#v}"
+      # Builds only: the publish job uploads, so a failed build publishes nothing.
+      - run: pnpm --filter @arrhub/desktop exec electron-builder ${{ matrix.platform }} --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ runner.os }}
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.exe.blockmap
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
+            apps/desktop/release/latest*.yml
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: GitHub release
+    if: github.ref_type == 'tag'
+    needs: [server, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: assets
+          merge-multiple: true
+      # The desktop app installs a tarball only when this file lists it.
+      - name: Write SHA256SUMS
+        working-directory: assets
+        run: sha256sum *.tar.gz > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" assets/*
+          --repo "$GITHUB_REPOSITORY" --title "ArrHub $GITHUB_REF_NAME" --generate-notes --verify-tag
