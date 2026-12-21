@@ -9606,6 +9606,9 @@
           "name": {
             "$ref": "#/components/schemas/NonEmptyString"
           },
+          "mediaType": {
+            "$ref": "#/components/schemas/MediaType"
+          },
           "allowedQualities": {
             "minItems": 1,
             "$ref": "#/components/schemas/UniqueStrings"
@@ -11697,6 +11700,9 @@
           "name": {
             "$ref": "#/components/schemas/NonEmptyString"
           },
+          "mediaType": {
+            "$ref": "#/components/schemas/MediaType"
+          },
           "allowedQualities": {
             "minItems": 1,
             "$ref": "#/components/schemas/UniqueStrings"
@@ -13059,6 +13065,16 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "mediaType": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaType"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "allowedQualities": {
             "minItems": 1,

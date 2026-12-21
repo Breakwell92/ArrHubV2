@@ -5,7 +5,13 @@ import { computed, shallowRef, watchEffect } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldLabel } from '@/components/ui/field';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import {
+  NativeSelect,
+  NativeSelectOptGroup,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
+import { profileGroups } from '@/stores/quality-profiles';
+import { mediaTypeNames, settingsMediaTypes } from '../_shared/media-types';
 import LoadState from '../_shared/LoadState.vue';
 import DefaultProfilesCard from './DefaultProfilesCard.vue';
 import ProfileEditor from './ProfileEditor.vue';
@@ -16,6 +22,7 @@ store.keepFresh();
 
 const profiles = computed(() => store.data?.profiles ?? []);
 const qualities = computed(() => store.data?.qualities ?? []);
+const groups = computed(() => profileGroups(profiles.value, settingsMediaTypes));
 
 /** The profile being changed, or 'new' for one being made. */
 const chosen = shallowRef<QualityProfileId | 'new' | ''>('');
@@ -65,9 +72,19 @@ const choose = (value: unknown) => {
                 class="w-full [&_select]:h-11 md:[&_select]:h-9"
                 @update:model-value="choose"
               >
-                <NativeSelectOption v-for="item in profiles" :key="item.id" :value="item.id">
-                  {{ item.name }}
-                </NativeSelectOption>
+                <NativeSelectOptGroup
+                  v-for="group in groups"
+                  :key="group.mediaType ?? 'other'"
+                  :label="group.mediaType ? mediaTypeNames[group.mediaType] : 'Any type'"
+                >
+                  <NativeSelectOption
+                    v-for="item in group.profiles"
+                    :key="item.id"
+                    :value="item.id"
+                  >
+                    {{ item.name }}
+                  </NativeSelectOption>
+                </NativeSelectOptGroup>
                 <NativeSelectOption v-if="chosen === 'new'" value="new"
                   >New profile</NativeSelectOption
                 >

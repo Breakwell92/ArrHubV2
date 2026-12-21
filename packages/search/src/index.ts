@@ -24,7 +24,7 @@ export type {
   ShortlistRelease,
   ShortlistTitle,
 } from './filters/filters.js';
-export { defaultProfiles, defaultSizeLimit } from './quality/defaults.js';
+export { defaultProfileName, defaultProfiles, defaultSizeLimit } from './quality/defaults.js';
 export type { NewQualityProfile } from './quality/defaults.js';
 export { isQuality, qualities } from './quality/qualities.js';
 export { checkSize, gbToMbPerMinute, mbPerMinuteToGb, sizeLimitInGb } from './quality/size.js';

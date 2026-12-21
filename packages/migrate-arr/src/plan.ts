@@ -147,11 +147,16 @@ const planProfiles = (sources: Sources, state: TargetState) => {
           name,
         });
       }
-      const profile = convertProfile(source, name, data.definitions);
-      if (typeof profile === 'string') {
-        planned.push({ item: skip(source.name, profile), name });
+      const converted = convertProfile(source, name, data.definitions);
+      if (typeof converted === 'string') {
+        planned.push({ item: skip(source.name, converted), name });
         continue;
       }
+      // Radarr's profiles are for films, Sonarr's for series.
+      const profile = {
+        ...converted,
+        mediaType: app === 'radarr' ? ('film' as const) : ('series' as const),
+      };
       for (const target of targets.values()) if (target.name === name) target.usable = true;
       const existing = state.qualityProfiles.find((stored) => sameName(stored.name, name));
       const label = source.name === name ? name : `${source.name} → ${name}`;

@@ -74,6 +74,25 @@ describe('general settings', () => {
     expect(database.settings.get('general', z.unknown())).toEqual(full);
   });
 
+  it('refuses a default profile that is for another media type', async () => {
+    const { send, database } = await start();
+    const seriesOnly = database.qualityProfiles.create({
+      name: 'Series HD',
+      mediaType: 'series',
+      allowedQualities: ['Bluray-1080p'],
+      sizeLimits: [],
+      allowUpgrades: false,
+    });
+    const refused = await send('PATCH', { defaultQualityProfiles: { film: seriesOnly.id } });
+    expect(refused.status).toBe(400);
+    expect((refused.body as Problem).errors).toEqual([
+      { path: 'body.defaultQualityProfiles.film', message: 'that quality profile is for series' },
+    ]);
+    expect(
+      (await send('PATCH', { defaultQualityProfiles: { series: seriesOnly.id } })).status,
+    ).toBe(200);
+  });
+
   it('fills in what another feature left out of the saved settings', async () => {
     const { send, database } = await start();
     const mapping = { downloadClientPath: '/data', serverPath: join(base, 'data') };

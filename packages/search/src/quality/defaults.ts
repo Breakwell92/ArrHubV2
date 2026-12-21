@@ -234,6 +234,7 @@ export const defaultProfiles = (mediaType: MediaType): NewQualityProfile[] => {
     const allowedQualities = order.filter((quality) => allowed.includes(quality));
     return {
       name: `${kind.label} ${name}`,
+      mediaType,
       allowedQualities,
       sizeLimits: allowedQualities.map((quality) =>
         limitOf(quality, kind.sizes[quality] ?? unlimited),
@@ -242,4 +243,10 @@ export const defaultProfiles = (mediaType: MediaType): NewQualityProfile[] => {
       allowUpgrades: false,
     };
   });
+};
+
+/** The built-in profile a new title of this type gets when no default is saved: HD-1080p. */
+export const defaultProfileName = (mediaType: MediaType): string | undefined => {
+  const kind = defaults[mediaType];
+  return kind && `${kind.label} HD-1080p`;
 };

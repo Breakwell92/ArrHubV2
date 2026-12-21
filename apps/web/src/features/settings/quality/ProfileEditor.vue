@@ -30,6 +30,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import ToggleSwitch from '../_shared/SettingsSwitch.vue';
+import { mediaTypeNames, settingsMediaTypes } from '../_shared/media-types';
 import { problemMessage } from '../_shared/problem';
 import { profileProblems, setAllowed, toProfileBody, toProfileForm } from './profile-form';
 import SizeLimitRow from './SizeLimitRow.vue';
@@ -67,7 +68,11 @@ const save = async () => {
     const saved = props.profile
       ? await api.quality.updateProfile({
           params: { qualityProfileId: props.profile.id },
-          body: { ...body, ...(!body.upgradeUntilQuality && { upgradeUntilQuality: null }) },
+          body: {
+            ...body,
+            ...(!body.upgradeUntilQuality && { upgradeUntilQuality: null }),
+            ...(!body.mediaType && { mediaType: null }),
+          },
         })
       : await api.quality.createProfile({ body });
     emit('saved', saved);
@@ -112,6 +117,23 @@ const remove = async () => {
           :aria-invalid="!!shownProblem('name') || undefined"
         />
         <FieldError v-if="shownProblem('name')">{{ shownProblem('name') }}</FieldError>
+      </Field>
+
+      <Field>
+        <FieldLabel for="profile-media-type">For</FieldLabel>
+        <NativeSelect
+          id="profile-media-type"
+          v-model="form.mediaType"
+          class="w-full [&_select]:h-11 md:[&_select]:h-9"
+        >
+          <NativeSelectOption value="">Any type</NativeSelectOption>
+          <NativeSelectOption v-for="type in settingsMediaTypes" :key="type" :value="type">
+            {{ mediaTypeNames[type] }}
+          </NativeSelectOption>
+        </NativeSelect>
+        <FieldDescription
+          >Titles of this type can pick it. Any type shows it for all.</FieldDescription
+        >
       </Field>
 
       <FieldSet>

@@ -1,4 +1,4 @@
-import type { Quality, QualityProfile, QualitySizeLimit } from '@arrhub/contracts';
+import type { MediaType, Quality, QualityProfile, QualitySizeLimit } from '@arrhub/contracts';
 import type { api } from '@/api';
 import type { BodyOf } from '../_shared/body';
 import { openLimit } from './size';
@@ -8,6 +8,8 @@ export type UpdateProfileBody = BodyOf<typeof api.quality.updateProfile>;
 
 export interface ProfileForm {
   name: string;
+  /** Empty for a profile any type can use. */
+  mediaType: MediaType | '';
   /** In the order of `qualities`, worst first. */
   allowedQualities: string[];
   allowUpgrades: boolean;
@@ -25,6 +27,7 @@ export const toProfileForm = (
     const all = qualities.map(({ name }) => name);
     return {
       name: '',
+      mediaType: '',
       allowedQualities: all,
       allowUpgrades: true,
       upgradeUntilQuality: all.at(-1) ?? '',
@@ -34,6 +37,7 @@ export const toProfileForm = (
   }
   return {
     name: profile.name,
+    mediaType: profile.mediaType ?? '',
     allowedQualities: [...profile.allowedQualities],
     allowUpgrades: profile.allowUpgrades,
     upgradeUntilQuality: profile.upgradeUntilQuality ?? '',
@@ -78,6 +82,7 @@ export const toProfileBody = (form: ProfileForm): CreateProfileBody & UpdateProf
   const preferred = form.preferredQualities?.filter((name) => form.allowedQualities.includes(name));
   return {
     name: form.name.trim(),
+    ...(form.mediaType && { mediaType: form.mediaType }),
     allowedQualities: form.allowedQualities,
     allowUpgrades: form.allowUpgrades,
     sizeLimits: form.sizeLimits,
