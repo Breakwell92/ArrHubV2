@@ -66,7 +66,11 @@ export const startQueueServer = async (
   const { app, database } = server;
   cleanups.push(() => app.close());
 
-  const send = async (method: 'GET' | 'PATCH' | 'DELETE', url: string, payload?: object) => {
+  const send = async (
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    url: string,
+    payload?: object,
+  ) => {
     const response = await app.inject({
       method,
       url,

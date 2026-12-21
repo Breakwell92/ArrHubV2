@@ -49,6 +49,19 @@ export const queueRoutes = {
     responses: { 204: null },
     errors: [404, 502],
   }),
+  retryImport: defineRoute({
+    method: 'POST',
+    path: '/api/queue/:downloadItemId/import',
+    // Runs a failed import again now, the way the hourly retry does, and answers when it ends: its
+    // `importResult` says imported, or failed with the reason, and `error` says when the language
+    // check paused it. 409 when the import hasn't failed or qBittorrent hasn't finished, 502 when
+    // qBittorrent didn't answer. A retry while that download is already being imported waits for it.
+    summary: 'Try a failed import again now',
+    auth: 'device',
+    params: z.strictObject({ downloadItemId: DownloadItemIdSchema }),
+    responses: { 200: QueueItemSchema },
+    errors: [404, 409, 502],
+  }),
 };
 
 export const HistoryEntrySchema = HistoryEventSchema.extend({ titleName: NonEmptyStringSchema });

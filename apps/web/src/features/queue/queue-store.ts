@@ -10,6 +10,7 @@ import { shallowRef } from 'vue';
 import { api } from '@/api';
 import { type ServerEventOf, useServerEvent } from '@/api/live-events';
 import { useResource } from '@/stores/_base/resource';
+import { type ImportRetry, retryOutcome, retryRefusal } from './import-retry';
 
 export interface QueuePage {
   items: QueueItem[];
@@ -74,12 +75,22 @@ export const useQueueStore = defineStore('queue', () => {
   /** The latest language check of each release, from `language_check` events. */
   const checks = shallowRef<ReadonlyMap<ReleaseId, LanguageCheck>>(new Map());
 
+  /** The latest "Retry import" of each download, while it runs and once it ended. */
+  const retries = shallowRef<ReadonlyMap<DownloadItemId, ImportRetry>>(new Map());
+
   useServerEvent('queue_progress', (event) => {
     // Before the first answer there's nothing to change, and the answer is newer anyway.
     if (resource.data.value) resource.set(applyProgress(resource.data.value, event));
   });
   useServerEvent('import_done', ({ result }) => {
     if (resource.data.value) resource.set(applyImport(resource.data.value, result));
+    // A later import, such as the hourly retry, makes what a finished retry said out of date.
+    const retry = retries.value.get(result.downloadItemId);
+    if (retry && retry.state !== 'running') {
+      const next = new Map(retries.value);
+      next.delete(result.downloadItemId);
+      retries.value = next;
+    }
   });
   useServerEvent('language_check', ({ releaseId, passed, verdict }) => {
     if (releaseId === undefined) return;
@@ -97,5 +108,24 @@ export const useQueueStore = defineStore('queue', () => {
     }
   };
 
-  return { ...resource, checks, remove };
+  const setRetry = (downloadItemId: DownloadItemId, retry: ImportRetry) => {
+    retries.value = new Map(retries.value).set(downloadItemId, retry);
+  };
+
+  /** Asks the server to import a download whose import failed, now. Its row shows how it went. */
+  const retryImport = async (downloadItemId: DownloadItemId) => {
+    if (retries.value.get(downloadItemId)?.state === 'running') return;
+    setRetry(downloadItemId, { state: 'running' });
+    try {
+      const item = await api.queue.retryImport({ params: { downloadItemId } });
+      if (resource.data.value) {
+        resource.set(applyProgress(resource.data.value, { items: [item], removed: [] }));
+      }
+      setRetry(downloadItemId, retryOutcome(item));
+    } catch (error) {
+      setRetry(downloadItemId, retryRefusal(error));
+    }
+  };
+
+  return { ...resource, checks, remove, retries, retryImport };
 });

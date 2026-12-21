@@ -256,11 +256,36 @@ export const createSimulation = (state: MockState) => {
     emit({ type: 'copy_progress', fileId, copyId, status, progress });
   };
 
+  /** A failed import tried again works: the path mapping it lacked is there now. */
+  const importAgain = (item: QueueItem) => {
+    const file = {
+      sourcePath: `/downloads/${item.torrentName}.mkv`,
+      destinationPath: `/media/${item.titleName}/${item.torrentName}.mkv`,
+      sizeBytes: item.sizeBytes,
+    };
+    item.importResult = ImportResultSchema.parse({
+      id: newId('import'),
+      downloadItemId: item.id,
+      grabId: item.grabId,
+      titleId: item.titleId,
+      status: 'imported',
+      files: [file],
+      createdAt: now(),
+    });
+    item.status = 'imported';
+    delete item.error;
+    item.updatedAt = now();
+    addHistory('imported', item, item.torrentName);
+    emit({ type: 'import_done', result: item.importResult });
+    emit({ type: 'queue_progress', items: [item], removed: [] });
+  };
+
   return {
     emit,
     newId,
     now,
     grab,
+    importAgain,
 
     blocklist: (item: QueueItem) => {
       const { releaseId, titleId, infoHash, torrentName: releaseName } = item;

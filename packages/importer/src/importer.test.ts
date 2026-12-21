@@ -334,6 +334,146 @@ describe('Importer.poll', () => {
   });
 });
 
+describe('Importer.retry', () => {
+  // Without a path mapping the import fails, as on a server whose mapping was missing.
+  let mapped: boolean;
+  let clock: number;
+  const makeRetrying = (deps: Partial<ImporterDeps> = {}) =>
+    make({
+      settings: () => ({
+        pathMappings: mapped ? [{ downloadClientPath: remoteSave, serverPath: downloads }] : [],
+        mediaRoots: [library],
+        rootFolder: () => join(library, 'Films'),
+      }),
+      now: () => new Date(clock),
+      ...deps,
+    });
+  const failedOnce = async (importer: Importer) => {
+    mapped = false;
+    finish();
+    await importer.poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    expect(database.imports.get(item?.id ?? fail())).toMatchObject({
+      result: { status: 'failed' },
+    });
+    return item?.id ?? fail();
+  };
+
+  beforeEach(() => {
+    // The database stamps each import with the real time.
+    clock = Date.now();
+  });
+
+  it('imports a failed download now, without waiting for the hourly retry', async () => {
+    const importer = makeRetrying();
+    const id = await failedOnce(importer);
+    mapped = true;
+    events = [];
+
+    const result = await importer.retry(id);
+    expect(result).toMatchObject({ status: 'imported' });
+    expect(await readFile(libraryFile(), 'utf8')).toBe('video');
+    expect(database.downloads.get(id)).toMatchObject({ status: 'imported' });
+    expect(database.downloads.get(id)).not.toHaveProperty('error');
+    expect(ofType('import_done')).toHaveLength(1);
+    expect(ofType('queue_progress').at(-1)?.items[0]).toMatchObject({
+      id,
+      status: 'imported',
+      importResult: { status: 'imported' },
+    });
+    // Imported, so there is nothing left to try again.
+    await expect(importer.retry(id)).rejects.toMatchObject({ kind: 'conflict' });
+  });
+
+  it('says why when it fails again, and the hourly retry still runs', async () => {
+    const importer = makeRetrying();
+    const id = await failedOnce(importer);
+
+    const result = await importer.retry(id);
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('add a path mapping') as unknown,
+    });
+    expect(database.downloads.get(id)?.error).toMatch(/^Import failed: .*add a path mapping/);
+    expect(database.history.list({ limit: 10 })[0]).toMatchObject({ type: 'import_failed' });
+
+    // An hour after the manual retry, the poll tries again by itself.
+    clock = Date.now();
+    mapped = true;
+    clock += 59 * 60_000;
+    await importer.poll();
+    expect(database.downloads.get(id)?.status).not.toBe('imported');
+    clock += 2 * 60_000;
+    await importer.poll();
+    expect(database.downloads.get(id)?.status).toBe('imported');
+  });
+
+  it('imports once when two retries come at once', async () => {
+    let asked = 0;
+    const hook: PostImportHook = async () => {
+      asked += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { action: 'continue' };
+    };
+    const importer = makeRetrying({ hook });
+    const id = await failedOnce(importer);
+    mapped = true;
+    events = [];
+
+    const [first, second] = await Promise.all([importer.retry(id), importer.retry(id)]);
+    expect(asked).toBe(1);
+    expect(first?.status).toBe('imported');
+    expect(second).toBe(first);
+    expect(ofType('import_done')).toHaveLength(1);
+  });
+
+  it('joins an import the hourly retry already started', async () => {
+    let release: () => void = () => undefined;
+    let started: () => void = () => undefined;
+    const isStarted = new Promise<void>((resolve) => (started = resolve));
+    let asked = 0;
+    const hook: PostImportHook = async () => {
+      asked += 1;
+      started();
+      await new Promise<void>((resolve) => (release = resolve));
+      return { action: 'continue' };
+    };
+    const importer = makeRetrying();
+    const id = await failedOnce(importer);
+    importer.useHook(hook);
+    mapped = true;
+    clock += 61 * 60_000;
+
+    const polling = importer.poll();
+    await isStarted;
+    const retrying = importer.retry(id);
+    // Nor does the poll start it a second time, nor a resume.
+    await importer.poll();
+    await expect(importer.resume(id)).rejects.toMatchObject({ kind: 'conflict' });
+    release();
+    const [result] = await Promise.all([retrying, polling]);
+    expect(asked).toBe(1);
+    expect(result?.status).toBe('imported');
+    expect(
+      ofType('import_done').filter(({ result: done }) => done.status === 'imported'),
+    ).toHaveLength(1);
+  });
+
+  it('refuses what is not a failed import, and an unknown download', async () => {
+    const importer = makeRetrying();
+    await expect(importer.retry(title.id as never)).rejects.toMatchObject({ kind: 'not_found' });
+    mapped = true;
+    await importer.poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    // Still downloading, with no import yet.
+    await expect(importer.retry(item?.id ?? fail())).rejects.toMatchObject({ kind: 'conflict' });
+    client.fail('listByTag', new PluginError('unreachable', 'down'));
+    await expect(importer.retry(item?.id ?? fail())).rejects.toMatchObject({
+      kind: 'unreachable',
+    });
+  });
+});
+
 describe('Importer.remove', () => {
   it('removes the torrent and its data, blocklists it and searches again', async () => {
     const importer = make();

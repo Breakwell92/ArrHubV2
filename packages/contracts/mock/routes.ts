@@ -605,6 +605,14 @@ export const createRouteHandlers = (
         simulation.emit({ type: 'queue_progress', items: [], removed: [item.id] });
         return undefined;
       },
+      retryImport: ({ params }) => {
+        const item = find(state.queue, params.downloadItemId);
+        if (item.importResult?.status !== 'failed') {
+          fail(409, 'Only a failed import can be tried again');
+        }
+        simulation.importAgain(item);
+        return structuredClone(item);
+      },
     },
     history: {
       list: ({ query }) =>

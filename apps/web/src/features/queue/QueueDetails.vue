@@ -1,19 +1,37 @@
 <script setup lang="ts">
-import { BanIcon, ExternalLinkIcon, RefreshCwIcon, SearchIcon, Trash2Icon } from '@lucide/vue';
+import {
+  BanIcon,
+  ExternalLinkIcon,
+  FolderInputIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  Trash2Icon,
+} from '@lucide/vue';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import PickReason from '@/features/language-verdict/PickReason.vue';
 import VerdictSignals from '@/features/language-verdict/VerdictSignals.vue';
 import { toneText } from './format';
+import { describeRetry } from './import-retry';
 import type { QueueRow } from './rows';
 import { type QueueAction, queueActions } from './status';
 
 /** Everything about a download that its row leaves out, and what can be done with it. */
-defineProps<{ row: QueueRow }>();
-const emit = defineEmits<{ action: [action: QueueAction] }>();
+const props = defineProps<{ row: QueueRow }>();
+const emit = defineEmits<{ action: [action: QueueAction]; retry: [] }>();
 
 const icons = { remove: Trash2Icon, blocklist: BanIcon, searchAgain: RefreshCwIcon };
 const order: QueueAction[] = ['remove', 'blocklist', 'searchAgain'];
+
+const retrying = computed(() => props.row.retry?.state === 'running');
+const retryTone = computed(() => {
+  const state = props.row.retry?.state;
+  if (state === 'imported') return toneText.brand;
+  if (state === 'failed') return toneText.destructive;
+  return 'text-muted-foreground';
+});
 </script>
 
 <template>
@@ -81,8 +99,29 @@ const order: QueueAction[] = ['remove', 'blocklist', 'searchAgain'];
       <VerdictSignals :verdict="row.verdict" />
     </section>
 
+    <!-- Announced when it changes, and kept once the retry has ended. -->
+    <p
+      v-if="row.retry"
+      role="status"
+      class="max-w-3xl text-xs font-medium break-words"
+      :class="retryTone"
+      data-testid="retry-result"
+    >
+      {{ describeRetry(row.retry) }}
+    </p>
+
     <div class="flex flex-col gap-1 md:flex-row md:flex-wrap md:items-center md:gap-2">
       <div class="flex flex-wrap gap-2">
+        <Button
+          v-if="row.canRetryImport || retrying"
+          size="sm"
+          :disabled="retrying"
+          @click="emit('retry')"
+        >
+          <Spinner v-if="retrying" data-icon="inline-start" />
+          <FolderInputIcon v-else data-icon="inline-start" />
+          {{ retrying ? 'Importing…' : 'Retry import' }}
+        </Button>
         <Button
           v-for="action in order"
           :key="action"

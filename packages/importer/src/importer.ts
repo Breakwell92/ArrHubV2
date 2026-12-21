@@ -50,12 +50,16 @@ const problem = (message: string, status?: 'failed' | 'skipped'): never => {
   throw new ImportProblem(message, status);
 };
 
-/** A remove that can't go ahead. */
+/**
+ * A queue action that can't go ahead: `not_found` when the download or its torrent is gone,
+ * `conflict` when the download is not in a state that allows it, `unreachable` when qBittorrent
+ * didn't answer.
+ */
 export class QueueError extends Error {
   override readonly name = 'QueueError';
 
   constructor(
-    readonly kind: 'not_found' | 'unreachable',
+    readonly kind: 'not_found' | 'conflict' | 'unreachable',
     message: string,
   ) {
     super(message);
@@ -98,6 +102,8 @@ interface Plan {
 export class Importer {
   readonly #deps: ImporterDeps;
   readonly #live = new Map<DownloadItemId, Live>();
+  /** Imports under way, so the poll, a retry and a resume never import one download twice. */
+  readonly #running = new Map<DownloadItemId, Promise<ImportResult | undefined>>();
   #clientFailing = false;
   #hook: PostImportHook;
 
@@ -153,7 +159,57 @@ export class Importer {
       sameHash(t.infoHash, item.infoHash),
     );
     if (!torrent) return fail('not_found', 'The torrent is no longer in qBittorrent');
-    return this.#import(item, torrent, client, options, { resume: true, verdict: options.verdict });
+    if (this.#running.has(item.id)) fail('conflict', 'This download is already being imported');
+    return this.#once(item.id, () =>
+      this.#import(item, torrent, client, options, { resume: true, verdict: options.verdict }),
+    );
+  }
+
+  /**
+   * Tries a failed import again now, the way the hourly retry does, post-import hook included. A
+   * retry while the download is already being imported waits for that import and answers with its
+   * result. Undefined when the hook paused the import.
+   */
+  async retry(
+    downloadItemId: DownloadItemId,
+    options: CallOptions = {},
+  ): Promise<ImportResult | undefined> {
+    const { store } = this.#deps;
+    const running = this.#running.get(downloadItemId);
+    if (running) return running;
+    const found =
+      store.downloads.get(downloadItemId) ?? fail('not_found', 'No such download in the queue');
+    const client = this.#deps.client() ?? fail('unreachable', 'No download client is set up');
+    let torrents: TorrentStatus[];
+    try {
+      torrents = await client.listByTag(grabTag(found.grabId), options);
+    } catch (error) {
+      if (error instanceof PluginError) fail('unreachable', error.message);
+      throw error;
+    }
+    // The poll may have started or finished this import while qBittorrent answered.
+    const started = this.#running.get(downloadItemId);
+    if (started) return started;
+    const item =
+      store.downloads.get(downloadItemId) ?? fail('not_found', 'No such download in the queue');
+    const record = store.imports.get(item.id);
+    if (!record || !('result' in record) || record.result.status !== 'failed') {
+      fail('conflict', 'Only a failed import can be tried again');
+    }
+    const torrent =
+      torrents.find((t) => sameHash(t.infoHash, item.infoHash)) ??
+      fail('not_found', 'The torrent is no longer in qBittorrent');
+    if (!isFinished(torrent)) fail('conflict', 'qBittorrent has not finished this download');
+    const result = await this.#once(item.id, () => this.#import(item, torrent, client, options));
+    const now = store.downloads.get(item.id);
+    if (now) {
+      this.#deps.events.publish({
+        type: 'queue_progress',
+        items: [this.queueItem(now)],
+        removed: [],
+      });
+    }
+    return result;
   }
 
   /** A download as the queue shows it. */
@@ -281,8 +337,8 @@ export class Importer {
           message: `${item.torrentName}: ${torrent.error ?? 'qBittorrent reported an error'}`,
         });
       }
-      if (isFinished(torrent) && this.#shouldImport(item)) {
-        await this.#import(item, torrent, client, options);
+      if (isFinished(torrent) && !this.#running.has(item.id) && this.#shouldImport(item)) {
+        await this.#once(item.id, () => this.#import(item, torrent, client, options));
         item = store.downloads.get(item.id) ?? item;
       }
       if (before !== JSON.stringify(this.queueItem(item))) changed.set(item.id, item);
@@ -329,6 +385,19 @@ export class Importer {
     if (!record) return true;
     if (!('result' in record) || record.result.status !== 'failed') return false;
     return this.#now.getTime() - Date.parse(record.updatedAt) >= retryFailedMs;
+  }
+
+  /** Runs one import of a download, and keeps it in `#running` until it ends. */
+  #once(
+    downloadItemId: DownloadItemId,
+    work: () => Promise<ImportResult | undefined>,
+  ): Promise<ImportResult | undefined> {
+    // Registered before the work starts, as the work runs from the next microtask.
+    const run = Promise.resolve()
+      .then(work)
+      .finally(() => this.#running.delete(downloadItemId));
+    this.#running.set(downloadItemId, run);
+    return run;
   }
 
   #importMessage(item: DownloadItem | undefined): string | undefined {

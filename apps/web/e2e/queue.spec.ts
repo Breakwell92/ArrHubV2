@@ -6,7 +6,7 @@ const download = (page: Page, name: string) =>
 
 const openQueue = async (page: Page) => {
   await page.goto('/queue');
-  await expect(page.locator('[data-download]')).toHaveCount(4);
+  await expect(page.locator('[data-download]')).toHaveCount(5);
 };
 
 const openRow = async (page: Page, name: string) => {
@@ -124,6 +124,36 @@ test('removes and blocklists after asking, and history says so', async ({ page }
   await expect(entries.first()).toContainText('Dandadan');
   await expect(entries.first()).toContainText('[Judas] Dandadan');
   for (const entry of await entries.all()) await expect(entry).toContainText('Blocklisted');
+});
+
+test('retries a failed import from its drawer, and says it worked', async ({ page }) => {
+  await openQueue(page);
+  const andor = download(page, 'Andor');
+  await expect(andor.getByTestId('status')).toHaveText('Import failed');
+  const drawer = await openRow(page, 'Andor');
+  await expect(drawer.getByTestId('error')).toContainText('add a path mapping');
+  // Only a failed import offers it.
+  await expect(
+    (await openRow(page, 'Dandadan')).getByRole('button', { name: 'Retry import' }),
+  ).toHaveCount(0);
+
+  await openRow(page, 'Andor');
+  const retry = drawer.getByRole('button', { name: 'Retry import' });
+  await expect(retry).toBeVisible();
+  if (isPhone()) {
+    const box = await retry.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
+  await retry.click();
+  await expect(drawer.getByTestId('retry-result')).toHaveText('Imported.');
+  await expect(andor.getByTestId('status')).toHaveText('Imported');
+  await expect(drawer.getByTestId('import')).toHaveText('Imported');
+  await expect(drawer.getByTestId('error')).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'History' }).first().click();
+  await page.getByRole('group', { name: 'Show' }).getByText('Imported').click();
+  await expect(page.locator('[data-history]').first()).toContainText('Andor');
 });
 
 test('history filters by what happened, with the reason for each', async ({ page }) => {

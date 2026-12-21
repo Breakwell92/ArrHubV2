@@ -14,7 +14,7 @@ import type { QueueAction } from './status';
  */
 defineProps<{ row: QueueRow }>();
 const open = defineModel<boolean>('open', { default: false });
-const emit = defineEmits<{ action: [action: QueueAction] }>();
+const emit = defineEmits<{ action: [action: QueueAction]; retry: [] }>();
 </script>
 
 <template>
@@ -83,7 +83,7 @@ const emit = defineEmits<{ action: [action: QueueAction] }>();
         class="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none"
         data-testid="details"
       >
-        <QueueDetails :row @action="emit('action', $event)" />
+        <QueueDetails :row @action="emit('action', $event)" @retry="emit('retry')" />
       </CollapsibleContent>
     </li>
   </Collapsible>

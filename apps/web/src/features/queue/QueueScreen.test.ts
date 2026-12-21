@@ -1,4 +1,4 @@
-import type { ServerEvent } from '@arrhub/contracts';
+import type { QueueItem, ServerEvent } from '@arrhub/contracts';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -272,4 +272,87 @@ it('keeps the dialog open with the reason when removing fails', async () => {
   await clickButton(dialog(), 'Remove');
   expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain("didn't answer");
   expect(card(1)).toBeTruthy();
+});
+
+const failedImport = (): QueueItem => {
+  const item = queueItem(3, {
+    status: 'seeding',
+    progress: 1,
+    downloadedBytes: 2_000_000_000,
+    error: 'Import failed: /d/a.mkv is not there',
+  });
+  return {
+    ...item,
+    importResult: importResult(item, {
+      status: 'failed',
+      files: [],
+      error: '/d/a.mkv is not there',
+    }),
+  };
+};
+
+it('retries a failed import now, and says whether it worked', async () => {
+  const failed = failedImport();
+  vi.mocked(api.queue.list).mockResolvedValue({ items: [failed], total: 1 });
+  let answer: (item: QueueItem) => void = () => undefined;
+  const retry = vi
+    .spyOn(api.queue, 'retryImport')
+    .mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  await open();
+  await toggle(3);
+  await clickButton(drawer(3), 'Retry import');
+  expect(retry).toHaveBeenCalledWith({ params: { downloadItemId: downloadId(3) } });
+  // One at a time.
+  const busy = [...drawer(3).querySelectorAll('button')].find((button) =>
+    button.textContent.includes('Importing…'),
+  );
+  expect(busy?.disabled).toBe(true);
+
+  const again: QueueItem = {
+    ...failed,
+    error: 'Import failed: still not there',
+    importResult: importResult(failed, { status: 'failed', files: [], error: 'still not there' }),
+  };
+  answer(again);
+  await flushPromises();
+  expect(testId(drawer(3), 'retry-result')).toBe('Still failing: still not there');
+  expect(drawer(3).querySelector('[role="status"]')).not.toBeNull();
+  expect(testId(drawer(3), 'error')).toBe('Import failed: still not there');
+
+  await clickButton(drawer(3), 'Retry import');
+  const imported: QueueItem = { ...again, status: 'imported', importResult: importResult(failed) };
+  delete imported.error;
+  answer(imported);
+  await flushPromises();
+  expect(testId(drawer(3), 'retry-result')).toBe('Imported.');
+  expect(testId(header(3), 'status')).toBe('Imported');
+  expect(drawer(3).textContent).not.toContain('Retry import');
+  expect(retry).toHaveBeenCalledTimes(2);
+});
+
+it('offers a retry only for a failed import, and says why one did not run', async () => {
+  vi.mocked(api.queue.list).mockResolvedValue({ items: [queueItem(1), failedImport()], total: 2 });
+  vi.spyOn(api.queue, 'retryImport').mockRejectedValue(new TypeError('offline'));
+  await open();
+  await toggle(1);
+  expect(drawer(1).textContent).not.toContain('Retry import');
+  await toggle(3);
+  await clickButton(drawer(3), 'Retry import');
+  expect(testId(drawer(3), 'retry-result')).toContain("The server didn't answer");
+  // It can be tried again.
+  expect(drawer(3).textContent).toContain('Retry import');
+});
+
+it('drops what a retry said once a later import ends', async () => {
+  const failed = failedImport();
+  vi.mocked(api.queue.list).mockResolvedValue({ items: [failed], total: 1 });
+  vi.spyOn(api.queue, 'retryImport').mockResolvedValue(failed);
+  await open();
+  await toggle(3);
+  await clickButton(drawer(3), 'Retry import');
+  expect(testId(drawer(3), 'retry-result')).toBe('Still failing: /d/a.mkv is not there');
+  // The hourly retry imports it.
+  await emit({ type: 'import_done', result: importResult(failed) });
+  expect(drawer(3).querySelector('[data-testid="retry-result"]')).toBeNull();
+  expect(testId(header(3), 'status')).toBe('Imported');
 });
