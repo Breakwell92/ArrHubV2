@@ -90,7 +90,7 @@ test('picks from the shortlist when the AI model did not answer', async ({ page 
   await grabbed.locator('button[aria-expanded]').click();
   await expect(page.getByText(name)).toBeVisible();
   await page.getByRole('link', { name: /attention/i }).click();
-  await expect(page.locator('[data-attention]')).toHaveCount(7);
+  await expect(page.locator('[data-attention]')).toHaveCount(8);
 });
 
 test('keeps an item and says why when its action fails', async ({ page }) => {
@@ -102,7 +102,7 @@ test('keeps an item and says why when its action fails', async ({ page }) => {
     "It couldn't be done: The download is no longer in qBittorrent, so there is nothing to import",
   );
   await expect(check).toHaveCount(1);
-  await expect(badge(page)).toHaveText(/8$/);
+  await expect(badge(page)).toHaveText(/9$/);
   // The other answers still work.
   await check.getByRole('button', { name: 'Search again' }).click();
   await expect(check).toHaveCount(0);
