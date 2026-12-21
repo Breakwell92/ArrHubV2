@@ -4,7 +4,7 @@ import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { downloadImage } from './download.js';
-import { imageUrlOf } from './image-address.js';
+import { imageUrlOf, redirectsOf } from './image-address.js';
 import { ImageStore } from './image-store.js';
 import type { StoredImage } from './image-store.js';
 
@@ -41,7 +41,7 @@ export const createImagesFeature = (options: ImagesOptions = {}): Feature =>
       if (!download) {
         const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(timeoutMs)]);
         download = (async () => {
-          const image = await downloadImage(url, signal, options.fetch);
+          const image = await downloadImage(url, signal, options.fetch, redirectsOf(url));
           // A full disk shouldn't stop the image being served.
           await store.write(id, image).catch((error: unknown) => {
             log.warn({ err: error }, 'an image could not be kept');

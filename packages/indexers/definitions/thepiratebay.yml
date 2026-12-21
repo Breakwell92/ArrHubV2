@@ -2,6 +2,7 @@
 # Adapted from Prowlarr/Indexers definitions/v11/thepiratebay.yml at commit a38c03f (GPL-3.0).
 # ArrHub changes:
 # - Game categories name their platforms (ArrHub's `platforms` key), since the standard ones are too coarse.
+#   Wii also holds the Wii U, GameCube and Switch, which have no category (DEV-391).
 id: thepiratebay
 name: The Pirate Bay
 description: 'The Pirate Bay (TPB) is the galaxy’s most resilient Public BitTorrent site'
@@ -114,7 +115,13 @@ caps:
         desc: 'XBOX360',
         platforms: [xbox, xbox_360, xbox_one, xbox_series],
       }
-    - { id: 405, cat: Console/Wii, desc: 'Wii' }
+    # Nintendo's home consoles all go here.
+    - {
+        id: 405,
+        cat: Console/Wii,
+        desc: 'Wii',
+        platforms: [wii, wii_u, gamecube, switch, switch_2],
+      }
     - {
         id: 406,
         cat: Console/Other,

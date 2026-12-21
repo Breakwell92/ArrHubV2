@@ -384,6 +384,13 @@
             }
           },
           {
+            "name": "section",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LibrarySection"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "schema": {
@@ -391,6 +398,20 @@
               "items": {
                 "$ref": "#/components/schemas/TitleStatus"
               }
+            }
+          },
+          {
+            "name": "monitored",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "downloading",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -934,6 +955,225 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LibraryTitleDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/{titleId}/platforms": {
+      "put": {
+        "operationId": "games.setPlatforms",
+        "tags": [
+          "games"
+        ],
+        "summary": "Set the platforms a game is wanted on",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "titleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TitleId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGamePlatforms"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTitleDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/games/categories": {
+      "get": {
+        "operationId": "games.categories",
+        "tags": [
+          "games"
+        ],
+        "summary": "List the game platforms, and each indexer's game categories with their platforms",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameCategoryMap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/games/categories/{indexerId}": {
+      "put": {
+        "operationId": "games.setCategories",
+        "tags": [
+          "games"
+        ],
+        "summary": "Change which platforms an indexer's game categories hold",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "indexerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IndexerId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGameCategories"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameCategoryIndexer"
                 }
               }
             }
@@ -9041,6 +9281,9 @@
           },
           "searchNow": {
             "type": "boolean"
+          },
+          "platforms": {
+            "$ref": "#/components/schemas/GamePlatformList"
           }
         },
         "required": [
@@ -9057,6 +9300,9 @@
           },
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
           },
           "title": {
             "$ref": "#/components/schemas/NonEmptyString"
@@ -9129,6 +9375,9 @@
           "status": {
             "$ref": "#/components/schemas/TitleStatus"
           },
+          "downloading": {
+            "type": "boolean"
+          },
           "seasons": {
             "type": "array",
             "items": {
@@ -9145,6 +9394,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MediaFile"
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedGamePlatform"
             }
           },
           "warning": {
@@ -11439,6 +11694,90 @@
         ],
         "additionalProperties": false
       },
+      "GameCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "defaultPlatforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GamePlatform"
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GamePlatform"
+            }
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "defaultPlatforms",
+          "platforms",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "GameCategoryIndexer": {
+        "type": "object",
+        "properties": {
+          "indexerId": {
+            "$ref": "#/components/schemas/IndexerId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameCategory"
+            }
+          },
+          "error": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          }
+        },
+        "required": [
+          "indexerId",
+          "name",
+          "categories"
+        ],
+        "additionalProperties": false
+      },
+      "GameCategoryMap": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GamePlatformInfo"
+            }
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameCategoryIndexer"
+            }
+          }
+        },
+        "required": [
+          "platforms",
+          "indexers"
+        ],
+        "additionalProperties": false
+      },
       "GamePlatform": {
         "type": "string",
         "enum": [
@@ -11470,6 +11809,61 @@
           "xbox_series",
           "dreamcast",
           "mega_drive",
+          "other"
+        ]
+      },
+      "GamePlatformInfo": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/GamePlatform"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "folder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "pc",
+              "nintendo",
+              "playstation",
+              "xbox",
+              "sega",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "platform",
+          "name",
+          "folder",
+          "family"
+        ],
+        "additionalProperties": false
+      },
+      "GamePlatformList": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GamePlatform"
+        }
+      },
+      "GameRegion": {
+        "type": "string",
+        "enum": [
+          "europe",
+          "north_america",
+          "australia",
+          "new_zealand",
+          "japan",
+          "china",
+          "asia",
+          "worldwide",
+          "korea",
+          "brazil",
           "other"
         ]
       },
@@ -12333,6 +12727,13 @@
         ],
         "additionalProperties": false
       },
+      "LibrarySection": {
+        "type": "string",
+        "enum": [
+          "films",
+          "tv"
+        ]
+      },
       "LibraryState": {
         "type": "string",
         "enum": [
@@ -12349,6 +12750,9 @@
           },
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
           },
           "title": {
             "$ref": "#/components/schemas/NonEmptyString"
@@ -12420,6 +12824,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/TitleStatus"
+          },
+          "downloading": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12445,6 +12852,9 @@
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
           },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
+          },
           "title": {
             "$ref": "#/components/schemas/NonEmptyString"
           },
@@ -12516,6 +12926,9 @@
           "status": {
             "$ref": "#/components/schemas/TitleStatus"
           },
+          "downloading": {
+            "type": "boolean"
+          },
           "seasons": {
             "type": "array",
             "items": {
@@ -12532,6 +12945,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MediaFile"
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedGamePlatform"
             }
           }
         },
@@ -12751,6 +13170,9 @@
         "properties": {
           "mediaType": {
             "$ref": "#/components/schemas/MediaType"
+          },
+          "format": {
+            "$ref": "#/components/schemas/TitleFormat"
           },
           "externalIds": {
             "$ref": "#/components/schemas/ExternalIds"
@@ -13225,6 +13647,33 @@
         ],
         "additionalProperties": false
       },
+      "ParsedGameRelease": {
+        "type": "object",
+        "properties": {
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameRegion"
+            }
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "update": {
+            "type": "boolean"
+          },
+          "dlc": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "regions",
+          "update",
+          "dlc"
+        ],
+        "additionalProperties": false
+      },
       "ParsedMusic": {
         "type": "object",
         "properties": {
@@ -13395,6 +13844,9 @@
           },
           "platform": {
             "$ref": "#/components/schemas/GamePlatform"
+          },
+          "game": {
+            "$ref": "#/components/schemas/ParsedGameRelease"
           },
           "music": {
             "$ref": "#/components/schemas/ParsedMusic"
@@ -14157,6 +14609,9 @@
           },
           "episodeId": {
             "$ref": "#/components/schemas/EpisodeId"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/GamePlatform"
           }
         },
         "required": [
@@ -14483,6 +14938,74 @@
         "type": "string",
         "format": "starts_with",
         "pattern": "^\\/api\\/.*"
+      },
+      "SetGameCategories": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "platforms": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GamePlatform"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "platforms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "additionalProperties": false
+      },
+      "SetGamePlatforms": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "platform": {
+                  "$ref": "#/components/schemas/GamePlatform"
+                },
+                "monitored": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "platform"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "platforms"
+        ],
+        "additionalProperties": false
       },
       "Settings": {
         "type": "object",
@@ -14866,6 +15389,16 @@
           "recommendations"
         ],
         "additionalProperties": false
+      },
+      "TitleFormat": {
+        "type": "string",
+        "enum": [
+          "tv",
+          "movie",
+          "ova",
+          "ona",
+          "special"
+        ]
       },
       "TitleId": {
         "type": "string",
@@ -15434,6 +15967,26 @@
       "Url": {
         "type": "string",
         "format": "uri"
+      },
+      "WantedGamePlatform": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/GamePlatform"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TitleStatus"
+          }
+        },
+        "required": [
+          "platform",
+          "monitored",
+          "status"
+        ],
+        "additionalProperties": false
       }
     }
   }

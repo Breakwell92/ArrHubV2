@@ -234,6 +234,17 @@ describe('search', () => {
       { t: 'search', q: 'Zelda', cat: '1000,1090' },
     ],
     [
+      'a game in the categories chosen for this indexer, leaving out any it lacks',
+      {
+        mediaType: 'game',
+        platform: 'switch',
+        kind: 'text',
+        text: 'Zelda',
+        categories: [1180, 1090, 424242],
+      },
+      { t: 'search', q: 'Zelda', cat: '1090,1180' },
+    ],
+    [
       'the newest films',
       { mediaType: 'film', kind: 'text', text: '' },
       { t: 'search', cat: '2000,2040' },

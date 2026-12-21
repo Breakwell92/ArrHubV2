@@ -147,3 +147,21 @@ it("preselects the media type's default quality profile from the settings", asyn
   // Not just the first profile.
   expect(quality.options[0]?.value).not.toBe(defaultQualityProfiles.film);
 });
+
+it('finds only what belongs in the section it adds to', async () => {
+  const names = (wrapper: Awaited<ReturnType<typeof openApp>>['wrapper']) =>
+    results(wrapper).map((result) => result.text());
+  // Every description in the mock has an "a", so this finds them all.
+  const films = await openApp('/films/add?q=a');
+  await waitFor(() => results(films.wrapper).length > 0);
+  expect(films.wrapper.get('h1').text()).toBe('Add a film');
+  expect(names(films.wrapper).some((text) => text.includes('Spirited Away'))).toBe(true);
+  expect(names(films.wrapper).some((text) => text.includes('Look Back'))).toBe(true);
+  expect(names(films.wrapper).some((text) => text.includes('Dandadan'))).toBe(false);
+  unmount?.();
+
+  const { wrapper } = await openApp('/tv/add?q=a');
+  await waitFor(() => results(wrapper).length > 0);
+  expect(names(wrapper).some((text) => text.includes('Dandadan'))).toBe(true);
+  expect(names(wrapper).some((text) => text.includes('Look Back'))).toBe(false);
+});

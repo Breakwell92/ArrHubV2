@@ -745,9 +745,12 @@ export class SearchOrchestrator {
   ): Release {
     const seasons = new Set(match.matches ? match.episodes.map(({ seasonId }) => seasonId) : []);
     const [seasonId] = seasons.size === 1 ? seasons : [];
+    // A game's release that names no platform is for the one searched for, as only that platform's
+    // categories were asked. The import files it under that platform.
+    const platform = match.matches && parsed.platform === undefined ? item.platform : undefined;
     return this.#deps.store.releases.record({
       ...result,
-      parsed,
+      parsed: platform === undefined ? parsed : { ...parsed, platform },
       ...(match.matches && { titleId: item.title.id }),
       ...(seasonId && { seasonId }),
     });
@@ -817,7 +820,11 @@ export class SearchOrchestrator {
     const module =
       modules.get(title.mediaType) ??
       fail('unsupported', `Searching for ${title.mediaType} is not built yet`);
-    const item = this.#itemOf(title);
+    // A game's search is for the platform chosen, if one was.
+    const item = {
+      ...this.#itemOf(title),
+      ...(target.platform !== undefined && { platform: target.platform }),
+    };
     return { item, module, scope: this.#scopeOf(target, item) };
   }
 

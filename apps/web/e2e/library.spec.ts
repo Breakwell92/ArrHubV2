@@ -2,16 +2,11 @@ import { expect, type Page, test } from '@playwright/test';
 
 const isPhone = () => test.info().project.name === 'phone';
 
-/** Picks a filter: from its dropdown on a phone, from its pills on a desktop. */
-const pickFilter = async (page: Page, filter: string, choice: string) => {
-  if (isPhone()) {
-    const dropdown = page.getByRole('combobox', { name: filter });
-    await dropdown.click();
-    await page.getByRole('option', { name: choice, exact: true }).click();
-    await expect(dropdown).toHaveText(choice);
-  } else {
-    await page.getByRole('group', { name: filter }).getByText(choice, { exact: true }).click();
-  }
+/** Picks from the sort or the filter menu. */
+const pick = async (page: Page, menu: 'Sort' | 'Filter by status', choice: string) => {
+  await page.getByRole('button', { name: new RegExp(`^${menu}:`) }).click();
+  await page.getByRole('menuitemradio', { name: choice, exact: true }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
 };
 
 const titles = (page: Page) => page.getByRole('list', { name: 'Titles' }).getByRole('listitem');
@@ -23,38 +18,67 @@ const noSideScroll = async (page: Page) => {
   expect(overflow, page.url()).toBe(0);
 };
 
-test('browses the library by type and status, as posters or a list', async ({ page }) => {
-  await page.goto('/library');
-  await expect(titles(page).first()).toBeVisible();
-  const all = await titles(page).count();
+test('keeps films and TV shows apart, each with its own sort and filter', async ({ page }) => {
+  await page.goto('/films');
+  await expect(page.getByRole('searchbox')).toHaveAttribute('placeholder', 'Filter 5 films…');
+  // An anime film is with the films, and an anime series with the shows.
+  await expect(titles(page).filter({ hasText: 'Look Back' })).toHaveCount(1);
+  await expect(titles(page).filter({ hasText: 'Dandadan' })).toHaveCount(0);
 
-  await pickFilter(page, 'Media type', 'Anime');
-  await expect(page).toHaveURL(/type=anime/);
-  await expect.poll(() => titles(page).count()).toBeLessThan(all);
-  for (const text of await titles(page).allTextContents()) expect(text).toContain('Anime');
+  await pick(page, 'Sort', 'Year');
+  await pick(page, 'Filter by status', 'Wanted');
+  await expect(page.getByRole('button', { name: 'Filter by status: Wanted' })).toBeVisible();
+  for (const text of await titles(page).allTextContents()) expect(text).toContain('Wanted');
 
-  await pickFilter(page, 'Status', 'Downloaded');
-  await expect(page).toHaveURL(/status=downloaded/);
-  await expect(titles(page).first()).toContainText('Downloaded');
+  const main = page.getByRole('navigation', { name: 'Main' });
+  await main.getByRole('link', { name: 'TV shows' }).click();
+  await expect(page).toHaveURL('/tv');
+  await expect(page.getByRole('searchbox')).toHaveAttribute('placeholder', 'Filter 5 shows…');
+  await expect(titles(page).filter({ hasText: 'Dandadan' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Filter by status: All' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.goto('/films');
+  await expect(page.getByRole('button', { name: 'Sort: Year' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filter by status: Wanted' })).toBeVisible();
+});
+
+test('shows posters or a list, and clears a filter that matches nothing', async ({ page }) => {
+  await page.goto('/films');
+  await expect(titles(page)).toHaveCount(5);
+  await pick(page, 'Sort', 'List');
   await expect(titles(page).first().getByRole('link')).toBeVisible();
   await noSideScroll(page);
 
-  // On a phone the pills are folded away, and on a desktop the dropdowns are.
-  await expect(page.getByRole('group', { name: 'Status' })).toBeVisible({ visible: !isPhone() });
-  await expect(page.getByRole('combobox', { name: 'Status' })).toBeVisible({ visible: isPhone() });
-
-  await page.getByRole('searchbox', { name: 'Search the library' }).fill('nothing like this');
+  await page.getByRole('searchbox', { name: 'Filter films by name' }).fill('nothing like this');
   await expect(page.getByText('Nothing matches')).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await expect.poll(() => titles(page).count()).toBe(all);
+  await expect(titles(page)).toHaveCount(5);
 });
 
-test('opens a series, changes its monitoring, and goes back to the same filters', async ({
-  page,
-}) => {
-  await page.goto('/library?type=series');
+test('keeps the round button on a phone clear of the last row and the bar', async ({ page }) => {
+  test.skip(!isPhone(), 'A desktop has the button beside the heading');
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.goto('/films');
+  await expect(titles(page)).toHaveCount(5);
+  await titles(page).last().scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+  const button = await page.getByRole('link', { name: 'Add a film' }).boundingBox();
+  const last = await titles(page).last().boundingBox();
+  const bar = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+  if (!button || !last || !bar) throw new Error('something is not on the screen');
+  expect(last.y + last.height).toBeLessThanOrEqual(button.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y);
+});
+
+test('leads the old library address to the films', async ({ page }) => {
+  await page.goto('/library');
+  await expect(page).toHaveURL('/films');
+});
+
+test('opens a series, changes its monitoring, and goes back to the shows', async ({ page }) => {
+  await page.goto('/tv');
   await page.getByRole('link', { name: /Severance/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Severance');
   await expect(page).toHaveTitle('Severance · ArrHub');
@@ -78,14 +102,14 @@ test('opens a series, changes its monitoring, and goes back to the same filters'
   );
   await noSideScroll(page);
 
-  await page.getByRole('button', { name: 'Library' }).click();
-  await expect(page).toHaveURL(/\/library\?type=series$/);
+  await page.getByRole('button', { name: 'TV shows' }).click();
+  await expect(page).toHaveURL('/tv');
 });
 
 test('adds a title and opens it', async ({ page }) => {
-  await page.goto('/library');
-  await page.getByRole('link', { name: 'Add title' }).first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Add a title');
+  await page.goto('/tv');
+  await page.getByRole('link', { name: 'Add a TV show' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Add a TV show');
 
   await page.getByRole('searchbox').fill('bear');
   await page.getByRole('button', { name: 'Add The Bear' }).click();
@@ -100,8 +124,8 @@ test('adds a title and opens it', async ({ page }) => {
   // A reload would start the mock again, so this stays in the app.
   await page
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: /^Library/ })
+    .getByRole('link', { name: 'TV shows' })
     .click();
-  await page.getByRole('searchbox', { name: 'Search the library' }).fill('bear');
+  await page.getByRole('searchbox', { name: 'Filter shows by name' }).fill('bear');
   await expect(titles(page)).toHaveCount(1);
 });

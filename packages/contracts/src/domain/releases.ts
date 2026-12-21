@@ -8,7 +8,7 @@ import {
 } from './common.js';
 import { IndexerIdSchema, ReleaseIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
 import { UniqueLanguageCodesSchema } from './language.js';
-import { GamePlatformSchema } from './media.js';
+import { GamePlatformSchema, GameRegionSchema } from './media.js';
 import { ParsedMusicSchema } from './music.js';
 
 const uniqueNumbers = (min: number) =>
@@ -17,6 +17,19 @@ const uniqueNumbers = (min: number) =>
       ctx.addIssue({ code: 'custom', message: 'values must be unique' });
     }
   });
+
+/** What a game release's name says beyond its title, platform and languages. Games only. */
+export const ParsedGameReleaseSchema = z.strictObject({
+  // As the name gives them, such as EUR and USA, in order. Empty when it names none.
+  regions: z.array(GameRegionSchema),
+  // The game's version or build as written, without the v, such as 1.0.2.
+  version: z.string().min(1).optional(),
+  // Only an update or patch for the game, not the game itself.
+  update: z.boolean(),
+  // Only downloadable content for the game, not the game itself.
+  dlc: z.boolean(),
+});
+export type ParsedGameRelease = z.infer<typeof ParsedGameReleaseSchema>;
 
 export const ParsedReleaseSchema = z
   .strictObject({
@@ -51,6 +64,7 @@ export const ParsedReleaseSchema = z
     languageTokens: z.array(z.string().min(1)),
     edition: z.string().min(1).optional(),
     platform: GamePlatformSchema.optional(),
+    game: ParsedGameReleaseSchema.optional(),
     // The artist and the audio encoding. Music only.
     music: ParsedMusicSchema.optional(),
     audioChannels: z.number().int().min(0).optional(),

@@ -13,6 +13,11 @@ export type IndexerQuery = {
   mediaType: MediaType;
   /** For games. Only categories mapped to this platform are searched. */
   platform?: GamePlatform;
+  /**
+   * The indexer's own category ids to search, in place of those its definition maps to the media
+   * type and platform. For a category map changed in the settings, so only for one indexer.
+   */
+  categories?: readonly number[];
 } & (
   | { kind: 'text'; text: string }
   | { kind: 'film'; title: string; year?: number; externalIds?: ExternalIds }

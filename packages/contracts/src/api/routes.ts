@@ -6,6 +6,7 @@ import { chatRoutes } from './chat.js';
 import { eventRoutes } from './events.js';
 import { healthRoutes } from './health.js';
 import { copyRoutes, fileRoutes } from './files.js';
+import { gameRoutes } from './games.js';
 import { indexerRoutes } from './indexers.js';
 import { languageRoutes } from './language.js';
 import { calendarRoutes, libraryRoutes } from './library.js';
@@ -26,6 +27,7 @@ export const routes = {
   pairing: pairingRoutes,
   devices: deviceRoutes,
   library: libraryRoutes,
+  games: gameRoutes,
   calendar: calendarRoutes,
   metadata: metadataRoutes,
   discovery: discoveryRoutes,

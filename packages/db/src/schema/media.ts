@@ -6,6 +6,7 @@ import type {
   MediaType,
   QualityProfileId,
   SeasonId,
+  TitleFormat,
   TitleId,
 } from '@arrhub/contracts';
 import { sql } from 'drizzle-orm';
@@ -26,6 +27,7 @@ export const titles = sqliteTable(
   {
     id: text('id').$type<TitleId>().primaryKey().notNull(),
     mediaType: text('media_type').$type<MediaType>().notNull(),
+    format: text('format').$type<TitleFormat>(),
     title: text('title').notNull(),
     sortTitle: text('sort_title'),
     originalTitle: text('original_title'),

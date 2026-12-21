@@ -84,7 +84,13 @@ export function withKeywords(
 
 /** The site's categories for the query's media type and platform. */
 function matchingCategories(query: IndexerQuery, { categories }: CardigannDefinition): string[] {
-  const { mediaType, platform, kind } = query;
+  const { mediaType, platform, kind, categories: chosen } = query;
+  // Chosen for this indexer, such as a game category map changed in the settings.
+  if (chosen !== undefined) {
+    return categories
+      .filter(({ category }) => chosen.includes(category.id))
+      .map(({ siteId }) => siteId);
+  }
   return categories
     .filter(
       ({ category: { mediaTypes, platforms } }) =>

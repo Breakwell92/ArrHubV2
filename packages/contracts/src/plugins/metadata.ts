@@ -2,8 +2,10 @@ import { z } from 'zod';
 import {
   EpisodeSchema,
   GamePlatformSchema,
+  GameRegionSchema,
   NonEmptyStringSchema,
   SeasonSchema,
+  TitleFormatSchema,
   TitleSchema,
   type AlbumType,
   type ExternalIds,
@@ -38,7 +40,7 @@ const catalogueFields = TitleSchema.pick({
 
 /** A title as a provider describes it, which may not be in the library. */
 export const MetadataTitleSchema = catalogueFields.extend({
-  format: z.enum(['tv', 'movie', 'ova', 'ona', 'special']).optional(),
+  format: TitleFormatSchema.optional(),
   episodeCount: z.number().int().min(0).optional(),
   studios: z.array(NonEmptyStringSchema).optional(),
   relations: z
@@ -220,22 +222,6 @@ export const canDescribe = (value: unknown): value is MetadataDescriber =>
  * of games has these, so they come from their own method, as details and people do, and
  * `MetadataTitle` stays the same for every media type.
  */
-
-/** Where a game was released. `other` is a region ArrHub doesn't list. */
-export const GameRegionSchema = z.enum([
-  'europe',
-  'north_america',
-  'australia',
-  'new_zealand',
-  'japan',
-  'china',
-  'asia',
-  'worldwide',
-  'korea',
-  'brazil',
-  'other',
-]);
-export type GameRegion = z.infer<typeof GameRegionSchema>;
 
 /** How exact a release date is. A quarter or a year is all a provider knows of some. */
 export const GameDatePrecisionSchema = z.enum(['day', 'month', 'quarter', 'year', 'unknown']);

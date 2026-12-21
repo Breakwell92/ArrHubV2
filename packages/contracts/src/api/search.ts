@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   EpisodeIdSchema,
+  GamePlatformSchema,
   GrabSchema,
   IndexerIdSchema,
   LanguageMatchSchema,
@@ -16,11 +17,15 @@ import {
 } from '../domain/index.js';
 import { defineRoute } from './route.js';
 
-/** What to search for: a whole title, one season (as a pack), or one episode. */
+/**
+ * What to search for: a whole title, one season (as a pack), or one episode. For a game, `platform`
+ * is the one to search for; left out, every wanted platform that has no file yet.
+ */
 export const SearchTargetSchema = z.strictObject({
   titleId: TitleIdSchema,
   seasonId: SeasonIdSchema.optional(),
   episodeId: EpisodeIdSchema.optional(),
+  platform: GamePlatformSchema.optional(),
 });
 export type SearchTarget = z.infer<typeof SearchTargetSchema>;
 

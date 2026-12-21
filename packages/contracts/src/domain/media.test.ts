@@ -3,6 +3,7 @@ import {
   EpisodeSchema,
   ExternalIdsSchema,
   GamePlatformSchema,
+  librarySectionOf,
   MediaTypeSchema,
   SeasonSchema,
   TitleSchema,
@@ -152,5 +153,19 @@ describe('GamePlatformSchema', () => {
     expect(GamePlatformSchema.safeParse('playstation').success).toBe(false);
     expect(GamePlatformSchema.safeParse('android').success).toBe(false);
     expect(GamePlatformSchema.safeParse('nintendo_switch').success).toBe(false);
+  });
+});
+
+describe('librarySectionOf', () => {
+  it('puts an anime film with the films, and any other anime with TV', () => {
+    expect(librarySectionOf({ mediaType: 'film' })).toBe('films');
+    expect(librarySectionOf({ mediaType: 'series' })).toBe('tv');
+    expect(librarySectionOf({ mediaType: 'anime', format: 'movie' })).toBe('films');
+    for (const format of ['tv', 'ova', 'ona', 'special'] as const) {
+      expect(librarySectionOf({ mediaType: 'anime', format })).toBe('tv');
+    }
+    // Until AniList has said what it is.
+    expect(librarySectionOf({ mediaType: 'anime' })).toBe('tv');
+    expect(librarySectionOf({ mediaType: 'music' })).toBeUndefined();
   });
 });

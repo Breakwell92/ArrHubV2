@@ -2,7 +2,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LanguageCodeSchema, PluginError } from '@arrhub/contracts';
+import {
+  IndexerIdSchema,
+  InfoHashSchema,
+  LanguageCodeSchema,
+  PluginError,
+} from '@arrhub/contracts';
 import type {
   LibraryTitle,
   LibraryTitleDetail,
@@ -303,8 +308,9 @@ describe('adding a film', () => {
   it('leaves other media types to their own modules', async () => {
     const { add, registry } = await start();
     expect(registry?.mediaTypes.get('film')?.id).toBe('film');
+    // The games module answers, and without IGDB keys it can't look the game up.
     const game = await add({ mediaType: 'game', externalIds: { igdb: '1535' } });
-    expect(game.status).toBe(501);
+    expect(game.status).toBe(503);
   });
 });
 
@@ -315,14 +321,6 @@ describe('the library', () => {
       (await server.add({ mediaType: 'film', externalIds, monitored })).body as LibraryTitleDetail;
     const theMatrix = await film({ tmdb: '603' });
     const theHeat = await film({ tmdb: '949' }, false);
-    server.database.titles.create({
-      mediaType: 'game',
-      title: 'Death Note',
-      externalIds: { igdb: '1535' },
-      alternativeTitles: [],
-      monitored: true,
-      waitForMatch: false,
-    });
     return { ...server, theMatrix, theHeat };
   };
   const namesOf = ({ body }: { body: unknown }) =>
@@ -339,7 +337,7 @@ describe('the library', () => {
 
     const all = await send('GET', '/api/library');
     expect(all.status).toBe(200);
-    // By sort title, so The Matrix comes after Heat. Games have no module yet.
+    // By sort title, so The Matrix comes after Heat.
     expect(namesOf(all)).toEqual(['Heat', 'The Matrix']);
     expect((all.body as { total: number }).total).toBe(2);
     expect(all.text).not.toContain('tmdb.org');
@@ -356,6 +354,61 @@ describe('the library', () => {
     expect(namesOf(await send('GET', '/api/library?sort=-year&pageSize=1&page=2'))).toEqual([
       'Heat',
     ]);
+  });
+
+  it('filters by monitoring, and by what is in the queue', async () => {
+    const { send, database, theMatrix, theHeat } = await filled();
+    database.titles.update(theHeat.id, { monitored: false });
+    expect(namesOf(await send('GET', '/api/library?monitored=false'))).toEqual(['Heat']);
+    expect(namesOf(await send('GET', '/api/library?downloading=true'))).toEqual([]);
+
+    const releaseName = 'The.Matrix.1999.1080p';
+    const infoHash = InfoHashSchema.parse('a'.repeat(40));
+    const release = database.releases.record({
+      parsed: {
+        rawTitle: releaseName,
+        alternativeTitles: [],
+        seasons: [],
+        episodes: [],
+        absoluteEpisodes: [],
+        complete: false,
+        audioLanguages: [],
+        subtitleLanguages: [],
+        languageTokens: [],
+        proper: false,
+        repack: false,
+      },
+      titleId: theMatrix.id,
+      releaseName,
+      indexerId: IndexerIdSchema.parse('0b5c3a52-8d0c-4c4e-9f0e-3c6d3f2b1a01'),
+      downloadUrl: `magnet:?xt=urn:btih:${infoHash}`,
+      infoHash,
+      sizeBytes: 1,
+      categories: [2000],
+      attributes: {},
+    });
+    const grab = database.grabs.create({
+      titleId: theMatrix.id,
+      releaseId: release.id,
+      magnetUri: `magnet:?xt=urn:btih:${infoHash}`,
+      infoHash,
+      status: 'grabbed',
+    });
+    const item = database.downloads.create({
+      grabId: grab.id,
+      titleId: theMatrix.id,
+      releaseId: release.id,
+      infoHash,
+      torrentName: releaseName,
+      sizeBytes: 1,
+      downloadedBytes: 0,
+      progress: 0,
+      status: 'downloading',
+    });
+    expect(namesOf(await send('GET', '/api/library?downloading=true'))).toEqual(['The Matrix']);
+    expect(namesOf(await send('GET', '/api/library?downloading=false'))).toEqual(['Heat']);
+    database.downloads.update(item.id, { status: 'imported' });
+    expect(namesOf(await send('GET', '/api/library?downloading=true'))).toEqual([]);
   });
 
   it('gets a film with its files', async () => {

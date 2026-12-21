@@ -4,7 +4,8 @@ import { ChevronRightIcon } from '@lucide/vue';
 import { RouterLink } from 'vue-router';
 import { mediaTypeLabels } from './format';
 import PosterImage from './PosterImage.vue';
-import StatusBadge from './StatusBadge.vue';
+import StateIcon from './StateIcon.vue';
+import { titleStateOf, titleStates } from './title-state';
 
 /** A row in the list view. */
 defineProps<{ title: LibraryTitle }>();
@@ -22,7 +23,10 @@ defineProps<{ title: LibraryTitle }>();
         <span>{{
           [title.year, mediaTypeLabels[title.mediaType]].filter(Boolean).join(' · ')
         }}</span>
-        <StatusBadge :status="title.status" />
+        <span class="flex items-center gap-1">
+          <StateIcon :title />
+          {{ titleStates[titleStateOf(title)].label }}
+        </span>
       </span>
     </span>
     <ChevronRightIcon class="size-4 shrink-0 text-faint-foreground" aria-hidden="true" />

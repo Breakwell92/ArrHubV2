@@ -18,6 +18,7 @@ import type {
   LanguageStagePlugin,
   LanguageVerdict,
   IndexerResult,
+  MediaTypeModule,
   ParsedRelease,
   QualityProfile,
   Release,
@@ -217,6 +218,7 @@ const setUp = (
     vpn?: boolean;
     failing?: boolean;
     language?: LanguagePort;
+    module?: MediaTypeModule;
   } = {},
 ) => {
   const store = new MemoryStore();
@@ -234,11 +236,11 @@ const setUp = (
     failing.fail('search', new PluginError('unreachable', 'no answer within 60s'));
     providers.push(failing);
   }
-  const module = createFakeMediaTypeModule({ parser });
+  const module = options.module ?? createFakeMediaTypeModule({ parser });
   const vpnChecks: number[] = [];
   const held: string[] = [];
   const orchestrator = new SearchOrchestrator({
-    modules: { get: (id) => (id === 'film' ? module : undefined), list: () => [module] },
+    modules: { get: (id) => (id === module.id ? module : undefined), list: () => [module] },
     indexers: { list: () => providers },
     fanOut,
     store,
@@ -382,6 +384,38 @@ describe('interactive search', () => {
     const film = ok.addFilm();
     expect(await grabs.automatic({ titleId: film.id })).toMatchObject({ outcome: 'grabbed' });
     expect(kept).toEqual([expect.stringMatching(/^take /)]);
+  });
+});
+
+describe('a game search', () => {
+  it('searches the platform chosen, and files a release without one under it', async () => {
+    const queried: (string | undefined)[] = [];
+    const module = createFakeMediaTypeModule({
+      id: 'game',
+      parser,
+      buildQueries: (item) => {
+        queried.push(item.platform);
+        const { platform } = item;
+        return [
+          {
+            mediaType: 'game',
+            kind: 'text',
+            text: item.title.title,
+            ...(platform !== undefined && { platform }),
+          },
+        ];
+      },
+    });
+    const { store, orchestrator } = setUp({ module });
+    const game = store.addFilm({ mediaType: 'game', externalIds: { igdb: '1942' } });
+    const { id } = orchestrator.startInteractive({ titleId: game.id, platform: 'switch' });
+    await settle(orchestrator, id);
+    expect(queried).toEqual(['switch']);
+    const platforms = (name: string) =>
+      store.releaseRows.find((release) => release.releaseName === name)?.parsed.platform;
+    expect(platforms('Heat.1995.1080p.BluRay-GRP')).toBe('switch');
+    // Not the game, so not said to be for its platform.
+    expect(platforms('Cold.1995.1080p.BluRay-GRP')).toBeUndefined();
   });
 });
 

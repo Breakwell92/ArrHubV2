@@ -150,7 +150,7 @@ it('removes the title from its menu, then says so in the library', async () => {
   );
   confirm?.click();
 
-  await waitFor(() => router.currentRoute.value.path === '/library');
+  await waitFor(() => router.currentRoute.value.path === '/tv');
   await waitFor(() =>
     document
       .querySelector('[data-testid="announcement"]')
@@ -158,4 +158,17 @@ it('removes the title from its menu, then says so in the library', async () => {
   );
   const { items } = await api.library.list({ query: { search: 'Severance' } });
   expect(items.some((title) => title.title === 'Severance')).toBe(false);
+});
+
+it.each([
+  ['Dune: Part Two', 'Films', '/films'],
+  // An anime film, and an anime series.
+  ['Look Back', 'Films', '/films'],
+  ['Dandadan', 'TV shows', '/tv'],
+])('marks %s as part of %s, and goes back there', async (name, label, path) => {
+  const { wrapper, router } = await openTitle(name);
+  expect(wrapper.get('[aria-current="page"]').text()).toBe(label);
+  const back = wrapper.findAll('main button').find((button) => button.text() === label);
+  await back?.trigger('click');
+  await waitFor(() => router.currentRoute.value.path === path);
 });

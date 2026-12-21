@@ -13,6 +13,7 @@ import { defineRoute } from './route.js';
 /** Something that can be added. `library` is there when it already was. */
 export const MetadataResultSchema = TitleSchema.pick({
   mediaType: true,
+  format: true,
   externalIds: true,
   title: true,
   year: true,

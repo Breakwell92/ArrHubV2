@@ -162,6 +162,19 @@ describe('adding an anime', () => {
     expect(numbers(await added({ externalIds: { anilist: '21519' } }))).toEqual([[1, 1, 1]]);
   });
 
+  it('lists a film with the films, and the rest with TV', async () => {
+    const { added, send } = await start();
+    const film = await added({ externalIds: { anilist: '21519' } });
+    const show = await added();
+    expect(film.format).toBe('movie');
+    const idsIn = async (section: string) =>
+      (
+        (await send('GET', `/api/library?section=${section}`)).body as { items: LibraryTitle[] }
+      ).items.map(({ id }) => id);
+    expect(await idsIn('films')).toEqual([film.id]);
+    expect(await idsIn('tv')).toEqual([show.id]);
+  });
+
   it('keeps the language preference given, else the anime default in the settings', async () => {
     const { added, database, send } = await start();
     const own = await added({ languagePreference: 'original_preferred' });
@@ -239,6 +252,15 @@ describe('refreshing episodes', () => {
     ];
     await refreshAnime(database, metadata, anime);
     expect(database.episodes.listByTitle(anime.id).map((e) => e.absoluteNumber)).toEqual([4, 5, 6]);
+  });
+
+  it('learns the format of one added before formats were kept', async () => {
+    const { database, metadata, added } = await start();
+    const film = await added({ externalIds: { anilist: '21519' } });
+    const old = database.titles.update(film.id, { format: null });
+    expect(old?.format).toBeUndefined();
+    if (old) await refreshAnime(database, metadata, old);
+    expect(database.titles.get(film.id)?.format).toBe('movie');
   });
 
   it('runs as a job for every anime', async () => {
