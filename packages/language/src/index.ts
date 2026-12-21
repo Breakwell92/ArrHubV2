@@ -16,3 +16,10 @@ export { matchesPreference } from './preference-match/preference-match.js';
 export type { PreferenceMatch, VerdictLanguages } from './preference-match/preference-match.js';
 export { disagreeingStages, mergeSignals } from './verdict/merge.js';
 export * from './preferences/index.js';
+export { IndexerMetadataStage } from './stages/details/details-stage.js';
+export type {
+  DetailsProvider,
+  IndexerMetadataStageOptions,
+} from './stages/details/details-stage.js';
+export * from './stages/name/index.js';
+export * from './stages/filelist/index.js';

@@ -13,7 +13,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "data"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -21,9 +22,11 @@
     "test": "vitest run --root ../.. --project @arrhub/language"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@arrhub/db": "workspace:*"
+    "@arrhub/db": "workspace:*",
+    "@arrhub/parser": "workspace:*"
   }
 }

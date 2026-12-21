@@ -1,0 +1,100 @@
+{
+  "about": "How some public anime release groups usually release, for the release name stage. It is used only when the name itself says nothing about audio, and agreeing with the name raises confidence a little. audio is original, original+en or en. confidence is a guess at how often the habit holds, kept modest. Edit this file and restart; no code change is needed.",
+  "groups": [
+    {
+      "name": "SubsPlease",
+      "audio": "original",
+      "subtitles": ["en"],
+      "confidence": 0.8,
+      "note": "Simulcast rips with English subtitles. Dubs are not their releases."
+    },
+    {
+      "name": "HorribleSubs",
+      "audio": "original",
+      "subtitles": ["en"],
+      "confidence": 0.8,
+      "note": "Simulcast rips with English subtitles. Stopped in 2020."
+    },
+    {
+      "name": "ASW",
+      "audio": "original",
+      "subtitles": ["en"],
+      "confidence": 0.75,
+      "note": "Small encodes of simulcast rips."
+    },
+    {
+      "name": "Erai-raws",
+      "audio": "original",
+      "confidence": 0.7,
+      "note": "Mostly subbed simulcasts with many subtitle tracks. Dubs say so in the name."
+    },
+    {
+      "name": "Tsundere-Raws",
+      "audio": "original",
+      "subtitles": ["fr"],
+      "confidence": 0.7,
+      "note": "French simulcast rips (VOSTFR). MULTi releases say so in the name."
+    },
+    {
+      "name": "Ohys-Raws",
+      "audio": "original",
+      "confidence": 0.8,
+      "note": "Japanese TV raws without subtitles."
+    },
+    {
+      "name": "Leopard-Raws",
+      "audio": "original",
+      "confidence": 0.8,
+      "note": "Japanese TV raws without subtitles."
+    },
+    {
+      "name": "Moozzi2",
+      "audio": "original",
+      "confidence": 0.75,
+      "note": "Japanese Blu-ray raws."
+    },
+    {
+      "name": "Judas",
+      "audio": "original",
+      "subtitles": ["en"],
+      "confidence": 0.6,
+      "note": "Mostly subbed. Their dual audio releases say Dual-Audio."
+    },
+    {
+      "name": "EMBER",
+      "audio": "original",
+      "confidence": 0.6,
+      "note": "Mostly subbed. Their dual audio releases say Dual Audio."
+    },
+    {
+      "name": "FckDubs",
+      "audio": "original",
+      "confidence": 0.8,
+      "note": "The name says it: Japanese audio only."
+    },
+    {
+      "name": "Yameii",
+      "audio": "en",
+      "confidence": 0.7,
+      "note": "English dub rips of simulcasts, usually named [English Dub]."
+    },
+    {
+      "name": "Golumpa",
+      "audio": "original+en",
+      "confidence": 0.65,
+      "note": "Dual audio releases of dubbed series."
+    },
+    {
+      "name": "KaiDubs",
+      "audio": "original+en",
+      "confidence": 0.65,
+      "note": "Dual audio releases."
+    },
+    {
+      "name": "Kametsu",
+      "audio": "original+en",
+      "confidence": 0.6,
+      "note": "Blu-ray remuxes, mostly dual audio."
+    }
+  ]
+}

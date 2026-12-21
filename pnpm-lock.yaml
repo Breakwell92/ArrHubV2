@@ -475,10 +475,16 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@arrhub/db':
         specifier: workspace:*
         version: link:../db
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
 
   packages/mcp:
     dependencies:
