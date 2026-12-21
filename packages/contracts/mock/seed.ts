@@ -87,6 +87,128 @@ export const createSeed = (now: Date) => {
   const japaneseOnly = (confidence: number, stage = 'downloaded_file_check') =>
     verdict(['ja'], ['en'], confidence, stage, 'Japanese audio with English subtitles', ago(30));
 
+  /** A verdict from several stages' signals: `[stage, audio, subtitles, confidence, reason, evidence]`. */
+  const judged = (
+    decidingStage: string,
+    signals: [string, string[], string[], number, string, string][],
+    hours = 1,
+  ) => {
+    const checkedAt = ago(hours);
+    const all = signals.map(
+      ([stage, audioLanguages, subtitleLanguages, confidence, reason, evidence]) => ({
+        stage,
+        audioLanguages,
+        subtitleLanguages,
+        confidence,
+        reasons: [reason],
+        evidence,
+        checkedAt,
+      }),
+    );
+    const deciding = all.find((signal) => signal.stage === decidingStage) ?? all[0];
+    if (!deciding) throw new Error('a verdict needs a signal');
+    const { audioLanguages, subtitleLanguages, confidence, reasons } = deciding;
+    return {
+      audioLanguages,
+      subtitleLanguages,
+      confidence,
+      decidingStage,
+      reasons,
+      signals: all,
+      checkedAt,
+    };
+  };
+  // Frieren wants English audio. One verdict for each kind of badge the search screen shows.
+  const frierenVerdicts = {
+    dual: judged('indexer_metadata', [
+      [
+        'release_name',
+        ['en', 'ja'],
+        ['en'],
+        0.8,
+        'The name says Dual-Audio and Eng-Subs',
+        'Dual-Audio, Eng-Subs',
+      ],
+      [
+        'indexer_metadata',
+        ['en', 'ja'],
+        ['en'],
+        0.94,
+        'The details page lists English and Japanese audio',
+        'Audio: English, Japanese. Subtitles: English',
+      ],
+    ]),
+    dub: judged('release_name', [
+      ['release_name', ['en'], [], 0.97, 'The name says English Dub', 'English Dub'],
+    ]),
+    unsure: judged('ai_judge', [
+      [
+        'release_name',
+        ['en', 'ja'],
+        [],
+        0.45,
+        'The name says Dual-Audio, but FakeSubs has been wrong 9 times in 11',
+        'Dual-Audio',
+      ],
+      [
+        'file_list',
+        ['ja'],
+        ['en'],
+        0.55,
+        'One video file, with no second audio file or dub folder',
+        'Frieren - 06 [1080p].mkv (1.2 GB), Frieren - 06.eng.ass',
+      ],
+      [
+        'ai_judge',
+        ['ja'],
+        ['en'],
+        0.62,
+        'The name and the file list disagree. Most likely Japanese audio with English subtitles',
+        'Release name, file list and the group record',
+      ],
+    ]),
+    subtitles: judged('indexer_metadata', [
+      [
+        'release_name',
+        ['ja'],
+        ['en'],
+        0.85,
+        'SubsPlease releases are Japanese audio with English subtitles',
+        'SubsPlease, English-translated',
+      ],
+      [
+        'indexer_metadata',
+        ['ja'],
+        ['en'],
+        0.93,
+        'The details page lists Japanese audio and English subtitles',
+        'Audio: Japanese. Subtitles: English',
+      ],
+    ]),
+    remux: judged('release_name', [
+      ['release_name', ['en', 'ja'], [], 0.86, 'The name says DUAL', 'DUAL'],
+    ]),
+    raw: judged('release_name', [
+      [
+        'release_name',
+        ['ja'],
+        [],
+        0.9,
+        'The name says RAW: Japanese audio and no subtitles',
+        'RAW',
+      ],
+    ]),
+  };
+  /** Each judged release's verdict, and how it meets the title's preference. */
+  const judgements = new Map<number, { verdict: object; languageMatch: string }>([
+    [1, { verdict: frierenVerdicts.dual, languageMatch: 'match' }],
+    [2, { verdict: frierenVerdicts.dub, languageMatch: 'match' }],
+    [3, { verdict: frierenVerdicts.unsure, languageMatch: 'no_match' }],
+    [4, { verdict: frierenVerdicts.subtitles, languageMatch: 'no_match' }],
+    [5, { verdict: frierenVerdicts.remux, languageMatch: 'match' }],
+    [10, { verdict: frierenVerdicts.raw, languageMatch: 'no_match' }],
+  ]);
+
   const film = (
     number: number,
     title: string,
@@ -345,6 +467,7 @@ export const createSeed = (now: Date) => {
     leechers: Math.round(seeders / 8),
     publishDate: ago(number * 5),
     createdAt: ago(1),
+    ...judgements.get(number),
   });
   const frieren = { title: 'Frieren', seasons: [1], episodes: [6], resolution: 1080 };
   const releases = z.array(SearchReleaseSchema).parse([
@@ -447,6 +570,14 @@ export const createSeed = (now: Date) => {
       releaseGroup: 'Judas',
       audioLanguages: ['en', 'ja'],
     }),
+    release(10, 7, 'Sousou no Frieren - 06 RAW (BD 1080p x264 FLAC)', 6, 1.6, 95, {
+      ...frieren,
+      seasons: [],
+      episodes: [],
+      absoluteEpisodes: [6],
+      quality: 'Bluray-1080p',
+      audioLanguages: ['ja'],
+    }),
   ]);
   const findRelease = (number: number) => {
     const found = releases.find((entry) => entry.id === id('release', number));
@@ -477,30 +608,19 @@ export const createSeed = (now: Date) => {
     entries: z
       .array(ShortlistEntrySchema)
       .parse([
-        entry(
-          1,
-          92,
-          'Real dual audio from a group with a good record',
-          true,
-          english(0.94, 'release_name'),
-        ),
-        entry(
-          2,
-          85,
-          'English dub',
-          true,
-          verdict(['en'], [], 0.97, 'release_name', 'The name says English Dub', ago(1)),
-        ),
+        entry(1, 92, 'Real dual audio from a group with a good record', true, frierenVerdicts.dual),
+        entry(2, 85, 'English dub', true, frierenVerdicts.dub),
         entry(
           3,
           41,
           'Says Dual-Audio, but the file list has no English audio',
           false,
-          japaneseOnly(0.62, 'file_list'),
+          frierenVerdicts.unsure,
         ),
       ]),
     rejected: z.array(ShortlistRejectedSchema).parse([
       { releaseId: id('release', 4), code: 'language', reason: 'Wrong language' },
+      { releaseId: id('release', 10), code: 'language', reason: 'Japanese audio only' },
       { releaseId: id('release', 5), code: 'too_big', reason: 'Too big' },
     ]),
   };
@@ -536,14 +656,23 @@ export const createSeed = (now: Date) => {
       downloadBytesPerSecond: 9_000_000,
       etaSeconds: 224,
       seeders: 640,
+      pick: { pickedBy: 'rules', reason: 'Good quality and plenty of seeders' },
     }),
     // Its name promises English audio. The check after the download finds only Japanese.
     download(2, 7, 3, 0.7, 'downloading', {
       downloadBytesPerSecond: 4_000_000,
       etaSeconds: 90,
       seeders: 530,
+      pick: { pickedBy: 'user', reason: 'You grabbed it from an interactive search' },
     }),
-    download(3, 8, 9, 0.02, 'stalled', { seeders: 0 }),
+    download(3, 8, 9, 0.02, 'stalled', {
+      seeders: 0,
+      pick: {
+        pickedBy: 'ai',
+        reason:
+          'The only Dual-Audio release, from Judas, whose dual-audio claims nearly always hold',
+      },
+    }),
   ]);
 
   const attention = z.array(AttentionEntrySchema).parse([
@@ -722,6 +851,15 @@ export const createSeed = (now: Date) => {
     titles,
     releases,
     shortlist,
+    /** What the AI model says when it picks a release. Without one, the rules pick. */
+    aiPicks: [
+      {
+        releaseId: id('release', 1),
+        reason:
+          'Real dual audio from Judas, whose dual-audio claims held 41 times in 42, with the most seeders of the three',
+        confidence: 0.91,
+      },
+    ],
     searches: [] as Search[],
     queue,
     attention,

@@ -159,8 +159,21 @@ describe('the mock', () => {
     expect(done.entries.map((entry) => entry.releaseId)).toEqual(
       [1, 2, 3].map((n) => id('release', n)),
     );
-    expect(done.rejected.map(({ reason }) => reason).sort()).toEqual(['Too big', 'Wrong language']);
-    expect(done.pick).toMatchObject({ releaseId: id('release', 1), pickedBy: 'rules' });
+    expect(done.rejected.map(({ reason }) => reason).sort()).toEqual([
+      'Japanese audio only',
+      'Too big',
+      'Wrong language',
+    ]);
+    expect(done.pick).toMatchObject({ releaseId: id('release', 1), pickedBy: 'ai' });
+    const judged = done.releases.filter((release) => release.verdict);
+    expect(judged.map((release) => release.languageMatch).sort()).toEqual([
+      'match',
+      'match',
+      'match',
+      'no_match',
+      'no_match',
+      'no_match',
+    ]);
 
     const grab = await client.search.grab({ body: { searchId, releaseId: id('release', 1) } });
     const queue = await client.queue.list();

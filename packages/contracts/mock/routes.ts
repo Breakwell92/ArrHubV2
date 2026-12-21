@@ -374,7 +374,11 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
       grab: ({ body }) => {
         const search = find(state.searches, body.searchId);
         const release = find(search.releases, body.releaseId);
-        return simulation.grab(find(state.titles, search.titleId), release);
+        const pick =
+          search.pick?.releaseId === release.id
+            ? search.pick
+            : { pickedBy: 'user' as const, reason: "You chose it over V2's pick" };
+        return simulation.grab(find(state.titles, search.titleId), release, pick);
       },
     },
     queue: {

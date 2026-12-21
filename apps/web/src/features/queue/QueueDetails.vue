@@ -2,6 +2,8 @@
 import { BanIcon, ExternalLinkIcon, RefreshCwIcon, SearchIcon, Trash2Icon } from '@lucide/vue';
 import { RouterLink } from 'vue-router';
 import { Button } from '@/components/ui/button';
+import PickReason from '@/features/language-verdict/PickReason.vue';
+import VerdictSignals from '@/features/language-verdict/VerdictSignals.vue';
 import { toneText } from './format';
 import type { QueueRow } from './rows';
 import { type QueueAction, queueActions } from './status';
@@ -66,6 +68,18 @@ const order: QueueAction[] = ['remove', 'blocklist', 'searchAgain'];
         </dd>
       </template>
     </dl>
+
+    <PickReason v-if="row.item.pick" class="max-w-3xl text-xs" :pick="row.item.pick" />
+
+    <section
+      v-if="row.verdict"
+      class="flex max-w-3xl flex-col gap-2"
+      aria-label="Why this language"
+      data-testid="language-why"
+    >
+      <h3 class="text-xs text-muted-foreground">Why this language</h3>
+      <VerdictSignals :verdict="row.verdict" />
+    </section>
 
     <div class="flex flex-col gap-1 md:flex-row md:flex-wrap md:items-center md:gap-2">
       <div class="flex flex-wrap gap-2">
