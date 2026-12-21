@@ -58,6 +58,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
     'Media folders',
     'Import from *arr',
     'Appearance',
+    'Remote access',
     'System status',
   ]);
   expect(links.map((link) => link.attributes('href'))).toEqual([
@@ -67,6 +68,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
     '/settings/media-folders',
     '/settings/import',
     '/settings/appearance',
+    '/settings/remote-access',
     '/settings/system',
   ]);
 });

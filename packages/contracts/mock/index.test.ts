@@ -201,6 +201,12 @@ describe('the mock', () => {
     });
   });
 
+  it('checks the Tailscale address only once there is one', async () => {
+    expect((await client.system.status()).tailscale).toEqual({ ok: true });
+    await client.settings.update({ body: { addresses: { tailscale: null } } });
+    expect(await client.system.status()).not.toHaveProperty('tailscale');
+  });
+
   it('serves ranges of a file to signed links only', async () => {
     const { streamUrl } = await client.files.createLinks({
       params: { fileId: id('file', 1000) },

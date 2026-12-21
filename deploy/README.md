@@ -18,6 +18,7 @@ It is a separate install. It listens on port 4848, keeps its data in `/var/lib/a
    ```
 
 4. Open `http://<server>:4848`.
+5. To reach it from anywhere, with https so the phone app installs, see [tailscale.md](tailscale.md).
 
 `--media` names a folder ArrHub may read and write media in. Use test folders, not your real library, while this is a test install. The service runs as the user `arrhub`, so that user needs write access to them. If a group already owns them, add `--group <name>`. Other options: `--port`, and `--protect <folder>` for another folder the service must never see, such as a Docker app's config folder. `./install.sh --help` lists them.
 

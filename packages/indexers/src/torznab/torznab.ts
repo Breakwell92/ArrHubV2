@@ -9,6 +9,7 @@ import {
   type TorrentSource,
 } from '@arrhub/contracts';
 import type { XmlElement } from '@rgrove/parse-xml';
+import { CloudflareGate } from '../flaresolverr/gate.js';
 import { readCaps, type TorznabCaps } from './caps.js';
 import { documentError } from './errors.js';
 import { readFeed } from './feed.js';
@@ -29,6 +30,11 @@ export interface TorznabConfig {
   minIntervalMs?: number | undefined;
   /** 30 seconds by default. */
   timeoutMs?: number | undefined;
+  /**
+   * Where FlareSolverr is, read on each request. When set, a request that Cloudflare blocks gets
+   * cookies through it and is sent again with them, as are later ones until they end.
+   */
+  flareSolverrUrl?: (() => string | undefined) | undefined;
 }
 
 /** A Torznab indexer: a site with its own API, or one behind Prowlarr or Jackett. */
@@ -38,10 +44,18 @@ export class TorznabIndexer implements IndexerProvider {
   readonly #hasApiKey: boolean;
   readonly #secrets: readonly string[];
   readonly #http: HttpClient;
+  readonly #gate: CloudflareGate;
   #caps: { value: TorznabCaps; loadedAt: number } | undefined;
   #loadingCaps: Promise<unknown> | undefined;
 
-  constructor({ indexerId, baseUrl, apiKey, minIntervalMs, timeoutMs }: TorznabConfig) {
+  constructor({
+    indexerId,
+    baseUrl,
+    apiKey,
+    minIntervalMs,
+    timeoutMs,
+    flareSolverrUrl,
+  }: TorznabConfig) {
     this.indexerId = indexerId;
     this.#apiUrl = new URL(baseUrl);
     const path = this.#apiUrl.pathname.replace(/\/+$/, '');
@@ -49,7 +63,9 @@ export class TorznabIndexer implements IndexerProvider {
     this.#hasApiKey = Boolean(apiKey);
     this.#secrets = [...secretsInAddress(this.#apiUrl), ...(apiKey ? [apiKey] : [])];
     if (apiKey) this.#apiUrl.searchParams.set('apikey', apiKey);
-    this.#http = new HttpClient({ secrets: this.#secrets, minIntervalMs, timeoutMs });
+    this.#gate = new CloudflareGate(flareSolverrUrl);
+    const { headersFor } = this.#gate;
+    this.#http = new HttpClient({ secrets: this.#secrets, minIntervalMs, timeoutMs, headersFor });
   }
 
   async getCapabilities(options?: CallOptions): Promise<IndexerCapabilities> {
@@ -67,7 +83,7 @@ export class TorznabIndexer implements IndexerProvider {
   }
 
   async fetchDetails(detailsUrl: string, options?: CallOptions): Promise<string> {
-    const response = await this.#http.get(detailsUrl, options);
+    const response = await this.#get(detailsUrl, options);
     const error = statusError(response);
     if (error) throw error;
     return decodeText(response);
@@ -76,7 +92,7 @@ export class TorznabIndexer implements IndexerProvider {
   async fetchTorrent(downloadUrl: string, options?: CallOptions): Promise<TorrentSource> {
     options?.signal?.throwIfAborted();
     if (isMagnet(downloadUrl)) return { kind: 'magnet', magnetUri: downloadUrl };
-    const response = await this.#http.get(downloadUrl, options);
+    const response = await this.#get(downloadUrl, options);
     if (response.magnetUri) return { kind: 'magnet', magnetUri: response.magnetUri };
     this.#check(response);
     if (looksLikeTorrent(response.body)) return { kind: 'file', content: response.body };
@@ -119,9 +135,17 @@ export class TorznabIndexer implements IndexerProvider {
     for (const [name, value] of Object.entries(parameters)) url.searchParams.set(name, value);
     // Some sites don't read + as a space.
     url.search = url.search.replaceAll('+', '%20');
-    const response = await this.#http.get(url.href, options);
+    const response = await this.#get(url.href, options);
     this.#check(response);
     return parseDocument(decodeText(response));
+  }
+
+  /**
+   * Past Cloudflare with FlareSolverr's cookies. FlareSolverr only opens the home page, so the key
+   * in the link never goes to it, and a browser could not hand back the feed as it is anyway.
+   */
+  #get(url: string, options?: CallOptions): Promise<HttpResponse> {
+    return this.#gate.pass(url, () => this.#http.get(url, options), undefined, options);
   }
 
   /** Throws when the status or an error document says it failed. */

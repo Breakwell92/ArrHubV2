@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createAddressCheck } from '@arrhub/access';
+import type { AddressCheckOptions } from '@arrhub/access';
 import { systemRoutes } from '@arrhub/contracts';
 import type { AiSettings, SystemStatus } from '@arrhub/contracts';
 import { z } from 'zod';
@@ -30,15 +32,22 @@ const aiStatus = (settings: AiSettings | undefined): SystemStatus['ai'] => {
 
 export interface SystemOptions {
   tools?: ToolOptions;
+  /** For the check of the saved Tailscale address. */
+  remote?: AddressCheckOptions;
   version?: string;
 }
 
 /** The system status, and the `disk_space` event. */
-export const createSystemFeature = ({ tools = {}, version }: SystemOptions = {}): Feature =>
+export const createSystemFeature = ({
+  tools = {},
+  remote = {},
+  version,
+}: SystemOptions = {}): Feature =>
   defineFeature(({ route, app, database, config, events, jobs, log }) => {
     const startedAt = new Date().toISOString();
     const serverVersion = version ?? readVersion();
     const checkTools = createToolChecks(tools);
+    const checkAddress = createAddressCheck(remote);
     let lastTools: ToolChecks | undefined;
 
     const disks = () =>
@@ -56,7 +65,11 @@ export const createSystemFeature = ({ tools = {}, version }: SystemOptions = {})
     });
 
     route(systemRoutes.status).handle(async () => {
-      const found = await checkTools();
+      const { tailscale } = readSettings(database).addresses;
+      const [found, tailscaleCheck] = await Promise.all([
+        checkTools(),
+        tailscale === undefined ? undefined : checkAddress(tailscale),
+      ]);
       // A missing tool is also logged, once each time it goes missing.
       if (found !== lastTools) {
         for (const [name, result] of Object.entries(found)) {
@@ -73,6 +86,7 @@ export const createSystemFeature = ({ tools = {}, version }: SystemOptions = {})
         version: serverVersion,
         startedAt,
         ...checks,
+        ...(tailscaleCheck && { tailscale: tailscaleCheck }),
         ai: aiStatus(database.ai.get()),
         disks: await disks(),
         tools: found,

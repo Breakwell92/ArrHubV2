@@ -13,6 +13,7 @@
     "test": "vitest run --root ../.. --project @arrhub/server"
   },
   "dependencies": {
+    "@arrhub/access": "workspace:*",
     "@arrhub/contracts": "workspace:*",
     "@arrhub/db": "workspace:*",
     "@arrhub/download-qbittorrent": "workspace:*",
