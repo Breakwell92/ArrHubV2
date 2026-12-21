@@ -105,3 +105,144 @@ export const fileRoutes = {
     errors: [404, 416],
   }),
 };
+
+// Smaller copies to save to a phone (DEV-381). A copy is H.264 and AAC in MP4, made by ffmpeg
+// from a library file, which is only ever read. Copies are cached for a while, then removed.
+
+/** Made from the file, its size and time, and the options, so the same request finds the same copy. */
+export const CopyIdSchema = z
+  .string()
+  .regex(/^[a-f0-9]{32}$/)
+  .brand('CopyId');
+export type CopyId = z.infer<typeof CopyIdSchema>;
+
+/** The most lines of picture. A smaller file keeps its size: a copy is never scaled up. */
+export const CopyHeightSchema = z.union([z.literal(720), z.literal(1080)]);
+export type CopyHeight = z.infer<typeof CopyHeightSchema>;
+
+export const CopyOptionsSchema = z.strictObject({
+  height: CopyHeightSchema,
+  // Stream indexes, as `info` lists them. The audio is mixed down to stereo.
+  audioTrack: z.number().int().min(0),
+  // Text subtitles stay a track that can be turned off. Picture subtitles, such as PGS, are
+  // burned into the picture, because MP4 can't carry them.
+  subtitleTrack: z.number().int().min(0).optional(),
+});
+export type CopyOptions = z.infer<typeof CopyOptionsSchema>;
+
+export const CopyStatusSchema = z.enum(['queued', 'converting', 'ready', 'failed', 'cancelled']);
+export type CopyStatus = z.infer<typeof CopyStatusSchema>;
+
+export const CopySchema = CopyOptionsSchema.extend({
+  id: CopyIdSchema,
+  fileId: MediaFileIdSchema,
+  status: CopyStatusSchema,
+  // From 0 to 1. Known only while converting and after.
+  progress: z.number().min(0).max(1),
+  // How the chosen subtitles are carried, if any.
+  subtitles: z.enum(['none', 'track', 'burned']),
+  // A guess from the running time and the target bitrate, until the copy is ready.
+  estimatedSizeBytes: z.number().int().min(0),
+  sizeBytes: z.number().int().min(0).optional(),
+  fileName: NonEmptyStringSchema,
+  // Why it failed. Safe to show.
+  error: NonEmptyStringSchema.optional(),
+  createdAt: IsoDateTimeSchema,
+  // When a ready copy is removed from the cache.
+  expiresAt: IsoDateTimeSchema.optional(),
+  // A signed link that saves a ready copy, and when that link stops working. Ask again for a new one.
+  downloadUrl: ServerPathSchema.optional(),
+  downloadExpiresAt: IsoDateTimeSchema.optional(),
+});
+export type Copy = z.infer<typeof CopySchema>;
+
+export const CopyEstimateSchema = z.strictObject({
+  height: CopyHeightSchema,
+  // An estimate, from the running time and the target bitrate. The real size depends on the picture.
+  estimatedSizeBytes: z.number().int().min(0),
+});
+export type CopyEstimate = z.infer<typeof CopyEstimateSchema>;
+
+export const FileCopiesSchema = z.strictObject({
+  // The original's size.
+  sizeBytes: z.number().int().min(0),
+  estimates: z.array(CopyEstimateSchema),
+  // Copies of this file that are queued, converting, or ready in the cache.
+  copies: z.array(CopySchema),
+});
+export type FileCopies = z.infer<typeof FileCopiesSchema>;
+
+export const CopySettingsSchema = z.strictObject({
+  // How long a ready copy is kept, from when it was made.
+  keepDays: z.number().int().min(1).max(365),
+  // The most the cache may hold. The oldest copies go first.
+  maxCacheGb: z.number().min(1).max(100_000),
+});
+export type CopySettings = z.infer<typeof CopySettingsSchema>;
+
+const copyParams = params.extend({ copyId: CopyIdSchema });
+
+export const copyRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/files/:fileId/copies',
+    summary: "List a file's smaller copies, with estimated sizes for new ones",
+    auth: 'device',
+    params,
+    responses: { 200: FileCopiesSchema },
+    errors: [404, 422, 503],
+  }),
+  start: defineRoute({
+    method: 'POST',
+    path: '/api/files/:fileId/copies',
+    summary: 'Queue a smaller copy for a phone, or find the one already made',
+    auth: 'device',
+    params,
+    body: CopyOptionsSchema,
+    responses: { 201: CopySchema },
+    errors: [404, 422, 503],
+  }),
+  get: defineRoute({
+    method: 'GET',
+    path: '/api/files/:fileId/copies/:copyId',
+    summary: 'Get a copy, with its progress, or its download link once ready',
+    auth: 'device',
+    params: copyParams,
+    responses: { 200: CopySchema },
+    errors: [404],
+  }),
+  cancel: defineRoute({
+    method: 'DELETE',
+    path: '/api/files/:fileId/copies/:copyId',
+    summary: 'Cancel a copy, or remove a ready one from the cache. The original is untouched',
+    auth: 'device',
+    params: copyParams,
+    responses: { 204: null },
+    errors: [404],
+  }),
+  download: defineRoute({
+    method: 'GET',
+    path: '/api/files/:fileId/copies/:copyId/download',
+    summary: 'Save a ready copy, named by Content-Disposition. Supports Range',
+    auth: 'signed',
+    params: copyParams,
+    query: signature,
+    responses: { 200: bytes, 206: bytes },
+    errors: [404, 416],
+  }),
+  getSettings: defineRoute({
+    method: 'GET',
+    path: '/api/files/copy-settings',
+    summary: 'Get how long copies are kept, and how much space they may take',
+    auth: 'device',
+    responses: { 200: CopySettingsSchema },
+  }),
+  updateSettings: defineRoute({
+    method: 'PATCH',
+    path: '/api/files/copy-settings',
+    summary: 'Change how long copies are kept, or how much space they may take',
+    auth: 'device',
+    body: CopySettingsSchema.partial(),
+    responses: { 200: CopySettingsSchema },
+  }),
+};

@@ -90,13 +90,22 @@ describe('the mock', () => {
       conversationId: z
         .object({ conversationId: z.string() })
         .parse((await chat('hello')).find(({ type }) => type === 'start')).conversationId,
+      copyId: (
+        await client.copies.start({
+          params: { fileId: id('file', 1000) },
+          body: { height: 720, audioTrack: 1 },
+        })
+      ).id,
     };
     const queries: Record<string, string> = {
       [routes.calendar.list.path]: '?from=2000-01-01&to=2100-01-01&pageSize=200',
       [routes.metadata.search.path]: '?query=e',
       [routes.files.stream.path]: '?signature=mock-signature',
       [routes.files.download.path]: '?signature=mock-signature',
+      [routes.copies.download.path]: '?signature=mock-signature',
     };
+    // The copy is made, so it can be saved.
+    for (let count = 0; count < 10; count += 1) mock.tick();
     const gets = Object.values(routes)
       .flatMap((group) => Object.values<Route>(group))
       .filter((route) => route.method === 'GET' && route.path !== routes.events.stream.path);
@@ -359,6 +368,38 @@ describe('the mock', () => {
     const beyond = await fetch(client.url(streamUrl), { headers: { Range: 'bytes=65536-' } });
     expect(beyond.status).toBe(416);
     expect((await fetch(client.url(streamUrl.replace('mock-', '')))).status).toBe(401);
+  });
+
+  it('makes a smaller copy, with progress, that saves once ready', async () => {
+    const fileId = id('file', 1000);
+    const { estimates, sizeBytes } = await client.copies.list({ params: { fileId } });
+    expect(sizeBytes).toBeGreaterThan(0);
+    expect(estimates.map(({ height }) => height)).toEqual([720, 1080]);
+    const copy = await client.copies.start({
+      params: { fileId },
+      body: { height: 720, audioTrack: 1 },
+    });
+    expect(copy).toMatchObject({ status: 'queued', progress: 0 });
+    await expect(
+      problemOf(client.copies.start({ params: { fileId }, body: { height: 720, audioTrack: 9 } })),
+    ).resolves.toMatchObject({ status: 422 });
+    mock.tick();
+    expect(await client.copies.get({ params: { fileId, copyId: copy.id } })).toMatchObject({
+      status: 'converting',
+      progress: 0.1,
+    });
+    for (let count = 0; count < 9; count += 1) mock.tick();
+    const ready = await client.copies.get({ params: { fileId, copyId: copy.id } });
+    expect(ready).toMatchObject({ status: 'ready', progress: 1 });
+    const saved = await fetch(client.url(ready.downloadUrl ?? ''));
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get('content-disposition')).toContain('(720p).mp4');
+    await client.copies.cancel({ params: { fileId, copyId: copy.id } });
+    expect((await client.copies.list({ params: { fileId } })).copies).toEqual([]);
+    expect(await client.copies.updateSettings({ body: { keepDays: 3 } })).toEqual({
+      keepDays: 3,
+      maxCacheGb: 50,
+    });
   });
 
   it('sends events that fit their schema, through a whole download', async () => {

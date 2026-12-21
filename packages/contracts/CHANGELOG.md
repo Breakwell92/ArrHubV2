@@ -72,3 +72,8 @@ All notable changes to `@arrhub/contracts` are documented here.
   `Settings.diskSpaceWarningGb` sets the disk space warning (20 GB when absent, 0 for none), and
   `DiskSpace.low` marks a disk below it. `indexer_failing` allows `search_again`, which tests the
   indexer now (DEV-379).
+- `copies.*`: smaller copies of a file for a phone, made with ffmpeg as queued jobs. Start one with a
+  height (720 or 1080), an audio track and optional subtitles, follow it with the `copy_progress`
+  event or `copies.get`, cancel it, and save it through a signed link once ready. `copies.list`
+  gives estimated sizes. `copies.getSettings` and `copies.updateSettings` set how long copies are
+  kept (7 days) and how much space they may take (DEV-381). Additive only.
