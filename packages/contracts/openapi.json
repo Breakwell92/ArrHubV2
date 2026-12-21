@@ -4412,6 +4412,11 @@
                 "properties": {
                   "homeNetworkOnly": {
                     "type": "boolean"
+                  },
+                  "dailyGrabCap": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
                   }
                 },
                 "additionalProperties": false
@@ -7238,11 +7243,17 @@
           },
           "homeNetworkOnly": {
             "type": "boolean"
+          },
+          "dailyGrabCap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "required": [
           "hasToken",
-          "homeNetworkOnly"
+          "homeNetworkOnly",
+          "dailyGrabCap"
         ],
         "additionalProperties": false
       },

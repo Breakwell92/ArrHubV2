@@ -94,7 +94,11 @@ export const createMcpFeature = ({ tools, version }: McpFeatureOptions = {}): Fe
 
     route(aiRoutes.updateMcp).handle(({ body }) => {
       const stored = readStored(database);
-      const next = { ...stored, homeNetworkOnly: body.homeNetworkOnly ?? stored.homeNetworkOnly };
+      const next = {
+        ...stored,
+        homeNetworkOnly: body.homeNetworkOnly ?? stored.homeNetworkOnly,
+        ...(body.dailyGrabCap !== undefined && { dailyGrabCap: body.dailyGrabCap }),
+      };
       saveStored(database, next);
       return toConfig(next);
     });
