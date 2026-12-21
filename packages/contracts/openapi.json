@@ -8595,6 +8595,9 @@
           "vpn": {
             "$ref": "#/components/schemas/CheckResult"
           },
+          "tailscale": {
+            "$ref": "#/components/schemas/CheckResult"
+          },
           "ai": {
             "type": "object",
             "properties": {

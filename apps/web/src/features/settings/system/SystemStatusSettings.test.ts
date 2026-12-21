@@ -55,6 +55,7 @@ it('shows the version, the checks and the disks', async () => {
   expect(wrapper.get('[data-check="VPN"]').text()).toContain('Bound to wg0, which is up');
   expect(wrapper.get('[data-check="Download client"]').text()).toContain('Connected');
   expect(wrapper.get('[data-check="AI"]').text()).toContain('The local model');
+  expect(wrapper.get('[data-check="Tailscale"]').text()).toBe('Tailscale Answers');
   expect(wrapper.get('[data-check="ffmpeg"]').text()).toBe('ffmpeg Found');
   expect(wrapper.get('[data-check="ffprobe"]').text()).toBe('ffprobe Found');
   const disks = wrapper.findAll('[data-disk]');

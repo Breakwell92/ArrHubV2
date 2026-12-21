@@ -53,6 +53,7 @@ const checks = computed<{ name: string; tone: Tone; text: string; hint?: string 
   return [
     { name: 'Download client', ...fromCheck(status.downloadClient, 'Not set up yet', 'Connected') },
     { name: 'VPN', ...fromCheck(status.vpn, 'Not required', 'Up') },
+    { name: 'Tailscale', ...fromCheck(status.tailscale, 'No address saved', 'Answers') },
     {
       name: 'AI',
       tone:
