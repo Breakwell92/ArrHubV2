@@ -1,4 +1,5 @@
 import {
+  type AiConfig,
   AiConfigSchema,
   attentionActions,
   type CalendarEntry,
@@ -23,9 +24,12 @@ import {
   SearchSchema,
   SettingsSchema,
   type TitleStatus,
+  type UpdateAiEndpointSchema,
 } from '@arrhub/contracts';
 import { HttpResponse } from 'msw';
-import { fail } from './problem.js';
+import type { z } from 'zod';
+import { mockArrPreview, mockArrResult } from './arr-import.js';
+import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
 import type { Simulation } from './simulation.js';
 
@@ -151,7 +155,37 @@ const linksTo = ({ id, episodeIds, sizeBytes, path }: MediaFile) => ({
 const hasSecret = (had: boolean, change: string | null | undefined) =>
   change === undefined ? had : change !== null;
 
+type MockAiEndpoint = NonNullable<AiConfig['local']>;
+type MockAiEndpointDraft = { [K in keyof MockAiEndpoint]?: MockAiEndpoint[K] | undefined };
+type MockAiEndpointChanges = z.infer<typeof UpdateAiEndpointSchema>;
+
+/**
+ * An AI endpoint after a PATCH, as the server applies it: Anthropic's address and model fill in
+ * what is left out, and a changed address drops the stored key unless a new one comes with it.
+ */
+const mockEndpoint = (
+  stored: MockAiEndpoint | undefined,
+  changes: MockAiEndpointChanges | null | undefined,
+): MockAiEndpointDraft | null | undefined => {
+  if (!changes) return changes;
+  const { apiKey, ...rest } = changes;
+  const next: MockAiEndpointDraft = { ...stored, ...rest };
+  next.protocol ??= 'openai';
+  if (next.protocol === 'anthropic') {
+    next.baseUrl ??= 'https://api.anthropic.com';
+    next.model ??= 'claude-sonnet-5-5';
+  }
+  const sameOrigin =
+    stored !== undefined &&
+    next.baseUrl !== undefined &&
+    URL.canParse(next.baseUrl) &&
+    new URL(stored.baseUrl).origin === new URL(next.baseUrl).origin;
+  const had = sameOrigin && stored.hasApiKey;
+  return { ...next, hasApiKey: hasSecret(had, apiKey) };
+};
+
 export const createRouteHandlers = (state: MockState, simulation: Simulation): Handlers => {
+  let mcpTokens = 0;
   const detail = (titleId: string): LibraryTitleDetail => {
     const title = find(state.titles, titleId);
     return { ...title, status: statusOf(title) };
@@ -373,7 +407,11 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
       grab: ({ body }) => {
         const search = find(state.searches, body.searchId);
         const release = find(search.releases, body.releaseId);
-        return simulation.grab(find(state.titles, search.titleId), release);
+        const pick =
+          search.pick?.releaseId === release.id
+            ? search.pick
+            : { pickedBy: 'user' as const, reason: "You chose it over V2's pick" };
+        return simulation.grab(find(state.titles, search.titleId), release, pick);
       },
     },
     queue: {
@@ -433,11 +471,29 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
           fail(400, `This item does not allow ${body.action}`, problemTypes.validationFailed);
         }
         if (body.action === 'grab') {
+          const offered =
+            item.releaseId === body.releaseId ||
+            item.offers.some((offer) => offer.releaseId === body.releaseId);
+          if (!offered) fail(404, 'That release is not one this item offers');
           const release = find(item.releases, body.releaseId);
-          simulation.grab(find(state.titles, item.titleId ?? ''), release);
+          simulation.grab(find(state.titles, item.titleId ?? ''), release, {
+            pickedBy: 'user',
+            reason: 'You picked it in Needs attention',
+          });
+        }
+        if (body.action === 'wait_for_match' && item.titleId !== undefined) {
+          find(state.titles, item.titleId).waitForMatch = true;
+        }
+        if (item.kind === 'failed_check' && body.action === 'keep_anyway') {
+          // The download it would import has to be there still.
+          const download = state.queue.find((one) => one.releaseId === item.releaseId);
+          if (!download) {
+            fail(409, 'The download is no longer in qBittorrent, so there is nothing to import');
+          }
         }
         simulation.resolveAttention(item);
-        return item;
+        // The item as it is now, resolved, as the server answers.
+        return structuredClone(item);
       },
     },
     indexers: {
@@ -534,6 +590,21 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         }
         return undefined;
       },
+      // The mock's AI is always back: a pending verdict loses its mark, and the rest stay as they are.
+      rejudgeRelease: ({ params }) => {
+        const judged = [
+          ...state.searches.flatMap((search) => search.releases),
+          ...state.attention.filter((item) => item.releaseId !== undefined),
+        ].filter(
+          (found) => ('releaseId' in found ? found.releaseId : found.id) === params.releaseId,
+        );
+        const verdict = judged.find((found) => found.verdict)?.verdict ?? fail(404, 'Not judged');
+        if (!verdict.aiPending) return verdict;
+        const answered = { ...verdict };
+        delete answered.aiPending;
+        for (const found of judged) if (found.verdict) found.verdict = answered;
+        return answered;
+      },
       reputation: ({ query }) =>
         pageOf(
           state.reputation.filter((entry) => matches(query.kind, entry.kind)),
@@ -543,29 +614,45 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
     ai: {
       getSettings: () => state.ai,
       updateSettings: ({ body }) => {
-        const endpoint = (name: 'local' | 'frontier') => {
-          const changes = body[name];
-          if (!changes) return changes;
-          const { apiKey, ...rest } = changes;
-          return { ...rest, hasApiKey: hasSecret(state.ai[name]?.hasApiKey ?? false, apiKey) };
-        };
         const merged = mergePatch(state.ai, {
           ...body,
-          local: endpoint('local'),
-          frontier: endpoint('frontier'),
+          local: mockEndpoint(state.ai.local, body.local),
+          frontier: mockEndpoint(state.ai.frontier, body.frontier),
         });
-        state.ai = AiConfigSchema.parse(merged);
+        const parsed = AiConfigSchema.safeParse(merged);
+        if (!parsed.success) {
+          throw new ProblemError({
+            type: problemTypes.validationFailed,
+            title: 'The request is not valid',
+            status: 400,
+            errors: parsed.error.issues.map(({ path, message }) => ({
+              path: ['body', ...path].join('.'),
+              message,
+            })),
+          });
+        }
+        state.ai = parsed.data;
         return state.ai;
       },
-      test: ({ body }) =>
-        body.endpoint === 'local'
-          ? { ok: true }
-          : { ok: false, message: 'The API key was refused' },
+      // Never calls a model. An address on the reserved .invalid domain can't be reached, and a
+      // frontier model refuses to answer without a key.
+      test: ({ body }) => {
+        const endpoint = mockEndpoint(state.ai[body.endpoint], body.changes ?? {}) ?? {};
+        const host = endpoint.baseUrl && new URL(endpoint.baseUrl).hostname;
+        if (!host || !endpoint.model) return { ok: false, message: 'Set the address and model' };
+        if (host.endsWith('.invalid')) return { ok: false, message: `Could not reach ${host}` };
+        if (body.endpoint === 'frontier' && !endpoint.hasApiKey) {
+          return { ok: false, message: 'The API key was refused' };
+        }
+        return { ok: true, message: `${endpoint.model} answered in 0.4 s` };
+      },
       getMcp: () => state.mcp,
       updateMcp: ({ body }) => Object.assign(state.mcp, body),
+      // A new one each time, as the server's. Only whether there is one is kept.
       rotateMcpToken: () => {
         state.mcp.hasToken = true;
-        return { token: 'mock-mcp-token' };
+        mcpTokens += 1;
+        return { token: `mock-mcp-token-${String(mcpTokens)}` };
       },
     },
     files: {
@@ -630,8 +717,10 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         startedAt: new Date(Date.now() - 86_400_000).toISOString(),
         downloadClient: { ok: true },
         vpn: { ok: true, message: 'Bound to wg0, which is up' },
+        ...(state.settings.addresses.tailscale !== undefined && { tailscale: { ok: true } }),
         ai: { inUse: 'local' },
         disks: state.disks,
+        tools: { ffmpeg: { ok: true }, ffprobe: { ok: true } },
       }),
     },
     events: {
@@ -639,6 +728,10 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         new HttpResponse(simulation.connect(request.headers.get('last-event-id')), {
           headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
         }),
+    },
+    migrate: {
+      arrDryRun: ({ body }) => mockArrPreview(body),
+      arrImport: ({ body }) => mockArrResult(mockArrPreview(body)),
     },
   };
 };

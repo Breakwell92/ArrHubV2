@@ -105,3 +105,45 @@ it('adds a title with the chosen profile and folder, then opens it', async () =>
   });
   await waitFor(() => wrapper.find('h1').text() === 'The Bear');
 });
+
+it('adds a title with its own language preference, or leaves it on the default', async () => {
+  const add = vi.spyOn(api.library, 'add');
+  const { wrapper, router } = await openApp('/library/add?q=bear');
+  await waitFor(() => results(wrapper).length > 0);
+  await wrapper.get('[aria-label="Add The Bear"]').trigger('click');
+
+  const form = await waitFor(() => document.querySelector('[role="dialog"] form'));
+  // The default for a series is the library's, which the mock sets to any language.
+  const following = await waitFor(() => {
+    const choice = form.querySelector('[data-choice="default"]');
+    return choice?.textContent.includes('Any language') ? choice : undefined;
+  });
+  expect(following.querySelector<HTMLInputElement>('input')?.checked).toBe(true);
+  expect(form.querySelector('[data-choice="english_required"]')?.textContent).toContain(
+    'Only grab releases with English audio',
+  );
+  form.querySelector<HTMLInputElement>('[data-choice="english_required"] input')?.click();
+  await waitFor(() => form.querySelector<HTMLSelectElement>('#add-quality')?.value);
+  form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+
+  await waitFor(() => /^\/library\/[\w-]+$/.test(router.currentRoute.value.path));
+  expect(add).toHaveBeenCalledWith({
+    body: expect.objectContaining({ languagePreference: 'english_required' }) as unknown,
+  });
+});
+
+it("preselects the media type's default quality profile from the settings", async () => {
+  const { defaultQualityProfiles } = await api.settings.get();
+  const { wrapper } = await openApp('/library/add?q=spirited');
+  await waitFor(() => results(wrapper).length > 0);
+  await wrapper.get('[aria-label="Add Spirited Away"]').trigger('click');
+
+  const form = await waitFor(() => document.querySelector('[role="dialog"] form'));
+  const quality = await waitFor(() => {
+    const select = form.querySelector<HTMLSelectElement>('#add-quality');
+    return select && select.value !== '' ? select : undefined;
+  });
+  expect(quality.value).toBe(defaultQualityProfiles.film);
+  // Not just the first profile.
+  expect(quality.options[0]?.value).not.toBe(defaultQualityProfiles.film);
+});

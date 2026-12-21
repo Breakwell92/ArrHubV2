@@ -30,6 +30,7 @@ import type {
 } from './hook.js';
 import { inside, mapPath, strictlyInside } from './paths.js';
 import type { ImporterDeps, ImporterSettings } from './ports.js';
+import { queuePick } from './queue-pick.js';
 import { placeFile } from './transfer.js';
 
 /** A failed import is tried again after this long, in case the cause has gone. */
@@ -151,6 +152,7 @@ export class Importer {
       downloadBytesPerSecond: live?.downloadBytesPerSecond ?? 0,
       ...(live?.etaSeconds !== undefined && { etaSeconds: live.etaSeconds }),
       ...(record && 'result' in record && { importResult: record.result }),
+      ...queuePick(store, item),
     };
   }
 

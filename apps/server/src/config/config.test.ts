@@ -36,6 +36,7 @@ describe('loadConfig', () => {
       webDir: resolve(import.meta.dirname, '../../../web/dist'),
       logLevel: 'info',
       secrets: {},
+      defaultIndexers: true,
     });
   });
 
@@ -56,8 +57,20 @@ describe('loadConfig', () => {
       ARRHUB_LOG_LEVEL: 'warn',
       ARRHUB_ADMIN_TOKEN: 'sixteen-letters-x',
       ARRHUB_SECRET_TMDB: 'key-from-env',
+      ARRHUB_TMDB_URL: 'http://127.0.0.1:5001/3',
+      ARRHUB_TMDB_IMAGE_URL: 'http://127.0.0.1:5001/t/p/',
+      ARRHUB_ANILIST_URL: 'http://127.0.0.1:5002/',
+      ARRHUB_SPEECH_URL: 'http://127.0.0.1:4362',
+      ARRHUB_SPEECH_MODEL: 'small',
+      ARRHUB_DEFAULT_INDEXERS: 'false',
     });
     expect(config).toMatchObject({
+      tmdbUrl: 'http://127.0.0.1:5001/3',
+      tmdbImageUrl: 'http://127.0.0.1:5001/t/p/',
+      anilistUrl: 'http://127.0.0.1:5002/',
+      speechUrl: 'http://127.0.0.1:4362',
+      speechModel: 'small',
+      defaultIndexers: false,
       host: '::1',
       mediaRoots: roots,
       webDir: join(folder, 'web'),
@@ -107,6 +120,47 @@ describe('loadConfig', () => {
       expect(message).toContain(part);
     }
     expect(message).not.toMatch(/hunter2|short\b/);
+  });
+
+  it('reads service addresses and the default indexers from the file', () => {
+    writeConfig({ tmdbUrl: 'https://tmdb.example/3', defaultIndexers: false });
+    const config = loadConfig({ ARRHUB_DATA_DIR: folder });
+    expect(config).toMatchObject({ tmdbUrl: 'https://tmdb.example/3', defaultIndexers: false });
+    expect(config.anilistUrl).toBeUndefined();
+    // The speech check is off unless asked for.
+    expect(config.speechUrl).toBeUndefined();
+  });
+
+  it('refuses a service address that is not http, and a flag that is not true or false', () => {
+    const message = errorOf({
+      ARRHUB_DATA_DIR: folder,
+      ARRHUB_TMDB_URL: 'ftp://tmdb.example/',
+      ARRHUB_TMDB_IMAGE_URL: 'not an address',
+      ARRHUB_DEFAULT_INDEXERS: 'nope',
+    });
+    for (const part of ['tmdbUrl', 'tmdbImageUrl', 'defaultIndexers']) {
+      expect(message).toContain(part);
+    }
+    expect(message).not.toMatch(/ftp:|not an address|nope/);
+  });
+
+  it('reads the MCP home networks from the environment and the file', () => {
+    expect(loadConfig({ ARRHUB_DATA_DIR: folder }).mcpHomeNetworks).toBeUndefined();
+    const fromEnv = loadConfig({
+      ARRHUB_DATA_DIR: folder,
+      ARRHUB_MCP_HOME_NETWORKS: '192.168.50.0/24, 100.64.0.0/10',
+    });
+    expect(fromEnv.mcpHomeNetworks).toEqual(['192.168.50.0/24', '100.64.0.0/10']);
+    writeConfig({ mcpHomeNetworks: ['10.0.0.0/8'] });
+    expect(loadConfig({ ARRHUB_DATA_DIR: folder }).mcpHomeNetworks).toEqual(['10.0.0.0/8']);
+    expect(loadConfig({ ARRHUB_DATA_DIR: folder, ARRHUB_MCP_HOME_NETWORKS: '' })).toMatchObject({
+      mcpHomeNetworks: ['10.0.0.0/8'],
+    });
+  });
+
+  it('refuses an MCP home network it cannot read', () => {
+    const message = errorOf({ ARRHUB_DATA_DIR: folder, ARRHUB_MCP_HOME_NETWORKS: '192.168.1.1' });
+    expect(message).toContain('mcpHomeNetworks.0: use networks such as 192.168.0.0/16');
   });
 
   it('does not quote a file that is not JSON', () => {

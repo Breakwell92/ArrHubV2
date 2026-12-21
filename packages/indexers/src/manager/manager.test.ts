@@ -1,6 +1,6 @@
 import { IndexerIdSchema, type Indexer, type IndexerProvider } from '@arrhub/contracts';
 import { FakeIndexerProvider } from '@arrhub/contracts/fakes';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { builtInDefinitions } from '../cardigann/builtin.js';
 import { CardigannIndexer } from '../cardigann/cardigann.js';
 import { DefinitionError } from '../cardigann/errors.js';
@@ -67,6 +67,54 @@ describe('IndexerManager', () => {
       [idOf(2), 'b'],
     ]);
     expect(manager.providers().map(({ indexerId }) => indexerId)).toEqual([idOf(2), idOf(1)]);
+  });
+
+  it('builds a provider again when FlareSolverr is turned on or off', () => {
+    const { built, manager } = counting();
+    manager.sync([{ indexer: indexer(1) }]);
+    manager.sync([{ indexer: indexer(1, { useFlareSolverr: true }) }]);
+    expect(built.map(({ useFlareSolverr }) => useFlareSolverr)).toEqual([false, true]);
+  });
+
+  it('gives indexers that use FlareSolverr its address, read at search time', async () => {
+    const definitions = await builtInDefinitions();
+    const settings: { address?: string } = {};
+    const manager = new IndexerManager({ definitions, flareSolverrUrl: () => settings.address });
+    const rutor = {
+      kind: 'definition',
+      definitionId: 'rutor',
+      baseUrl: 'https://rutor.test/',
+    } as const;
+    manager.sync([
+      { indexer: indexer(1, { ...rutor, useFlareSolverr: true }) },
+      { indexer: indexer(2, rutor) },
+      { indexer: indexer(3, { useFlareSolverr: true }) },
+    ]);
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (input: URL | string) => {
+      const url = new URL(input);
+      asked.push(url.host);
+      return Promise.resolve(
+        url.host === 'solver.test'
+          ? Response.json({ status: 'ok', solution: { status: 200, response: '<html></html>' } })
+          : new Response('', { status: 403, headers: { 'cf-mitigated': 'challenge' } }),
+      );
+    });
+    try {
+      const search = () =>
+        manager.searchAll({ mediaType: 'film', kind: 'film', title: 'Heat', year: 1995 });
+      const blocked = await search();
+      expect(blocked.errors.map(({ error }) => (error as Error).message).sort()).toEqual([
+        'Cloudflare blocked the request. Set the FlareSolverr address in Settings',
+        'Cloudflare blocked the request. Set the FlareSolverr address in Settings',
+        'Cloudflare blocked the request. Turn on FlareSolverr for this indexer',
+      ]);
+      settings.address = 'http://solver.test';
+      await search();
+      expect(asked.filter((host) => host === 'solver.test')).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('leaves out disabled, deleted and broken indexers', () => {

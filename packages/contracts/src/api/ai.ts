@@ -27,9 +27,15 @@ export const UpdateAiConfigSchema = z
   })
   .partial();
 
+/** Grabs a model may make through MCP in a day, until someone changes it. */
+export const defaultMcpDailyGrabCap = 10;
+
 export const McpConfigSchema = z.strictObject({
   hasToken: z.boolean(),
   homeNetworkOnly: z.boolean(),
+  // The most grabs the MCP token may make in a day, so a runaway model can't fill the disk.
+  // 0 means none.
+  dailyGrabCap: z.number().int().min(0).max(1000),
 });
 export type McpConfig = z.infer<typeof McpConfigSchema>;
 
@@ -72,7 +78,7 @@ export const aiRoutes = {
     path: '/api/ai/mcp',
     summary: 'Change the MCP server settings',
     auth: 'device',
-    body: McpConfigSchema.pick({ homeNetworkOnly: true }).partial(),
+    body: McpConfigSchema.pick({ homeNetworkOnly: true, dailyGrabCap: true }).partial(),
     responses: { 200: McpConfigSchema },
   }),
   rotateMcpToken: defineRoute({

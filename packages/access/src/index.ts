@@ -1,2 +1,2 @@
 // Device tokens, QR pairing and remote access.
-export {};
+export * from './remote/index.js';

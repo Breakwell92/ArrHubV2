@@ -1,10 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { parseNetwork } from '@arrhub/mcp';
 import { z } from 'zod';
 
 // The name a feature asks for, such as `tmdb`. The same in the file and in the environment.
 const secretName = z.string().regex(/^[a-z0-9_]+$/, 'use lower case letters, digits and _');
+
+// An outside service's address. http too, for a fake on this computer.
+const serviceUrl = z.url({ protocol: /^https?$/, error: 'use an http or https address' });
 
 const ConfigSchema = z.strictObject({
   /** Holds the database and the logs. */
@@ -23,6 +27,28 @@ const ConfigSchema = z.strictObject({
     .optional(),
   /** Keys for outside services. Long enough to find in a log line without hiding other text. */
   secrets: z.record(secretName, z.string().min(8)).default({}),
+  /** TMDB's API and image addresses, and AniList's API. Their real ones unless given. */
+  tmdbUrl: serviceUrl.optional(),
+  tmdbImageUrl: serviceUrl.optional(),
+  anilistUrl: serviceUrl.optional(),
+  /**
+   * The speech language check of imported files: an OpenAI-compatible transcription server, such as
+   * a Whisper model on another PC. Off unless given. Its key, if any, is `secrets.speech`.
+   */
+  speechUrl: serviceUrl.optional(),
+  /** The model the speech server is asked for. `whisper-1` unless given. */
+  speechModel: z.string().min(1).optional(),
+  /** Adds the public indexers on the first start. */
+  defaultIndexers: z.boolean().default(true),
+  /** Where MCP may be used from while it is limited to the home network. Loopback, LANs and Tailscale unless given. */
+  mcpHomeNetworks: z
+    .array(
+      z.string().refine((value) => parseNetwork(value) !== undefined, {
+        error: 'use networks such as 192.168.0.0/16',
+      }),
+    )
+    .min(1)
+    .optional(),
 });
 export type Config = Readonly<z.output<typeof ConfigSchema>>;
 
@@ -41,6 +67,10 @@ const defaultDataDir = (env: NodeJS.ProcessEnv): string =>
 
 const secretPrefix = 'ARRHUB_SECRET_';
 
+// Anything else stays a string, which the schema refuses.
+const booleanOf = (value: string | undefined) =>
+  value === 'true' ? true : value === 'false' ? false : value;
+
 const readEnv = (env: NodeJS.ProcessEnv): Values => {
   const secrets = Object.entries(env)
     .filter(([name, value]) => name.startsWith(secretPrefix) && value)
@@ -54,6 +84,15 @@ const readEnv = (env: NodeJS.ProcessEnv): Values => {
     logLevel: env.ARRHUB_LOG_LEVEL,
     adminToken: env.ARRHUB_ADMIN_TOKEN,
     secrets: secrets.length > 0 ? Object.fromEntries(secrets) : undefined,
+    tmdbUrl: env.ARRHUB_TMDB_URL,
+    tmdbImageUrl: env.ARRHUB_TMDB_IMAGE_URL,
+    anilistUrl: env.ARRHUB_ANILIST_URL,
+    speechUrl: env.ARRHUB_SPEECH_URL,
+    speechModel: env.ARRHUB_SPEECH_MODEL,
+    defaultIndexers: booleanOf(env.ARRHUB_DEFAULT_INDEXERS),
+    mcpHomeNetworks: env.ARRHUB_MCP_HOME_NETWORKS
+      ? env.ARRHUB_MCP_HOME_NETWORKS.split(',').map((network) => network.trim())
+      : undefined,
   };
   // Docker Compose passes a variable that isn't set as an empty one.
   return Object.fromEntries(

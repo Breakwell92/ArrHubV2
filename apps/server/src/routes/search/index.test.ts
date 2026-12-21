@@ -69,7 +69,7 @@ describe('automatic search', () => {
     expect(adds()).toHaveLength(1);
   });
 
-  it('asks instead when auto-pick closest match is off', async () => {
+  it('asks instead when no AI is set up and auto-pick closest match is off', async () => {
     const { send, database, adds, film } = await start();
     database.ai.save({
       fallback: 'none',
@@ -80,7 +80,7 @@ describe('automatic search', () => {
     await send('POST', '/api/searches/automatic', { titleId: film.id });
     await vi.waitFor(() => {
       expect(database.attention.listOpen(film.id)).toEqual([
-        expect.objectContaining({ kind: 'approval_required' }),
+        expect.objectContaining({ kind: 'ai_unreachable' }),
       ]);
     });
     expect(adds()).toEqual([]);

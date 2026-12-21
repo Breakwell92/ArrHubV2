@@ -60,7 +60,7 @@ Several agents work here at once. These rules keep them apart.
 
 Never touch the production Radarr, Sonarr, Prowlarr or qBittorrent. Imports from them are read-only.
 
-TMDB data is for showing titles in the app and nothing else. Never send any of it to a model: not to the AI pick, the AI judge, the chat, or any MCP tool's output. That covers search results, Discover lists, overviews, images, ratings, cast and alternative titles, and anything stored from them. AI and MCP inputs are built from release names, indexer data, file lists, the user's own words and settings, and non-TMDB sources such as AniList. TMDB's API terms forbid AI use, and Dan decided this on 20 Dec 2026.
+TMDB data is for showing titles in the app and nothing else. Never send any of it to a model: not to the AI pick, the AI judge, the chat, or any MCP tool's output. That covers search results, Discover lists, overviews, images, ratings, cast and alternative titles, and anything stored from them. AI and MCP inputs are built from release names, indexer data, file lists, the user's own words and settings, and non-TMDB sources such as AniList. TMDB's API terms forbid AI use, and Dan decided this on 20 Dec 2026. MCP tools declare their `sources`, the tool loader refuses `tmdb`, and answers with TMDB fields are held back; see `packages/mcp/README.md`. The check catches slips, so building answers from allowed sources is still each tool's job.
 
 ## Conventions
 

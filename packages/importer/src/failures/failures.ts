@@ -15,6 +15,7 @@ import type {
   TorrentStatus,
 } from '@arrhub/contracts';
 import { grabTag } from '@arrhub/search';
+import { queuePick } from '../queue-pick.js';
 import { isOurs } from './ports.js';
 import type { FailureDeps, FailureStore } from './ports.js';
 
@@ -118,18 +119,19 @@ export class FailureHandler {
 
   /**
    * Fails a grab whose files turned out wrong: removes its torrents with their data, blocklists
-   * the release and searches again. The language engine calls this in phase 2 for a file in the
-   * wrong language. Imported library files stay.
+   * the release and searches again. The language engine calls this for a file in the wrong
+   * language, with `keepTorrent` so the files stay until the person chooses "keep anyway" or
+   * "search again". Imported library files stay.
    */
   async failRelease(
     grabId: GrabId,
     reason: string,
-    options: CallOptions & { blocklistReason?: BlocklistReason } = {},
+    options: CallOptions & { blocklistReason?: BlocklistReason; keepTorrent?: boolean } = {},
   ): Promise<void> {
-    const { blocklistReason = 'bad_language', ...callOptions } = options;
+    const { blocklistReason = 'bad_language', keepTorrent = false, ...callOptions } = options;
     const grab = this.#deps.store.grabs.get(grabId) ?? fail('not_found', 'There is no such grab');
     const problem: Problem = { reason: blocklistReason, message: reason, history: 'blocklisted' };
-    await this.#fail(grab, problem, this.#deps.client(), callOptions);
+    await this.#fail(grab, problem, keepTorrent ? undefined : this.#deps.client(), callOptions);
   }
 
   #problemOf(grab: Grab, torrent: TorrentStatus): Problem | undefined {
@@ -264,6 +266,7 @@ export const queueItem = (store: FailureStore, item: DownloadItem): QueueItem =>
     titleName: store.titles.get(item.titleId)?.title ?? item.torrentName,
     downloadBytesPerSecond: 0,
     ...(record && 'result' in record && { importResult: record.result }),
+    ...queuePick(store, item),
   };
 };
 

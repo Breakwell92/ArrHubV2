@@ -9,6 +9,7 @@ import { searchAll, type SearchAllOptions, type SearchAllResult } from './search
 /** What the provider for a stored indexer is made from. */
 export type ProviderSettings = Pick<Indexer, 'id' | 'kind' | 'definitionId' | 'baseUrl'> & {
   apiKey?: string | undefined;
+  useFlareSolverr?: boolean | undefined;
 };
 
 /** A stored indexer with its secret, which only the server reads. */
@@ -19,17 +20,29 @@ export interface StoredIndexer {
 
 export type CreateProvider = (settings: ProviderSettings) => IndexerProvider;
 
-/** Builds the provider for an indexer. Throws a `DefinitionError` when it can't be built. */
+/**
+ * Builds the provider for an indexer. Throws a `DefinitionError` when it can't be built. An
+ * indexer set to use FlareSolverr reads its address from `flareSolverrUrl`.
+ */
 export function createIndexerProvider(
   settings: ProviderSettings,
   definitions: ReadonlyMap<string, CardigannDefinition>,
+  flareSolverrUrl?: () => string | undefined,
 ): IndexerProvider {
-  const { id: indexerId, kind, definitionId, baseUrl, apiKey } = settings;
-  if (kind === 'torznab') return new TorznabIndexer({ indexerId, baseUrl, apiKey });
+  const { id: indexerId, kind, definitionId, baseUrl, apiKey, useFlareSolverr } = settings;
+  const solver = useFlareSolverr ? (flareSolverrUrl ?? (() => undefined)) : undefined;
+  if (kind === 'torznab') {
+    return new TorznabIndexer({ indexerId, baseUrl, apiKey, flareSolverrUrl: solver });
+  }
   const definition = definitionId === undefined ? undefined : definitions.get(definitionId);
   if (!definition)
     throw new DefinitionError(`there is no bundled definition ${definitionId ?? ''}`);
-  return new CardigannIndexer({ indexerId, definition, baseUrl });
+  return new CardigannIndexer({
+    indexerId,
+    definition,
+    baseUrl,
+    flareSolverrUrl: solver,
+  });
 }
 
 export interface IndexerManagerOptions {
@@ -40,6 +53,8 @@ export interface IndexerManagerOptions {
   createProvider?: CreateProvider | undefined;
   /** Each indexer's share of `searchAll`. 60 seconds by default. */
   timeoutMs?: number | undefined;
+  /** Where FlareSolverr is, read at search time, for indexers set to use it. */
+  flareSolverrUrl?: (() => string | undefined) | undefined;
 }
 
 interface Entry {
@@ -58,15 +73,24 @@ export class IndexerManager {
   readonly #health: HealthStore | undefined;
   readonly #timeoutMs: number | undefined;
 
-  constructor({ definitions, health, createProvider, timeoutMs }: IndexerManagerOptions) {
-    this.#create = createProvider ?? ((settings) => createIndexerProvider(settings, definitions));
+  constructor({
+    definitions,
+    health,
+    createProvider,
+    timeoutMs,
+    flareSolverrUrl,
+  }: IndexerManagerOptions) {
+    this.#create =
+      createProvider ??
+      ((settings) => createIndexerProvider(settings, definitions, flareSolverrUrl));
     this.#health = health;
     this.#timeoutMs = timeoutMs;
   }
 
   /**
-   * Keeps the provider of each enabled indexer whose address, key and kind are unchanged, and
-   * builds the rest. Returns the indexers whose provider could not be built, which are left out.
+   * Keeps the provider of each enabled indexer whose address, key, kind and use of FlareSolverr
+   * are unchanged, and builds the rest. Returns the indexers whose provider could not be built,
+   * which are left out.
    */
   sync(stored: readonly StoredIndexer[]): { indexerId: IndexerId; error: unknown }[] {
     const failed: { indexerId: IndexerId; error: unknown }[] = [];
@@ -124,9 +148,10 @@ export class IndexerManager {
   }
 }
 
-const pickSettings = ({ id, kind, definitionId, baseUrl }: Indexer) => ({
+const pickSettings = ({ id, kind, definitionId, baseUrl, useFlareSolverr }: Indexer) => ({
   id,
   kind,
   definitionId,
   baseUrl,
+  useFlareSolverr,
 });

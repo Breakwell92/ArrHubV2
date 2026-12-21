@@ -1,4 +1,7 @@
 import type {
+  LanguageMatch,
+  LanguageVerdict,
+  PickedBy,
   RejectionCode,
   ReleaseId,
   Search,
@@ -26,6 +29,11 @@ export interface ReleaseRow {
   isTop: boolean;
   /** Why V2 picked it. Filled by the AI pick from phase 2, and by the rules before that. */
   pickReason?: string | undefined;
+  pickedBy?: PickedBy | undefined;
+  /** The language engine's verdict, once it judged the release. */
+  verdict?: LanguageVerdict | undefined;
+  /** How the verdict meets the title's preference, when the server says. */
+  languageMatch?: LanguageMatch | undefined;
 }
 
 export interface RejectedGroup {
@@ -63,6 +71,9 @@ const baseRow = (search: Search, release: SearchRelease, top: ReleaseId | undefi
     publishDate: release.publishDate,
     isTop: release.id === top,
     pickReason: search.pick?.releaseId === release.id ? search.pick.reason : undefined,
+    pickedBy: search.pick?.releaseId === release.id ? search.pick.pickedBy : undefined,
+    verdict: release.verdict,
+    languageMatch: release.languageMatch,
   };
 };
 
@@ -79,6 +90,7 @@ export const shortlistRows = (search: Search): ReleaseRow[] => {
       seeders: entry.seeders ?? release.seeders,
       score: entry.score,
       reasons: entry.reasons,
+      verdict: release.verdict ?? entry.verdict,
       meetsRequirements: entry.meetsRequirements,
     };
   });

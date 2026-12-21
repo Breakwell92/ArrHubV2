@@ -87,6 +87,128 @@ export const createSeed = (now: Date) => {
   const japaneseOnly = (confidence: number, stage = 'downloaded_file_check') =>
     verdict(['ja'], ['en'], confidence, stage, 'Japanese audio with English subtitles', ago(30));
 
+  /** A verdict from several stages' signals: `[stage, audio, subtitles, confidence, reason, evidence]`. */
+  const judged = (
+    decidingStage: string,
+    signals: [string, string[], string[], number, string, string][],
+    hours = 1,
+  ) => {
+    const checkedAt = ago(hours);
+    const all = signals.map(
+      ([stage, audioLanguages, subtitleLanguages, confidence, reason, evidence]) => ({
+        stage,
+        audioLanguages,
+        subtitleLanguages,
+        confidence,
+        reasons: [reason],
+        evidence,
+        checkedAt,
+      }),
+    );
+    const deciding = all.find((signal) => signal.stage === decidingStage) ?? all[0];
+    if (!deciding) throw new Error('a verdict needs a signal');
+    const { audioLanguages, subtitleLanguages, confidence, reasons } = deciding;
+    return {
+      audioLanguages,
+      subtitleLanguages,
+      confidence,
+      decidingStage,
+      reasons,
+      signals: all,
+      checkedAt,
+    };
+  };
+  // Frieren wants English audio. One verdict for each kind of badge the search screen shows.
+  const frierenVerdicts = {
+    dual: judged('indexer_metadata', [
+      [
+        'release_name',
+        ['en', 'ja'],
+        ['en'],
+        0.8,
+        'The name says Dual-Audio and Eng-Subs',
+        'Dual-Audio, Eng-Subs',
+      ],
+      [
+        'indexer_metadata',
+        ['en', 'ja'],
+        ['en'],
+        0.94,
+        'The details page lists English and Japanese audio',
+        'Audio: English, Japanese. Subtitles: English',
+      ],
+    ]),
+    dub: judged('release_name', [
+      ['release_name', ['en'], [], 0.97, 'The name says English Dub', 'English Dub'],
+    ]),
+    unsure: judged('ai_judge', [
+      [
+        'release_name',
+        ['en', 'ja'],
+        [],
+        0.45,
+        'The name says Dual-Audio, but FakeSubs has been wrong 9 times in 11',
+        'Dual-Audio',
+      ],
+      [
+        'file_list',
+        ['ja'],
+        ['en'],
+        0.55,
+        'One video file, with no second audio file or dub folder',
+        'Frieren - 06 [1080p].mkv (1.2 GB), Frieren - 06.eng.ass',
+      ],
+      [
+        'ai_judge',
+        ['ja'],
+        ['en'],
+        0.62,
+        'The name and the file list disagree. Most likely Japanese audio with English subtitles',
+        'Release name, file list and the group record',
+      ],
+    ]),
+    subtitles: judged('indexer_metadata', [
+      [
+        'release_name',
+        ['ja'],
+        ['en'],
+        0.85,
+        'SubsPlease releases are Japanese audio with English subtitles',
+        'SubsPlease, English-translated',
+      ],
+      [
+        'indexer_metadata',
+        ['ja'],
+        ['en'],
+        0.93,
+        'The details page lists Japanese audio and English subtitles',
+        'Audio: Japanese. Subtitles: English',
+      ],
+    ]),
+    remux: judged('release_name', [
+      ['release_name', ['en', 'ja'], [], 0.86, 'The name says DUAL', 'DUAL'],
+    ]),
+    raw: judged('release_name', [
+      [
+        'release_name',
+        ['ja'],
+        [],
+        0.9,
+        'The name says RAW: Japanese audio and no subtitles',
+        'RAW',
+      ],
+    ]),
+  };
+  /** Each judged release's verdict, and how it meets the title's preference. */
+  const judgements = new Map<number, { verdict: object; languageMatch: string }>([
+    [1, { verdict: frierenVerdicts.dual, languageMatch: 'match' }],
+    [2, { verdict: frierenVerdicts.dub, languageMatch: 'match' }],
+    [3, { verdict: frierenVerdicts.unsure, languageMatch: 'no_match' }],
+    [4, { verdict: frierenVerdicts.subtitles, languageMatch: 'no_match' }],
+    [5, { verdict: frierenVerdicts.remux, languageMatch: 'match' }],
+    [10, { verdict: frierenVerdicts.raw, languageMatch: 'no_match' }],
+  ]);
+
   const film = (
     number: number,
     title: string,
@@ -345,6 +467,7 @@ export const createSeed = (now: Date) => {
     leechers: Math.round(seeders / 8),
     publishDate: ago(number * 5),
     createdAt: ago(1),
+    ...judgements.get(number),
   });
   const frieren = { title: 'Frieren', seasons: [1], episodes: [6], resolution: 1080 };
   const releases = z.array(SearchReleaseSchema).parse([
@@ -447,6 +570,14 @@ export const createSeed = (now: Date) => {
       releaseGroup: 'Judas',
       audioLanguages: ['en', 'ja'],
     }),
+    release(10, 7, 'Sousou no Frieren - 06 RAW (BD 1080p x264 FLAC)', 6, 1.6, 95, {
+      ...frieren,
+      seasons: [],
+      episodes: [],
+      absoluteEpisodes: [6],
+      quality: 'Bluray-1080p',
+      audioLanguages: ['ja'],
+    }),
   ]);
   const findRelease = (number: number) => {
     const found = releases.find((entry) => entry.id === id('release', number));
@@ -477,30 +608,19 @@ export const createSeed = (now: Date) => {
     entries: z
       .array(ShortlistEntrySchema)
       .parse([
-        entry(
-          1,
-          92,
-          'Real dual audio from a group with a good record',
-          true,
-          english(0.94, 'release_name'),
-        ),
-        entry(
-          2,
-          85,
-          'English dub',
-          true,
-          verdict(['en'], [], 0.97, 'release_name', 'The name says English Dub', ago(1)),
-        ),
+        entry(1, 92, 'Real dual audio from a group with a good record', true, frierenVerdicts.dual),
+        entry(2, 85, 'English dub', true, frierenVerdicts.dub),
         entry(
           3,
           41,
           'Says Dual-Audio, but the file list has no English audio',
           false,
-          japaneseOnly(0.62, 'file_list'),
+          frierenVerdicts.unsure,
         ),
       ]),
     rejected: z.array(ShortlistRejectedSchema).parse([
       { releaseId: id('release', 4), code: 'language', reason: 'Wrong language' },
+      { releaseId: id('release', 10), code: 'language', reason: 'Japanese audio only' },
       { releaseId: id('release', 5), code: 'too_big', reason: 'Too big' },
     ]),
   };
@@ -536,17 +656,196 @@ export const createSeed = (now: Date) => {
       downloadBytesPerSecond: 9_000_000,
       etaSeconds: 224,
       seeders: 640,
+      pick: { pickedBy: 'rules', reason: 'Good quality and plenty of seeders' },
     }),
     // Its name promises English audio. The check after the download finds only Japanese.
     download(2, 7, 3, 0.7, 'downloading', {
       downloadBytesPerSecond: 4_000_000,
       etaSeconds: 90,
       seeders: 530,
+      pick: { pickedBy: 'user', reason: 'You grabbed it from an interactive search' },
     }),
-    download(3, 8, 9, 0.02, 'stalled', { seeders: 0 }),
+    download(3, 8, 9, 0.02, 'stalled', {
+      seeders: 0,
+      pick: {
+        pickedBy: 'ai',
+        reason:
+          'The only Dual-Audio release, from Judas, whose dual-audio claims nearly always hold',
+      },
+    }),
     // Waits for a download slot in qBittorrent.
     download(4, 2, 6, 0, 'queued', { seeders: 41 }),
   ]);
+
+  /** An offer from a release that isn't in `releases`, so an interactive search doesn't list it. */
+  const offer = (
+    found: (typeof releases)[number],
+    score: number,
+    reason: string,
+    meetsRequirements = true,
+  ) => ({
+    releaseId: found.id,
+    score,
+    reasons: [reason],
+    ...(found.verdict && { verdict: found.verdict }),
+    meetsRequirements,
+    qualityName: found.parsed.quality,
+    sizeBytes: found.sizeBytes,
+    seeders: found.seeders,
+  });
+  const judgedRelease = (
+    base: ReturnType<typeof release>,
+    verdictOf: object,
+    languageMatch: string,
+  ) => SearchReleaseSchema.parse({ ...base, verdict: verdictOf, languageMatch });
+
+  // Ten for Frieren's episode 6, for the AI-unreachable item: three from the shortlist and seven more.
+  const frierenMore = [
+    [
+      11,
+      '[Erai-raws] Sousou no Frieren - 06 [1080p][Multiple Subtitle][Dual Audio]',
+      6,
+      1.4,
+      640,
+      'WEBDL-1080p',
+      'Erai-raws',
+      frierenVerdicts.dual,
+    ],
+    [
+      12,
+      '[EMBER] Frieren - S01E06 [1080p][Dual Audio][HEVC WEBRip]',
+      6,
+      0.6,
+      220,
+      'WEBRip-1080p',
+      'EMBER',
+      frierenVerdicts.dual,
+    ],
+    [
+      13,
+      'Frieren.Beyond.Journeys.End.S01E06.1080p.CR.WEB-DL.DUAL.AAC2.0.H.264-VARYG',
+      1,
+      1.4,
+      310,
+      'WEBDL-1080p',
+      'VARYG',
+      frierenVerdicts.remux,
+    ],
+    [
+      14,
+      '[Yameii] Frieren - S01E06 [English Dub] [CR WEB-DL 720p]',
+      5,
+      0.7,
+      60,
+      'WEBDL-720p',
+      'Yameii',
+      frierenVerdicts.dub,
+    ],
+    [
+      15,
+      '[ASW] Frieren - 06 [1080p HEVC x265 10Bit][AAC] Dual',
+      6,
+      0.4,
+      95,
+      'WEBRip-1080p',
+      'ASW',
+      frierenVerdicts.dual,
+    ],
+    [
+      16,
+      'Frieren.Beyond.Journeys.End.S01E06.720p.WEB.DUAL-NanDesuKa',
+      1,
+      0.8,
+      44,
+      'WEBDL-720p',
+      'NanDesuKa',
+      frierenVerdicts.remux,
+    ],
+    [
+      17,
+      '[Anime Time] Frieren - 06 [Dual Audio][1080p][HEVC 10bit x265][AAC]',
+      5,
+      0.5,
+      20,
+      'WEBRip-1080p',
+      'Anime Time',
+      frierenVerdicts.dual,
+    ],
+  ] as const;
+  const frierenOffers = frierenMore.map(
+    ([number, name, indexer, sizeGb, seeders, quality, releaseGroup, check]) =>
+      judgedRelease(
+        release(number, 7, name, indexer, sizeGb, seeders, {
+          ...frieren,
+          quality,
+          releaseGroup,
+          audioLanguages: check.audioLanguages,
+        }),
+        check,
+        'match',
+      ),
+  );
+  const frierenReason: Record<number, string> = {
+    11: 'Dual audio from Erai-raws, with plenty of seeders',
+    12: 'Small HEVC dual audio from a group that is usually right',
+    13: 'The name says DUAL; a Crunchyroll WEB-DL',
+    14: 'English dub, but only 720p',
+    15: 'Very small HEVC encode, dual audio',
+    16: 'Dual audio, but only 720p and few seeders',
+    17: 'Dual audio, very few seeders',
+  };
+  const aiShortlist = [
+    entry(1, 92, 'Real dual audio from a group with a good record', true, frierenVerdicts.dual),
+    offer(frierenOffers[0] ?? findRelease(1), 88, frierenReason[11] ?? ''),
+    entry(2, 85, 'English dub', true, frierenVerdicts.dub),
+    ...frierenOffers
+      .slice(1)
+      .map((found, index) =>
+        offer(found, [84, 82, 71, 68, 63, 59][index] ?? 50, frierenReason[index + 12] ?? ''),
+      ),
+    entry(
+      3,
+      41,
+      'Says Dual-Audio, but the file list has no English audio',
+      false,
+      frierenVerdicts.unsure,
+    ),
+  ];
+
+  const severanceNext = SearchReleaseSchema.parse(
+    release(18, 5, 'Severance.S02E05.1080p.ATVP.WEB-DL.DDP5.1.Atmos.H.264-FLUX', 1, 3.6, 812, {
+      title: 'Severance',
+      seasons: [2],
+      episodes: [5],
+      resolution: 1080,
+      quality: 'WEBDL-1080p',
+      releaseGroup: 'FLUX',
+    }),
+  );
+  const dandadanCheck = judged('downloaded_file_check', [
+    ['release_name', ['en', 'ja'], [], 0.85, 'The name says Dual Audio', 'Dual Audio'],
+    [
+      'downloaded_file_check',
+      ['ja'],
+      ['en'],
+      0.98,
+      'The file has one audio track, in Japanese, and English subtitles',
+      'Dandadan - 04 [1080p].mkv: audio jpn; subtitles eng',
+    ],
+  ]);
+  const dandadanFour = judgedRelease(
+    release(19, 8, '[Anime Time] Dandadan - 04 [1080p][Dual Audio][HEVC 10bit x265]', 5, 0.6, 150, {
+      title: 'Dandadan',
+      seasons: [1],
+      episodes: [4],
+      resolution: 1080,
+      quality: 'WEBRip-1080p',
+      releaseGroup: 'Anime Time',
+      audioLanguages: ['en', 'ja'],
+    }),
+    dandadanCheck,
+    'no_match',
+  );
 
   const attention = z.array(AttentionEntrySchema).parse([
     {
@@ -554,11 +853,12 @@ export const createSeed = (now: Date) => {
       titleId: id('title', 2),
       titleName: titleName(2),
       kind: 'nothing_meets_requirements',
+      // As the orchestrator writes it, with the AI's one-line comparison at the end.
       message:
-        'Both offers are over the size limit. The 1080p Remux is closer and looks nearly as good.',
+        'None of the 9 releases found meets the requirements. The nearest are offered. Both are over the limit, the 1080p Remux by 3 GB and the 2160p WEB-DL by 3.5 GB; the Remux looks nearly as good on most screens.',
       offers: [
-        entry(6, 60, '3.5 GB over the limit', false),
-        entry(7, 58, '3 GB over the limit', false),
+        entry(6, 60, '3.5 GB over the 20 GB limit', false),
+        entry(7, 58, '3 GB over the 15 GB limit', false),
       ],
       releases: [findRelease(6), findRelease(7)],
       resolved: false,
@@ -569,9 +869,10 @@ export const createSeed = (now: Date) => {
       titleId: id('title', 7),
       titleName: titleName(7),
       kind: 'ai_unreachable',
-      message: 'The AI model did not answer, so pick one yourself.',
-      offers: shortlist.entries,
-      releases: [findRelease(1), findRelease(2), findRelease(3)],
+      message:
+        'No AI answered (the local model timed out after 30 seconds) and Auto-pick closest match is off, so the shortlist waits for a choice',
+      offers: aiShortlist,
+      releases: [findRelease(1), findRelease(2), findRelease(3), ...frierenOffers],
       resolved: false,
       ...stamps(5),
     },
@@ -609,6 +910,52 @@ export const createSeed = (now: Date) => {
       releases: [],
       resolved: false,
       ...stamps(12),
+    },
+    {
+      id: id('attention', 6),
+      titleId: id('title', 5),
+      titleName: titleName(5),
+      kind: 'approval_required',
+      message: `"Always ask" is on. V2 would grab ${severanceNext.releaseName}: WEB-DL 1080p from FLUX, with the most seeders`,
+      releaseId: severanceNext.id,
+      offers: [offer(severanceNext, 90, 'WEB-DL 1080p from FLUX, with the most seeders')],
+      releases: [severanceNext],
+      resolved: false,
+      ...stamps(1),
+    },
+    {
+      id: id('attention', 7),
+      titleId: id('title', 8),
+      titleName: titleName(8),
+      kind: 'failed_check',
+      // Its download has since gone from qBittorrent, so "keep anyway" has nothing to import.
+      message: 'The file has only Japanese audio, but its name promised Dual Audio.',
+      releaseId: dandadanFour.id,
+      verdict: dandadanCheck,
+      offers: [],
+      releases: [dandadanFour],
+      resolved: false,
+      ...stamps(2),
+    },
+    {
+      id: id('attention', 8),
+      kind: 'vpn_check_failed',
+      message:
+        "qBittorrent is not bound to wg0. ArrHub won't send qBittorrent anything until this is fixed",
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(6),
+    },
+    {
+      id: id('attention', 9),
+      indexerId: id('indexer', 2),
+      kind: 'indexer_failing',
+      message: 'RuTor failed 4 times in a row: Cloudflare challenge: FlareSolverr did not answer',
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(10),
     },
   ]);
 
@@ -718,12 +1065,21 @@ export const createSeed = (now: Date) => {
     animeDefault: 'english_preferred',
     confidenceThreshold: 0.8,
   };
-  const mcp: McpConfig = { hasToken: false, homeNetworkOnly: true };
+  const mcp: McpConfig = { hasToken: false, homeNetworkOnly: true, dailyGrabCap: 10 };
 
   return {
     titles,
     releases,
     shortlist,
+    /** What the AI model says when it picks a release. Without one, the rules pick. */
+    aiPicks: [
+      {
+        releaseId: id('release', 1),
+        reason:
+          'Real dual audio from Judas, whose dual-audio claims held 41 times in 42, with the most seeders of the three',
+        confidence: 0.91,
+      },
+    ],
     searches: [] as Search[],
     queue,
     attention,
@@ -832,7 +1188,7 @@ export const createSeed = (now: Date) => {
     ai: AiConfigSchema.parse({
       local: {
         protocol: 'openai',
-        baseUrl: 'http://192.168.1.20:11434/v1',
+        baseUrl: 'http://127.0.0.1:11434/v1',
         model: 'qwen3:14b',
         hasApiKey: false,
       },

@@ -144,6 +144,46 @@ describe('the mock', () => {
     expect(indexer).toMatchObject({ priority: 2, hasApiKey: true });
   });
 
+  it('treats AI endpoints as the server does, and tests them without calling a model', async () => {
+    const local = { baseUrl: 'http://127.0.0.1:11434/v1', apiKey: 'sk-test' };
+    await client.ai.updateSettings({ body: { local } });
+    // A new address drops the stored key, so it can't be sent somewhere else.
+    const moved = await client.ai.updateSettings({
+      body: { local: { baseUrl: 'http://model.invalid/v1' } },
+    });
+    expect(moved.local).toMatchObject({ baseUrl: 'http://model.invalid/v1', hasApiKey: false });
+    expect(await client.ai.test({ body: { endpoint: 'local' } })).toEqual({
+      ok: false,
+      message: 'Could not reach model.invalid',
+    });
+    const changes = { baseUrl: 'http://127.0.0.1:11434/v1' };
+    expect(await client.ai.test({ body: { endpoint: 'local', changes } })).toMatchObject({
+      ok: true,
+    });
+
+    const refused = await problemOf(client.ai.updateSettings({ body: { fallback: 'frontier' } }));
+    expect(refused.errors?.map(({ path }) => path)).toEqual(['body.frontier']);
+    const frontier = { protocol: 'anthropic' as const };
+    expect(await client.ai.test({ body: { endpoint: 'frontier', changes: frontier } })).toEqual({
+      ok: false,
+      message: 'The API key was refused',
+    });
+    const withKey = { ...frontier, apiKey: 'sk-test' };
+    const saved = await client.ai.updateSettings({
+      body: { fallback: 'frontier', frontier: withKey },
+    });
+    expect(saved.frontier).toMatchObject({ protocol: 'anthropic', hasApiKey: true });
+    expect(await client.ai.test({ body: { endpoint: 'frontier' } })).toMatchObject({ ok: true });
+  });
+
+  it('shows a new MCP token once per rotation, and keeps only that there is one', async () => {
+    expect(await client.ai.getMcp()).toMatchObject({ hasToken: false, homeNetworkOnly: true });
+    const first = await client.ai.rotateMcpToken();
+    const second = await client.ai.rotateMcpToken();
+    expect(first.token).not.toBe(second.token);
+    expect(await client.ai.getMcp()).toMatchObject({ hasToken: true, homeNetworkOnly: true });
+  });
+
   it('fills an interactive search in as indexers answer', async () => {
     const { id: searchId } = await client.search.start({ body: { titleId: frieren } });
     const get = (): Promise<Search> => client.search.get({ params: { searchId } });
@@ -159,8 +199,21 @@ describe('the mock', () => {
     expect(done.entries.map((entry) => entry.releaseId)).toEqual(
       [1, 2, 3].map((n) => id('release', n)),
     );
-    expect(done.rejected.map(({ reason }) => reason).sort()).toEqual(['Too big', 'Wrong language']);
-    expect(done.pick).toMatchObject({ releaseId: id('release', 1), pickedBy: 'rules' });
+    expect(done.rejected.map(({ reason }) => reason).sort()).toEqual([
+      'Japanese audio only',
+      'Too big',
+      'Wrong language',
+    ]);
+    expect(done.pick).toMatchObject({ releaseId: id('release', 1), pickedBy: 'ai' });
+    const judged = done.releases.filter((release) => release.verdict);
+    expect(judged.map((release) => release.languageMatch).sort()).toEqual([
+      'match',
+      'match',
+      'match',
+      'no_match',
+      'no_match',
+      'no_match',
+    ]);
 
     const grab = await client.search.grab({ body: { searchId, releaseId: id('release', 1) } });
     const queue = await client.queue.list();
@@ -178,6 +231,51 @@ describe('the mock', () => {
     );
   });
 
+  it('has one open item of each kind to show, with the offers each needs', async () => {
+    const open = await client.attention.list({ query: { resolved: false } });
+    expect(new Set(open.items.map((item) => item.kind))).toEqual(
+      new Set([
+        'nothing_meets_requirements',
+        'ai_unreachable',
+        'low_confidence',
+        'approval_required',
+        'failed_check',
+        'vpn_check_failed',
+        'indexer_failing',
+        'disk_space_low',
+      ]),
+    );
+    const of = (kind: string) => open.items.find((item) => item.kind === kind);
+    expect(of('nothing_meets_requirements')?.offers).toHaveLength(2);
+    expect(of('nothing_meets_requirements')?.message).toMatch(/The nearest are offered\. .+\.$/);
+    const unreachable = of('ai_unreachable');
+    expect(unreachable?.offers).toHaveLength(10);
+    for (const offer of unreachable?.offers ?? []) {
+      expect(unreachable?.releases.map((release) => release.id)).toContain(offer.releaseId);
+    }
+  });
+
+  it('answers an action with the item resolved, and keeps it open when the action fails', async () => {
+    const failedCheck = { attentionItemId: id('attention', 7) };
+    const kept = await problemOf(
+      client.attention.act({ params: failedCheck, body: { action: 'keep_anyway' } }),
+    );
+    expect(kept.status).toBe(409);
+    const notOffered = await problemOf(
+      client.attention.act({
+        params: { attentionItemId: id('attention', 6) },
+        body: { action: 'grab', releaseId: id('release', 1) },
+      }),
+    );
+    expect(notOffered.status).toBe(404);
+    const again = await client.attention.act({
+      params: failedCheck,
+      body: { action: 'search_again' },
+    });
+    expect(again.resolved).toBe(true);
+    expect(again.resolvedAt).toBeDefined();
+  });
+
   it('pairs with the right code only', async () => {
     const claim = (code: string) =>
       client.pairing.claim({ body: { method: 'code', code, name: 'Phone' } });
@@ -192,6 +290,19 @@ describe('the mock', () => {
     expect((await problemOf(stranger.library.list())).status).toBe(401);
     expect(await stranger.system.health()).toEqual({ status: 'ok' });
     expect((await client.library.list()).total).toBe(9);
+  });
+
+  it('says whether ffmpeg and ffprobe run', async () => {
+    expect((await client.system.status()).tools).toEqual({
+      ffmpeg: { ok: true },
+      ffprobe: { ok: true },
+    });
+  });
+
+  it('checks the Tailscale address only once there is one', async () => {
+    expect((await client.system.status()).tailscale).toEqual({ ok: true });
+    await client.settings.update({ body: { addresses: { tailscale: null } } });
+    expect(await client.system.status()).not.toHaveProperty('tailscale');
   });
 
   it('serves ranges of a file to signed links only', async () => {
@@ -242,7 +353,7 @@ describe('the mock', () => {
     stop();
     for (const event of events) ServerEventSchema.parse(event);
     const added = events.find((event) => event.type === 'attention_added');
-    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 5 });
+    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 9 });
   });
 
   it('replays missed events, or asks for a resync when it cannot', async () => {
@@ -267,5 +378,23 @@ describe('the mock', () => {
     const replay = await read(first.slice(4).trim());
     expect(replay).toContain('"type":"queue_progress"');
     expect(await read('another-5')).toContain('"type":"resync"');
+  });
+});
+
+describe('the *arr import mock', () => {
+  it('previews per app, refuses a wrong key, and counts what an import adds', async () => {
+    const connections = [
+      { app: 'radarr' as const, baseUrl: 'http://radarr.test', apiKey: 'key' },
+      { app: 'prowlarr' as const, baseUrl: 'http://prowlarr.test', apiKey: 'wrong' },
+    ];
+    const preview = await client.migrate.arrDryRun({ body: { connections } });
+    expect(preview.sources.map(({ app, ok }) => [app, ok])).toEqual([
+      ['radarr', true],
+      ['prowlarr', false],
+    ]);
+    expect(preview.indexers).toEqual([]);
+    const result = await client.migrate.arrImport({ body: { connections } });
+    expect(result.added).toMatchObject({ titles: 2, mediaFolders: 1, files: 1 });
+    expect(result.updated.qualityProfiles).toBe(1);
   });
 });

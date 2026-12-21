@@ -13,14 +13,23 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "data"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --project @arrhub/language"
+    "test": "vitest run --root ../.. --project @arrhub/language",
+    "eval": "tsx --conditions=@arrhub/source eval/accuracy.ts"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/ai": "workspace:*",
+    "@arrhub/contracts": "workspace:*",
+    "@arrhub/media-files": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@arrhub/db": "workspace:*",
+    "@arrhub/parser": "workspace:*"
   }
 }

@@ -22,4 +22,20 @@ describe('ReputationRepository', () => {
     expect(reputation.get('release_group', 'GRP', 'dual_audio')).toEqual(group);
     expect(reputation.list()).toMatchObject([indexer, group, dubbed]);
   });
+
+  it('saves counts as given, over what was there', () => {
+    const { reputation } = openMemoryDatabase();
+    const entry = {
+      kind: 'indexer',
+      key: 'nyaa',
+      claim: 'dual_audio',
+      correct: 2.5,
+      wrong: 0.25,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    } as const;
+    expect(reputation.save(entry)).toEqual(entry);
+    const later = { ...entry, correct: 1.75, updatedAt: '2026-12-02T00:00:00.000Z' };
+    expect(reputation.save(later)).toEqual(later);
+    expect(reputation.list()).toEqual([later]);
+  });
 });

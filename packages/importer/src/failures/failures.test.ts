@@ -299,6 +299,19 @@ describe('FailureHandler.failRelease', () => {
     expect(database.blocklist.list()).toHaveLength(1);
   });
 
+  it('can keep the torrent and its data, and still blocklist and search again', async () => {
+    await addTorrent();
+    // qBittorrent is never asked, so it being down doesn't matter.
+    client.fail('listByTag', new PluginError('unreachable', 'down'));
+    await make().failRelease(grab.id, 'The audio is German', { keepTorrent: true });
+    expect(removed()).toEqual([]);
+    expect(database.blocklist.list()).toEqual([
+      expect.objectContaining({ reason: 'bad_language', note: 'The audio is German' }),
+    ]);
+    expect(database.grabs.get(grab.id)?.status).toBe('failed');
+    expect(searches).toEqual([{ titleId: title.id }]);
+  });
+
   it('refuses a grab it does not know, and one it cannot remove', async () => {
     const handler = make();
     await expect(handler.failRelease(release.id as never, 'x')).rejects.toMatchObject({

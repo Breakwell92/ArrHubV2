@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PluginError } from '@arrhub/contracts';
+import { LanguageCodeSchema, PluginError } from '@arrhub/contracts';
 import type { LibraryTitle, LibraryTitleDetail, MetadataTitle, Problem } from '@arrhub/contracts';
 import { FakeMetadataProvider } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -29,6 +29,7 @@ const heat: MetadataTitle = {
   mediaType: 'film',
   title: 'Heat',
   originalTitle: 'Heat',
+  originalLanguage: LanguageCodeSchema.parse('en'),
   year: 1995,
   externalIds: { tmdb: '949', imdb: 'tt0113277' },
   alternativeTitles: [],
@@ -126,10 +127,55 @@ describe('adding a film', () => {
     });
     expect(added).toMatchObject({
       status: 201,
-      body: { title: 'Heat', status: 'missing', languagePreference: 'original_preferred' },
+      body: {
+        title: 'Heat',
+        status: 'missing',
+        originalLanguage: 'en',
+        languagePreference: 'original_preferred',
+      },
     });
     expect(added.body).not.toHaveProperty('rootFolder');
     expect(added.body).not.toHaveProperty('posterUrl');
+  });
+
+  it('takes the built-in library default, Any, before the settings are saved', async () => {
+    const { add } = await start();
+    const added = await add({ mediaType: 'film', externalIds: { tmdb: '603' } });
+    expect(added.body).toMatchObject({ languagePreference: 'any' });
+  });
+
+  it("uses the film's default quality profile from the settings when none is given", async () => {
+    const { add, database } = await start();
+    const profile = (name: string) =>
+      database.qualityProfiles.create({
+        name,
+        allowedQualities: ['Bluray-1080p'],
+        sizeLimits: [],
+        allowUpgrades: false,
+      });
+    const hd = profile('HD');
+    const other = profile('Other');
+    database.settings.set('general', {
+      defaultQualityProfiles: { film: hd.id, series: other.id },
+    });
+    const matrixAdded = await add({ mediaType: 'film', externalIds: { tmdb: '603' } });
+    expect(matrixAdded.body).toMatchObject({ qualityProfileId: hd.id });
+    const heatAdded = await add({
+      mediaType: 'film',
+      externalIds: { tmdb: '949' },
+      qualityProfileId: other.id,
+    });
+    expect(heatAdded.body).toMatchObject({ qualityProfileId: other.id });
+  });
+
+  it('adds without a profile when the default no longer exists', async () => {
+    const { add, database } = await start();
+    database.settings.set('general', {
+      defaultQualityProfiles: { film: '6f1d3c8e-2b4a-4c1e-9a7d-0e5b8f2c1a90' },
+    });
+    const added = await add({ mediaType: 'film', externalIds: { tmdb: '603' } });
+    expect(added.status).toBe(201);
+    expect(added.body).not.toHaveProperty('qualityProfileId');
   });
 
   it('refuses a film already in the library, by either id', async () => {

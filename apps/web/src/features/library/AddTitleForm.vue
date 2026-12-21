@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { LibraryTitleDetail, MetadataResult, QualityProfileId } from '@arrhub/contracts';
+import type {
+  LanguagePreference,
+  LibraryTitleDetail,
+  MetadataResult,
+  QualityProfileId,
+} from '@arrhub/contracts';
 import { PlusIcon } from '@lucide/vue';
 import { computed, shallowRef, watchEffect } from 'vue';
 import { api } from '@/api';
@@ -15,10 +20,13 @@ import {
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import ToggleSwitch from './ToggleSwitch.vue';
-import LanguagePreferenceSlot from './LanguagePreferenceSlot.vue';
+import NewTitleLanguagePreference from '@/features/language-preferences/NewTitleLanguagePreference.vue';
 import { useLibraryOptionsStore } from './options-store';
 
-/** The choices for adding one title: quality profile, folder, monitoring and searching now. */
+/**
+ * The choices for adding one title: quality profile, folder, monitoring, searching now and the
+ * language preference.
+ */
 const props = defineProps<{ result: MetadataResult }>();
 const emit = defineEmits<{ added: [title: LibraryTitleDetail] }>();
 
@@ -32,14 +40,18 @@ const qualityProfileId = shallowRef<QualityProfileId | ''>('');
 const rootFolder = shallowRef('');
 const monitored = shallowRef(true);
 const searchNow = shallowRef(true);
+// Null follows the default for the media type.
+const languagePreference = shallowRef<LanguagePreference | null>(null);
 
 // The defaults for the media type, once the options are in.
 watchEffect(() => {
   const data = options.data;
   if (!data) return;
   if (qualityProfileId.value === '') {
-    qualityProfileId.value =
-      data.defaultQualityProfiles[props.result.mediaType] ?? data.profiles[0]?.id ?? '';
+    // The saved default, unless that profile is gone.
+    const saved = data.defaultQualityProfiles[props.result.mediaType];
+    const fallback = data.profiles.find(({ id }) => id === saved) ?? data.profiles[0];
+    qualityProfileId.value = fallback?.id ?? '';
   }
   if (rootFolder.value === '') rootFolder.value = folders.value[0] ?? '';
 });
@@ -60,6 +72,7 @@ const add = async () => {
         searchNow: monitored.value && searchNow.value,
         ...(qualityProfileId.value && { qualityProfileId: qualityProfileId.value }),
         ...(rootFolder.value && { rootFolder: rootFolder.value }),
+        ...(languagePreference.value && { languagePreference: languagePreference.value }),
       },
     });
     emit('added', title);
@@ -117,7 +130,7 @@ const add = async () => {
         </FieldContent>
         <ToggleSwitch id="add-search" v-model="searchNow" :disabled="!monitored" />
       </Field>
-      <LanguagePreferenceSlot />
+      <NewTitleLanguagePreference v-model="languagePreference" :media-type="result.mediaType" />
     </FieldGroup>
 
     <Alert v-if="error" variant="destructive" role="alert">

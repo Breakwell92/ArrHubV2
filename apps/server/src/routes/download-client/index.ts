@@ -2,6 +2,7 @@ import { downloadClientRoutes } from '@arrhub/contracts';
 import type { CheckResult } from '@arrhub/contracts';
 import { QbittorrentClient, QbittorrentVpnCheck } from '@arrhub/download-qbittorrent';
 import { defineFeature } from '../../app/feature.js';
+import { attentionListOf } from '../attention/list.js';
 import type { Feature } from '../../app/feature.js';
 import { DownloadClientChecks, reasonOf } from './checks.js';
 import type { Connect, Connection } from './checks.js';
@@ -33,7 +34,15 @@ const testConnection = async (
 /** The download client's settings and its checks. `connect` is for tests. */
 export const createDownloadClientFeature = (connect: Connect = connectQbittorrent): Feature =>
   defineFeature(({ route, app, database, registry, events, jobs, log }) => {
-    const checks = new DownloadClientChecks({ database, registry, events, log, connect });
+    const attention = attentionListOf({ app, database, events });
+    const checks = new DownloadClientChecks({
+      database,
+      registry,
+      events,
+      log,
+      connect,
+      attention,
+    });
     checks.reload();
     app.decorate('downloadClientChecks', checks);
     jobs.every(everyMs, {

@@ -10,6 +10,11 @@
       "@arrhub/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "@arrhub/source": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
     }
   },
   "files": [
@@ -21,6 +26,8 @@
     "test": "vitest run --root ../.. --project @arrhub/migrate-arr"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "@arrhub/search": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

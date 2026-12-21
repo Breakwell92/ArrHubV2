@@ -3936,6 +3936,92 @@
         }
       }
     },
+    "/api/language/releases/{releaseId}/rejudge": {
+      "post": {
+        "operationId": "language.rejudgeRelease",
+        "tags": [
+          "language"
+        ],
+        "summary": "Ask the AI judge again about a release whose verdict waits on it",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageVerdict"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/language/reputation": {
       "get": {
         "operationId": "language.reputation",
@@ -4326,6 +4412,11 @@
                 "properties": {
                   "homeNetworkOnly": {
                     "type": "boolean"
+                  },
+                  "dailyGrabCap": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
                   }
                 },
                 "additionalProperties": false
@@ -5113,6 +5204,150 @@
           }
         }
       }
+    },
+    "/api/migrate/arr/dry-run": {
+      "post": {
+        "operationId": "migrate.arrDryRun",
+        "tags": [
+          "migrate"
+        ],
+        "summary": "Read Radarr, Sonarr and Prowlarr and say what an import would do, changing nothing",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/migrate/arr/import": {
+      "post": {
+        "operationId": "migrate.arrImport",
+        "tags": [
+          "migrate"
+        ],
+        "summary": "Import what a dry run shows from Radarr, Sonarr and Prowlarr",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5227,6 +5462,285 @@
           "none",
           "frontier"
         ]
+      },
+      "ArrApp": {
+        "type": "string",
+        "enum": [
+          "radarr",
+          "sonarr",
+          "prowlarr"
+        ]
+      },
+      "ArrConnection": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/ArrApp"
+          },
+          "baseUrl": {
+            "$ref": "#/components/schemas/Url"
+          },
+          "apiKey": {
+            "$ref": "#/components/schemas/Secret"
+          }
+        },
+        "required": [
+          "app",
+          "baseUrl",
+          "apiKey"
+        ],
+        "additionalProperties": false
+      },
+      "ArrImportCounts": {
+        "type": "object",
+        "properties": {
+          "titles": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indexers": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "qualityProfiles": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "mediaFolders": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "titles",
+          "indexers",
+          "qualityProfiles",
+          "mediaFolders",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "ArrImportItem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "update",
+              "skip"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          }
+        },
+        "required": [
+          "name",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "ArrImportPreview": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "app": {
+                  "$ref": "#/components/schemas/ArrApp"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "message": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                }
+              },
+              "required": [
+                "app",
+                "ok"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "add",
+                    "update",
+                    "skip"
+                  ]
+                },
+                "reason": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "app": {
+                  "$ref": "#/components/schemas/ArrApp"
+                },
+                "year": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "mediaType": {
+                  "$ref": "#/components/schemas/MediaType"
+                },
+                "languagePreference": {
+                  "$ref": "#/components/schemas/LanguagePreference"
+                }
+              },
+              "required": [
+                "name",
+                "action",
+                "app",
+                "mediaType"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrImportItem"
+            }
+          },
+          "qualityProfiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrImportItem"
+            }
+          },
+          "mediaFolders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "add",
+                    "update",
+                    "skip"
+                  ]
+                },
+                "reason": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "mediaType": {
+                  "$ref": "#/components/schemas/MediaType"
+                }
+              },
+              "required": [
+                "name",
+                "action",
+                "mediaType"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrImportItem"
+            }
+          }
+        },
+        "required": [
+          "sources",
+          "titles",
+          "indexers",
+          "qualityProfiles",
+          "mediaFolders",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "ArrImportRequest": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrConnection"
+            }
+          },
+          "folderMappings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "to": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "recordFiles": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "additionalProperties": false
+      },
+      "ArrImportResult": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "$ref": "#/components/schemas/ArrImportCounts"
+          },
+          "updated": {
+            "$ref": "#/components/schemas/ArrImportCounts"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrImportItem"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "updated",
+          "failed"
+        ],
+        "additionalProperties": false
       },
       "AttentionAction": {
         "oneOf": [
@@ -6377,6 +6891,14 @@
         "type": "string",
         "pattern": "^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})?$"
       },
+      "LanguageMatch": {
+        "type": "string",
+        "enum": [
+          "match",
+          "fallback",
+          "no_match"
+        ]
+      },
       "LanguagePreference": {
         "type": "string",
         "enum": [
@@ -6486,6 +7008,10 @@
           },
           "checkedAt": {
             "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "aiPending": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -6718,11 +7244,17 @@
           },
           "homeNetworkOnly": {
             "type": "boolean"
+          },
+          "dailyGrabCap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "required": [
           "hasToken",
-          "homeNetworkOnly"
+          "homeNetworkOnly",
+          "dailyGrabCap"
         ],
         "additionalProperties": false
       },
@@ -7447,6 +7979,22 @@
           },
           "importResult": {
             "$ref": "#/components/schemas/ImportResult"
+          },
+          "pick": {
+            "type": "object",
+            "properties": {
+              "pickedBy": {
+                "$ref": "#/components/schemas/PickedBy"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              }
+            },
+            "required": [
+              "pickedBy",
+              "reason"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -7686,6 +8234,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/LanguageVerdict"
+          },
+          "languageMatch": {
+            "$ref": "#/components/schemas/LanguageMatch"
           }
         },
         "required": [
@@ -8173,6 +8727,9 @@
           "vpn": {
             "$ref": "#/components/schemas/CheckResult"
           },
+          "tailscale": {
+            "$ref": "#/components/schemas/CheckResult"
+          },
           "ai": {
             "type": "object",
             "properties": {
@@ -8198,13 +8755,30 @@
             "items": {
               "$ref": "#/components/schemas/DiskSpace"
             }
+          },
+          "tools": {
+            "type": "object",
+            "properties": {
+              "ffmpeg": {
+                "$ref": "#/components/schemas/CheckResult"
+              },
+              "ffprobe": {
+                "$ref": "#/components/schemas/CheckResult"
+              }
+            },
+            "required": [
+              "ffmpeg",
+              "ffprobe"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "version",
           "startedAt",
           "ai",
-          "disks"
+          "disks",
+          "tools"
         ],
         "additionalProperties": false
       },

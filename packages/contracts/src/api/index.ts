@@ -7,6 +7,7 @@ export * from './indexers.js';
 export * from './language.js';
 export * from './library.js';
 export * from './metadata.js';
+export * from './migrate.js';
 export * from './pairing.js';
 export * from './problem.js';
 export * from './quality.js';

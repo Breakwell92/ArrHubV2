@@ -78,6 +78,10 @@ describe('system status', () => {
     expect(body).toMatchObject({
       version: '2.0.0',
       ai: { inUse: 'none', message: 'No model is set up' },
+      tools: {
+        ffmpeg: { ok: false, message: '/opt/ffmpeg was not found' },
+        ffprobe: { ok: true },
+      },
     });
     expect(Date.parse(body.startedAt)).toBeLessThanOrEqual(Date.now());
     expect(body).not.toHaveProperty('downloadClient');
@@ -137,6 +141,44 @@ describe('system status', () => {
     });
     await expect.poll(() => published.length).toBe(1);
     expect(published[0]).toMatchObject({ type: 'disk_space', disks: [{ path: dataDir }] });
+  });
+});
+
+describe('the Tailscale check', () => {
+  it('is absent without an address, and asks the saved one otherwise', async () => {
+    const asked: string[] = [];
+    let answer = Response.json({ status: 'ok' });
+    const fetch = (url: string | URL | Request) => {
+      asked.push(url instanceof Request ? url.url : url.toString());
+      return Promise.resolve(answer);
+    };
+    const { app, get } = await start(
+      {
+        settings: settingsFeature,
+        system: createSystemFeature({
+          version: '2.0.0',
+          tools: { run: fakeRun().run },
+          remote: { fetch, cacheMs: 0 },
+        }),
+      },
+      await tempFolder(),
+    );
+    expect((await get()).body).not.toHaveProperty('tailscale');
+    expect(asked).toEqual([]);
+
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/settings',
+      headers: asAdmin,
+      payload: { addresses: { tailscale: 'https://media.example.ts.net' } },
+    });
+    expect((await get()).body.tailscale).toEqual({ ok: true });
+    expect(asked).toEqual(['https://media.example.ts.net/api/health']);
+    answer = new Response('Bad gateway', { status: 502 });
+    expect((await get()).body.tailscale).toEqual({
+      ok: false,
+      message: 'https://media.example.ts.net answered 502',
+    });
   });
 });
 

@@ -55,10 +55,27 @@ it('shows the version, the checks and the disks', async () => {
   expect(wrapper.get('[data-check="VPN"]').text()).toContain('Bound to wg0, which is up');
   expect(wrapper.get('[data-check="Download client"]').text()).toContain('Connected');
   expect(wrapper.get('[data-check="AI"]').text()).toContain('The local model');
+  expect(wrapper.get('[data-check="Tailscale"]').text()).toBe('Tailscale Answers');
+  expect(wrapper.get('[data-check="ffmpeg"]').text()).toBe('ffmpeg Found');
+  expect(wrapper.get('[data-check="ffprobe"]').text()).toBe('ffprobe Found');
   const disks = wrapper.findAll('[data-disk]');
   expect(disks.map((disk) => disk.text())).toEqual([
     expect.stringContaining('/media') as string,
     expect.stringContaining('/downloads') as string,
   ]);
   expect(disks[1]?.text()).toContain('95.0 GB free of 1.0 TB');
+});
+
+it('says when ffmpeg is not found, and how to fix it', async () => {
+  const status = await api.system.status();
+  vi.spyOn(api.system, 'status').mockResolvedValue({
+    ...status,
+    tools: { ffmpeg: { ok: false, message: 'ffmpeg was not found' }, ffprobe: { ok: true } },
+  });
+  const { wrapper } = await openApp('/settings/system');
+  const ffmpeg = await waitFor(() => wrapper.find('[data-check="ffmpeg"]'));
+  expect(ffmpeg.text()).toContain('ffmpeg was not found');
+  expect(ffmpeg.text()).toContain('Install ffmpeg');
+  expect(ffmpeg.text()).toContain('ARRHUB_FFMPEG');
+  expect(wrapper.get('[data-check="ffprobe"]').text()).not.toContain('Install');
 });

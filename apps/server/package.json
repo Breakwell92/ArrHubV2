@@ -13,22 +13,30 @@
     "test": "vitest run --root ../.. --project @arrhub/server"
   },
   "dependencies": {
+    "@arrhub/access": "workspace:*",
+    "@arrhub/ai": "workspace:*",
     "@arrhub/contracts": "workspace:*",
     "@arrhub/db": "workspace:*",
     "@arrhub/download-qbittorrent": "workspace:*",
     "@arrhub/importer": "workspace:*",
     "@arrhub/indexers": "workspace:*",
+    "@arrhub/language": "workspace:*",
+    "@arrhub/mcp": "workspace:*",
     "@arrhub/media-anime": "workspace:*",
     "@arrhub/media-files": "workspace:*",
     "@arrhub/media-film": "workspace:*",
     "@arrhub/media-series": "workspace:*",
     "@arrhub/metadata-anilist": "workspace:*",
     "@arrhub/metadata-tmdb": "workspace:*",
+    "@arrhub/migrate-arr": "workspace:*",
     "@arrhub/search": "workspace:*",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",
     "pino": "^10.4.0",
     "pino-roll": "^4.0.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0"
   }
 }

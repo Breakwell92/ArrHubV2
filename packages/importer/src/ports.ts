@@ -19,6 +19,8 @@ import type {
   MediaTypeModule,
   Release,
   ReleaseId,
+  ReleasePick,
+  ReleasePickId,
   SearchTarget,
   ServerEvent,
   Title,
@@ -61,6 +63,8 @@ export interface ImporterStore {
     delete(id: MediaFileId): boolean;
   };
   history: { add(input: Omit<HistoryEvent, 'id' | 'createdAt'>): HistoryEvent };
+  /** Who picked each grab's release and why, for the queue. */
+  picks?: { get(id: ReleasePickId): ReleasePick | undefined };
   blocklist: { add(input: Omit<BlocklistEntry, 'id' | 'createdAt'>): BlocklistEntry };
   imports: {
     get(downloadItemId: DownloadItemId): ImportRecord | undefined;

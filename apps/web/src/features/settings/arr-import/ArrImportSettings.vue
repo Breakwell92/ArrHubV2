@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { DownloadIcon, EyeIcon, ShieldCheckIcon } from '@lucide/vue';
-import { computed, reactive, shallowRef, watch } from 'vue';
+import { DownloadIcon, EyeIcon, PlusIcon, ShieldCheckIcon, Trash2Icon } from '@lucide/vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,8 +24,9 @@ import {
   type ArrConnection,
   arrImportApi,
   type ArrImportPreview,
+  type ArrImportRequest,
   type ArrImportResult,
-  countToAdd,
+  countToImport,
 } from './arr-import-api';
 import PreviewSection from './PreviewSection.vue';
 
@@ -57,6 +58,23 @@ const connections = computed<ArrConnection[]>(() =>
     .filter((app) => apps[app].included)
     .map((app) => ({ app, baseUrl: apps[app].baseUrl.trim(), apiKey: apps[app].apiKey.trim() })),
 );
+// Where the apps' folders are on this server, when it sees them under other paths.
+const mappings = ref<{ from: string; to: string }[]>([]);
+const recordFiles = shallowRef(true);
+const request = computed<ArrImportRequest>(() => ({
+  connections: connections.value,
+  folderMappings: mappings.value
+    .map(({ from, to }) => ({ from: from.trim(), to: to.trim() }))
+    .filter(({ from, to }) => from !== '' && to !== ''),
+  recordFiles: recordFiles.value,
+}));
+const addMapping = () => {
+  mappings.value = [...mappings.value, { from: '', to: '' }];
+};
+const removeMapping = (index: number) => {
+  mappings.value = mappings.value.filter((_, at) => at !== index);
+};
+
 const invalid = computed(
   () =>
     connections.value.length === 0 ||
@@ -68,18 +86,13 @@ const result = shallowRef<ArrImportResult>();
 const failure = shallowRef<string>();
 const running = shallowRef<'dry-run' | 'import'>();
 
-// A dry run only stands for the apps it read.
+// A dry run only stands for the apps and options it read with.
 watch(
-  () => JSON.stringify(connections.value),
+  () => JSON.stringify(request.value),
   () => {
     preview.value = undefined;
   },
 );
-
-const messageOf = (reason: unknown) =>
-  reason instanceof Error && reason.name === 'ImportNotAvailableError'
-    ? reason.message
-    : problemMessage(reason);
 
 const dryRun = async () => {
   attempted.value = true;
@@ -88,15 +101,15 @@ const dryRun = async () => {
   failure.value = undefined;
   result.value = undefined;
   try {
-    preview.value = await arrImportApi.dryRun(connections.value);
+    preview.value = await arrImportApi.dryRun(request.value);
   } catch (reason) {
-    failure.value = messageOf(reason);
+    failure.value = problemMessage(reason);
   } finally {
     running.value = undefined;
   }
 };
 
-const toAdd = computed(() => (preview.value ? countToAdd(preview.value) : 0));
+const toAdd = computed(() => (preview.value ? countToImport(preview.value) : 0));
 const sourcesOk = computed(() => preview.value?.sources.every(({ ok }) => ok) ?? false);
 
 const runImport = async () => {
@@ -104,10 +117,10 @@ const runImport = async () => {
   running.value = 'import';
   failure.value = undefined;
   try {
-    result.value = await arrImportApi.run(connections.value);
+    result.value = await arrImportApi.run(request.value);
     preview.value = undefined;
   } catch (reason) {
-    failure.value = messageOf(reason);
+    failure.value = problemMessage(reason);
   } finally {
     running.value = undefined;
   }
@@ -180,6 +193,64 @@ const inputClass = 'h-11 md:h-9';
               </Field>
             </FieldGroup>
           </FieldSet>
+          <FieldSet>
+            <FieldLegend variant="label">Folders on this server</FieldLegend>
+            <p class="text-sm text-muted-foreground">
+              If ArrHub sees the apps' folders under other paths, such as in a container, swap the
+              start of their paths for the one here. Left out, paths stay as they are.
+            </p>
+            <div
+              v-for="(mapping, index) in mappings"
+              :key="index"
+              class="flex items-center gap-1.5"
+              data-mapping
+            >
+              <Input
+                v-model="mapping.from"
+                :aria-label="`Path in the apps ${index + 1}`"
+                spellcheck="false"
+                placeholder="/data/media"
+                :class="inputClass"
+              />
+              <span aria-hidden="true">→</span>
+              <Input
+                v-model="mapping.to"
+                :aria-label="`Path on this server ${index + 1}`"
+                spellcheck="false"
+                placeholder="/media"
+                :class="inputClass"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="size-11 shrink-0 text-destructive md:size-9"
+                :aria-label="`Remove path ${index + 1}`"
+                @click="removeMapping(index)"
+              >
+                <Trash2Icon />
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              class="w-fit"
+              :class="inputClass"
+              @click="addMapping"
+            >
+              <PlusIcon data-icon="inline-start" />
+              Add a path
+            </Button>
+          </FieldSet>
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel for="import-files">Record the files they already have</FieldLabel>
+              <p class="text-sm text-muted-foreground">
+                As downloaded, where they are. Nothing is moved, renamed or linked.
+              </p>
+            </FieldContent>
+            <ToggleSwitch id="import-files" v-model="recordFiles" />
+          </Field>
           <p
             v-if="attempted && connections.length === 0"
             role="alert"
@@ -206,9 +277,24 @@ const inputClass = 'h-11 md:h-9';
         <Alert v-if="result" role="status" class="border-brand/40">
           <AlertTitle>Imported</AlertTitle>
           <AlertDescription>
-            {{ result.added.titles }} titles, {{ result.added.indexers }} indexers,
-            {{ result.added.qualityProfiles }} quality profiles and
-            {{ result.added.mediaFolders }} folders.
+            <p>
+              Added {{ result.added.titles }} titles, {{ result.added.indexers }} indexers,
+              {{ result.added.qualityProfiles }} quality profiles,
+              {{ result.added.mediaFolders }} folders and {{ result.added.files }} files.
+            </p>
+            <p>
+              Updated {{ result.updated.titles }} titles, {{ result.updated.indexers }} indexers and
+              {{ result.updated.qualityProfiles }} quality profiles.
+            </p>
+            <ul
+              v-if="result.failed.length > 0"
+              class="text-destructive"
+              data-testid="import-failed"
+            >
+              <li v-for="(item, index) in result.failed" :key="index">
+                {{ item.name }}: {{ item.reason }}
+              </li>
+            </ul>
           </AlertDescription>
         </Alert>
       </CardContent>
@@ -218,8 +304,8 @@ const inputClass = 'h-11 md:h-9';
       <CardHeader>
         <CardTitle><h2>What would be imported</h2></CardTitle>
         <CardDescription>
-          Nothing has changed yet. {{ toAdd }} {{ toAdd === 1 ? 'thing' : 'things' }} would be
-          added.
+          Nothing has changed yet. {{ toAdd }} {{ toAdd === 1 ? 'thing' : 'things' }} would be added
+          or updated.
         </CardDescription>
       </CardHeader>
       <CardContent class="flex flex-col gap-4">
@@ -235,6 +321,7 @@ const inputClass = 'h-11 md:h-9';
         <PreviewSection title="Indexers" :items="preview.indexers" />
         <PreviewSection title="Quality profiles" :items="preview.qualityProfiles" />
         <PreviewSection title="Media folders" :items="preview.mediaFolders" />
+        <PreviewSection title="Files already downloaded" :items="preview.files" />
         <p v-if="!sourcesOk" class="text-sm text-warning">
           Some apps could not be read. Importing brings over only what was read.
         </p>
