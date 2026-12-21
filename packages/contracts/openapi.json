@@ -7677,6 +7677,139 @@
         }
       }
     },
+    "/api/library-folders/unmapped": {
+      "get": {
+        "operationId": "libraryImport.unmapped",
+        "tags": [
+          "libraryImport"
+        ],
+        "summary": "List folders in a media type's library folder that no title holds, with a match each",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mediaType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryImportMediaType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnmappedFolders"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library-folders/import": {
+      "post": {
+        "operationId": "libraryImport.import",
+        "tags": [
+          "libraryImport"
+        ],
+        "summary": "Add folders already in the library as titles, recording their files where they are",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backups": {
       "get": {
         "operationId": "backup.get",
@@ -11138,6 +11271,100 @@
         ],
         "additionalProperties": false
       },
+      "LibraryImportMediaType": {
+        "type": "string",
+        "enum": [
+          "film",
+          "series",
+          "anime"
+        ]
+      },
+      "LibraryImportRequest": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "$ref": "#/components/schemas/LibraryImportMediaType"
+          },
+          "folders": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "externalIds": {
+                  "$ref": "#/components/schemas/ExternalIds"
+                },
+                "monitored": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "externalIds"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "mediaType",
+          "folders"
+        ],
+        "additionalProperties": false
+      },
+      "LibraryImportResult": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "failed"
+                  ]
+                },
+                "titleId": {
+                  "$ref": "#/components/schemas/TitleId"
+                },
+                "filesRecorded": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "filesSkipped": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "reason": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                }
+              },
+              "required": [
+                "path",
+                "status",
+                "filesRecorded",
+                "filesSkipped"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "additionalProperties": false
+      },
       "LibraryScanStatus": {
         "type": "object",
         "properties": {
@@ -13341,6 +13568,63 @@
           "type": "string",
           "minLength": 1
         }
+      },
+      "UnmappedFolder": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "title": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "videoFiles": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "match": {
+            "$ref": "#/components/schemas/MetadataResult"
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "videoFiles",
+          "sizeBytes"
+        ],
+        "additionalProperties": false
+      },
+      "UnmappedFolders": {
+        "type": "object",
+        "properties": {
+          "mediaFolder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmappedFolder"
+            }
+          }
+        },
+        "required": [
+          "folders"
+        ],
+        "additionalProperties": false
       },
       "UpdateAiConfig": {
         "type": "object",
