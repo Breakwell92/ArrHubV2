@@ -32,6 +32,7 @@ export const createTestApp = async ({ config, features }: TestAppOptions = {}) =
       logLevel: 'debug',
       adminToken,
       secrets: {},
+      defaultIndexers: true,
       ...config,
     },
     database,

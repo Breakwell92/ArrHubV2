@@ -13,17 +13,16 @@ import type {
   MetadataSeason,
   MetadataTitle,
 } from '@arrhub/contracts';
+import { defaultImageUrl } from './client.js';
 import type { TmdbMovie, TmdbMovieDetails, TmdbSeason, TmdbTv, TmdbTvDetails } from './schemas.js';
 
-const imageBaseUrl = 'https://image.tmdb.org/t/p/';
 // Big enough for a phone's screen at 3x. TMDB scales these, and `original` can be huge.
 const posterSize = 'w500';
 const backdropSize = 'w1280';
 
-const imageUrl = (size: string, path: string | null | undefined) =>
-  path && /^\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(path)
-    ? `${imageBaseUrl}${size}${path}`
-    : undefined;
+/** `base` ends in a slash. */
+const imageAddress = (base: string, size: string, path: string | null | undefined) =>
+  path && /^\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(path) ? `${base}${size}${path}` : undefined;
 
 /** Leaves out the fields that have no value. */
 const defined = <T extends object>(fields: T): T =>
@@ -64,6 +63,7 @@ interface Fields {
   tvdb?: number | null | undefined;
   alternativeTitles?: readonly { title: string }[] | undefined;
   episodeCount?: number | null | undefined;
+  imageUrl: string;
 }
 
 /** Throws when even the checked fields don't make a title, which only a very odd answer can do. */
@@ -92,15 +92,20 @@ const titleOf = (fields: Fields): MetadataTitle => {
         tvdb: fields.tvdb && fields.tvdb > 0 ? String(fields.tvdb) : undefined,
       }),
       alternativeTitles,
-      posterUrl: imageUrl(posterSize, fields.posterPath),
-      backdropUrl: imageUrl(backdropSize, fields.backdropPath),
+      posterUrl: imageAddress(fields.imageUrl, posterSize, fields.posterPath),
+      backdropUrl: imageAddress(fields.imageUrl, backdropSize, fields.backdropPath),
       episodeCount: fields.episodeCount ?? undefined,
     }),
   );
 };
 
-export const movieTitle = (movie: TmdbMovie | TmdbMovieDetails): MetadataTitle =>
+/** `imageUrl` is where TMDB's images are, ending in a slash. */
+export const movieTitle = (
+  movie: TmdbMovie | TmdbMovieDetails,
+  imageUrl = defaultImageUrl,
+): MetadataTitle =>
   titleOf({
+    imageUrl,
     mediaType: 'film',
     id: movie.id,
     title: movie.title,
@@ -117,8 +122,9 @@ export const movieTitle = (movie: TmdbMovie | TmdbMovieDetails): MetadataTitle =
     }),
   });
 
-export const tvTitle = (tv: TmdbTv | TmdbTvDetails): MetadataTitle =>
+export const tvTitle = (tv: TmdbTv | TmdbTvDetails, imageUrl = defaultImageUrl): MetadataTitle =>
   titleOf({
+    imageUrl,
     mediaType: 'series',
     id: tv.id,
     title: tv.name,

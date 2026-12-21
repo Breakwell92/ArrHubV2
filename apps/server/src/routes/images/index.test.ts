@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineFeature } from '../../app/feature.js';
 import type { JobScheduler } from '../../jobs/jobs.js';
 import { createTestApp } from '../../testing/app.js';
+import { startFakeHttp } from '../../testing/fake-http.js';
 import { maxImageBytes } from './download.js';
 import { imagePath } from './image-address.js';
 import { createImagesFeature } from './index.js';
@@ -43,9 +44,9 @@ const image = (bytes: Buffer, type = 'image/png', headers: Record<string, string
 describe('imagePath', () => {
   it('hands out a stable path for a known image, needing no token', async () => {
     const { database, get } = await start();
-    const path = imagePath(database, poster);
+    const path = imagePath({ database, config: {} }, poster);
     expect(path).toMatch(/^\/api\/images\/[\w-]{32}$/);
-    expect(imagePath(database, poster)).toBe(path);
+    expect(imagePath({ database, config: {} }, poster)).toBe(path);
     expect((await get(path ?? '')).statusCode).toBe(200);
   });
 
@@ -63,14 +64,14 @@ describe('imagePath', () => {
     'https://127.0.0.1/t/p/w500/a.jpg',
   ])('refuses %s', async (address) => {
     const { database } = await start();
-    expect(imagePath(database, address)).toBeUndefined();
+    expect(imagePath({ database, config: {} }, address)).toBeUndefined();
   });
 });
 
 describe('GET /api/images/:imageId', () => {
   it('fetches an image once, then serves it from disk', async () => {
     const { database, fetch, get, stored } = await start();
-    const path = imagePath(database, poster) ?? '';
+    const path = imagePath({ database, config: {} }, poster) ?? '';
     const [first, second] = await Promise.all([get(path), get(path)]);
     const third = await get(path);
     for (const response of [first, second, third]) {
@@ -111,7 +112,7 @@ describe('GET /api/images/:imageId', () => {
     ],
   ])('refuses %s', async (_name, answer) => {
     const { database, get, stored, lines } = await start(answer);
-    const response = await get(imagePath(database, poster) ?? '');
+    const response = await get(imagePath({ database, config: {} }, poster) ?? '');
     expect(response.statusCode).toBe(404);
     expect(stored()).toEqual([]);
     expect(lines.join('')).toContain('an image could not be fetched');
@@ -129,5 +130,43 @@ describe('GET /api/images/:imageId', () => {
     });
     expect(database.cache.prune()).toBe(0);
     expect(database.cache.get('tmdb', 'new')).toBe(1);
+  });
+
+  it('fetches TMDB images from the configured address, and only from there', async () => {
+    const fake = await startFakeHttp((_request, response) => {
+      response.writeHead(200, { 'content-type': 'image/png' });
+      response.end(png);
+    });
+    try {
+      const dataDir = mkdtempSync(join(tmpdir(), 'arrhub-images-'));
+      folders.push(dataDir);
+      const config = { dataDir, tmdbImageUrl: `${fake.url}/t/p/` };
+      const { app, database } = await createTestApp({
+        config,
+        features: { images: createImagesFeature() },
+      });
+      const sources = { database, config };
+      const path = imagePath(sources, `${fake.url}/t/p/w500/poster.png`) ?? '';
+      const response = await app.inject({ method: 'GET', url: path });
+      expect(response.statusCode).toBe(200);
+      expect(response.rawPayload.equals(png)).toBe(true);
+      expect(fake.requests.map(({ url }) => url)).toEqual(['/t/p/w500/poster.png']);
+
+      const other = new URL(fake.url);
+      other.port = String(Number(other.port) + 1);
+      for (const address of [
+        poster,
+        `${fake.url}/t/p/w500/poster.png?x=1`,
+        `${fake.url}/t/p/w500/a.svg`,
+        `${fake.url}/t/p/w500/../../a.png`,
+        `${fake.url}/other/w500/a.png`,
+        `${other.origin}/t/p/w500/a.png`,
+        `https://127.0.0.1:${new URL(fake.url).port}/t/p/w500/a.png`,
+      ]) {
+        expect(imagePath(sources, address)).toBeUndefined();
+      }
+    } finally {
+      await fake.close();
+    }
   });
 });

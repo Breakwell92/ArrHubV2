@@ -1,7 +1,9 @@
 import type { IndexerEntry, Problem } from '@arrhub/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { defineFeature } from '../../app/feature.js';
 import type { Registry } from '../../registry/registry.js';
+import type { Config } from '../../config/config.js';
 import { asAdmin, createTestApp } from '../../testing/app.js';
 import indexers from './index.js';
 
@@ -42,12 +44,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const start = async () => {
+const start = async (config: Partial<Config> = {}) => {
   let registry: Registry | undefined;
   const capture = defineFeature((context) => {
     registry = context.registry;
   });
-  const server = await createTestApp({ features: { indexers, capture } });
+  const server = await createTestApp({ config, features: { indexers, capture } });
   cleanups.push(() => server.app.close());
   if (!registry) throw new Error('no registry');
   const send = async (method: string, url: string, payload?: object) => {
@@ -96,6 +98,15 @@ describe('indexers', () => {
     expect(items[0]?.health).toEqual({ status: 'unknown', consecutiveFailures: 0 });
     expect(registry.indexers.list()).toHaveLength(6);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('starts with no indexers when the defaults are turned off', async () => {
+    const { send, registry, database } = await start({ defaultIndexers: false });
+    const page = await send('GET', '/api/indexers');
+    expect((page.body as { items: IndexerEntry[] }).items).toEqual([]);
+    expect(registry.indexers.list()).toEqual([]);
+    // Turning them on later still adds them to an install that has none.
+    expect(database.settings.get('indexers.defaultsAdded', z.boolean())).toBeUndefined();
   });
 
   it('lists the bundled definitions', async () => {

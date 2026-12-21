@@ -2,7 +2,8 @@ import { PluginError } from '@arrhub/contracts';
 import type { CallOptions } from '@arrhub/contracts';
 import { z } from 'zod';
 
-const endpoint = 'https://graphql.anilist.co';
+/** AniList's own address. Tests and the end-to-end test give a fake's. */
+export const defaultApiUrl = 'https://graphql.anilist.co';
 const timeoutMs = 15_000;
 const minute = 60_000;
 /** AniList's documented limit. It lowers it when its API is degraded, and says so in a header. */
@@ -43,6 +44,8 @@ const realClock: Clock = {
 };
 
 export interface AniListClientOptions {
+  /** The GraphQL endpoint. `https://graphql.anilist.co` unless given. */
+  url?: string;
   cache?: ResponseCache;
   /** At most this many requests a minute, evenly spaced. A lower limit from AniList wins. */
   requestsPerMinute?: number;
@@ -75,6 +78,7 @@ const positiveInteger = (value: string | null) => {
  * under the rate limit, and after a 429 none are sent until AniList's Retry-After has passed.
  */
 export class AniListClient {
+  readonly #url: string;
   readonly #cache: ResponseCache | undefined;
   readonly #fetch: typeof fetch | undefined;
   readonly #clock: Clock;
@@ -86,6 +90,7 @@ export class AniListClient {
   #blockedUntil = 0;
 
   constructor(options: AniListClientOptions = {}) {
+    this.#url = options.url ?? defaultApiUrl;
     this.#cache = options.cache;
     this.#fetch = options.fetch;
     this.#clock = options.clock ?? realClock;
@@ -174,7 +179,7 @@ export class AniListClient {
     const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
     let body: string;
     try {
-      const response = await (this.#fetch ?? fetch)(endpoint, {
+      const response = await (this.#fetch ?? fetch)(this.#url, {
         method: 'POST',
         headers: {
           accept: 'application/json',
