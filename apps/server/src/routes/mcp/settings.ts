@@ -1,3 +1,4 @@
+import { defaultMcpDailyGrabCap, McpConfigSchema } from '@arrhub/contracts';
 import type { McpConfig } from '@arrhub/contracts';
 import type { Database } from '@arrhub/db';
 import { z } from 'zod';
@@ -10,6 +11,8 @@ const StoredSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
+  // Absent until someone changes it, which means the default.
+  dailyGrabCap: McpConfigSchema.shape.dailyGrabCap.optional(),
 });
 export type StoredMcpSettings = z.infer<typeof StoredSchema>;
 
@@ -21,7 +24,12 @@ export const saveStored = (database: Database, settings: StoredMcpSettings): voi
   database.settings.set(key, StoredSchema.parse(settings));
 };
 
-export const toConfig = ({ homeNetworkOnly, tokenHash }: StoredMcpSettings): McpConfig => ({
+export const toConfig = ({
+  homeNetworkOnly,
+  tokenHash,
+  dailyGrabCap,
+}: StoredMcpSettings): McpConfig => ({
   hasToken: tokenHash !== undefined,
   homeNetworkOnly,
+  dailyGrabCap: dailyGrabCap ?? defaultMcpDailyGrabCap,
 });

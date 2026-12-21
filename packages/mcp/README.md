@@ -81,3 +81,32 @@ Two choices to know about:
 - **No folder names.** ArrHub, like Radarr and Sonarr, names a title's folder after its TMDB name, so a folder name can't be told apart from TMDB data.
 
 `explain_release` shows the verdict that is stored. It takes `fileList: true`, but no route yet runs the file list stage on demand, so it says so in `notes` and answers with what is stored.
+
+## The write tools
+
+Three tools change things. Each asks the person through MCP elicitation before it changes anything, and a decline, a cancel or `confirm: false` changes nothing. A client that can't be asked, such as a 2025 client over stateless HTTP, gets an error and nothing changes. Refusals, such as the cap or a failed VPN check, are short error answers the model can read; they are not thrown.
+
+| Tool           | Takes                                                                                                                           | Answers                                                                                 | Where the data comes from                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `add_title`    | `mediaType`, `ids` (TMDB, TVDB, IMDb, AniList), `asked` (the user's words), `qualityProfile`, `languagePreference`, `searchNow` | The ArrHub title id, type, status, profile name and preference; an anime's AniList name | The user's words and ids, the user's settings, ArrHub's ids, AniList                             |
+| `grab_release` | `searchId`, `releaseId` from `search_releases`                                                                                  | The grab id and status, the release name, whether it asked, grabs left today            | Release names, indexer names and numbers, the stored language verdict, ArrHub's ids and settings |
+| `report_wrong` | `downloadId` from `get_queue`                                                                                                   | What it did, by ids and release name                                                    | The torrent's name, the download client's status, ArrHub's ids                                   |
+
+### add_title and TMDB
+
+Adding a film or series needs a metadata id, usually TMDB's. The model passes ids the user gave it, or that a tool answered with ids only, and what the user called the title in `asked`. The server looks the id up, but none of what it finds comes back: the confirmation is built from `asked`, the ids as given, and the profile and preference, which are the user's own settings. The confirmation goes to the client, which may be the model's host, so it is treated as something the model sees. The answer names the title by its ArrHub id, and an anime by its AniList name. The server's refusals can name the title, so the tool puts them in its own words. It always asks: "grab when confident" is about grabs.
+
+### grab_release and its guard rails
+
+It goes through `POST /api/grabs`, the user's grab path, which runs the VPN check. That path doesn't run the language gate, since a person has seen the verdict, so the tool stands in for it with what the search stored (`src/guards/language.ts`):
+
+1. **Language gate.** A release the search's gate rejected, one whose verdict is surely the wrong language (no match, at or above the language settings' confidence threshold), or one on the blocklist, is refused.
+2. **Daily cap.** The `dailyGrabCap` MCP setting (`PATCH /api/ai/mcp`, 10 until changed, 0 for none) caps grabs a day (`src/guards/grab-cap.ts`). The count is kept in memory, per server calendar day, so a restart starts it again. It is per MCP token, and there is only ever one, so it is one count for all of MCP. It is checked before asking and again after the answer.
+3. **Confirmation.** It asks, unless "grab when confident" (`autoGrab: when_confident` in the AI settings) is on and the release meets the profile, fully matches the language preference, and its verdict is at or above the threshold.
+4. **VPN check.** The grab route's own; a failure is answered as an error.
+
+The model only ever sees ids and release names: the grab route keeps the torrent's address, and the answer has no info hash, indexer link, key or anything of qBittorrent's. Errors have links, keys and paths taken out.
+
+### report_wrong
+
+It reports a finished download (seeding, waiting for import, or imported) as the wrong language. When the post-download check already flagged it in Needs attention, it takes that item's "search again", which is the failure handler's `failRelease`: the torrent and its data go, the release is blocklisted as the wrong language, and V2 searches again. Otherwise it removes the download from the queue with "blocklist" and "search again", which blocklists with the reason `manual`. Imported library files stay either way. V2's search again is its own automatic search, so its grab doesn't count towards the model's cap.

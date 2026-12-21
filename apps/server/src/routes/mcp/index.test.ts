@@ -88,14 +88,14 @@ const start = async (config: Partial<Config> = {}) => {
 describe('the MCP settings', () => {
   it('start with no token, limited to the home network', async () => {
     const { settings } = await start();
-    expect(await settings()).toEqual({ hasToken: false, homeNetworkOnly: true });
+    expect(await settings()).toEqual({ hasToken: false, homeNetworkOnly: true, dailyGrabCap: 10 });
   });
 
   it('make a token, show it once and keep only its hash', async () => {
     const { settings, rotate, database } = await start();
     const token = await rotate();
     expect(token).toMatch(/^arrhub_mcp_/);
-    expect(await settings()).toEqual({ hasToken: true, homeNetworkOnly: true });
+    expect(await settings()).toEqual({ hasToken: true, homeNetworkOnly: true, dailyGrabCap: 10 });
     const stored = JSON.stringify(database.settings.get('mcp', z.unknown()));
     expect(stored).not.toContain(token);
     expect(stored).toMatch(/"tokenHash":"[0-9a-f]{64}"/);
@@ -106,9 +106,22 @@ describe('the MCP settings', () => {
     expect(await settings({ homeNetworkOnly: false })).toEqual({
       hasToken: false,
       homeNetworkOnly: false,
+      dailyGrabCap: 10,
     });
-    expect(await settings({})).toEqual({ hasToken: false, homeNetworkOnly: false });
+    expect(await settings({})).toMatchObject({ homeNetworkOnly: false });
     expect(await settings({ homeNetworkOnly: true })).toMatchObject({ homeNetworkOnly: true });
+  });
+
+  it('change the daily grab cap without touching the rest', async () => {
+    const { settings, rotate } = await start();
+    await rotate();
+    expect(await settings({ dailyGrabCap: 3 })).toEqual({
+      hasToken: true,
+      homeNetworkOnly: true,
+      dailyGrabCap: 3,
+    });
+    expect(await settings({ homeNetworkOnly: false })).toMatchObject({ dailyGrabCap: 3 });
+    expect(await settings({ dailyGrabCap: 0 })).toMatchObject({ hasToken: true, dailyGrabCap: 0 });
   });
 
   it('need a device token', async () => {
@@ -222,7 +235,11 @@ describe('an MCP client over HTTP', () => {
       const { tools: listed } = await client.listTools();
       expect(listed.map(({ name }) => name)).toEqual(['mcp_settings', 'add_note']);
       const result = await client.callTool({ name: 'mcp_settings', arguments: {} });
-      expect(result.structuredContent).toEqual({ hasToken: true, homeNetworkOnly: true });
+      expect(result.structuredContent).toEqual({
+        hasToken: true,
+        homeNetworkOnly: true,
+        dailyGrabCap: 10,
+      });
     },
   );
 
