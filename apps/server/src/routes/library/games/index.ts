@@ -7,8 +7,10 @@ import type {
   MetadataTitle,
   Title,
 } from '@arrhub/contracts';
+import { defaultPreference } from '@arrhub/language';
 import { createGamesModule, lookUpGame, newGame, platformsOnOffer } from '@arrhub/media-games';
 import { fail } from '../../../app/problem.js';
+import { readLanguageSettings } from '../../language/settings.js';
 import type { Registry } from '../../../registry/registry.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
@@ -121,9 +123,9 @@ export const gamesLibrary: LibraryKindFactory = (context) => {
       alreadyAdded(externalIds.igdb);
 
       const { found, platforms } = await lookUp(externalIds, body.platforms);
-      // Any language until the language engine reads game releases (DEV-393), so the library's
-      // default doesn't hold back every game.
-      const languagePreference = body.languagePreference ?? 'any';
+      // The library's default, as for films and shows: the language engine reads game releases.
+      const languagePreference =
+        body.languagePreference ?? defaultPreference('game', readLanguageSettings(database));
       const game = database.transaction(() => {
         alreadyAdded(found.externalIds.igdb);
         const created = database.titles.create(

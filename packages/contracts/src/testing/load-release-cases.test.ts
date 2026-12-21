@@ -56,7 +56,7 @@ describe('loadReleaseCases', () => {
   });
 
   it('names the file and line of a case that breaks the schema', () => {
-    write('bad.jsonl', JSON.stringify(good), '', JSON.stringify({ ...good, mediaType: 'game' }));
+    write('bad.jsonl', JSON.stringify(good), '', JSON.stringify({ ...good, mediaType: 'music' }));
     expect(() => loadReleaseCases({ directory })).toThrow(
       /bad\.jsonl:3 is not a valid release case[\s\S]*mediaType/,
     );

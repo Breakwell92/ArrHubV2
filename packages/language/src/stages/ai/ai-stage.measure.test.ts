@@ -11,7 +11,12 @@ import type {
   TorrentFile,
 } from '@arrhub/contracts';
 import { loadReleaseCases, type ReleaseCase } from '@arrhub/contracts/testing';
-import { animeReleaseParser, filmReleaseParser, seriesReleaseParser } from '@arrhub/parser';
+import {
+  animeReleaseParser,
+  filmReleaseParser,
+  gameReleaseParser,
+  seriesReleaseParser,
+} from '@arrhub/parser';
 import { describe, it } from 'vitest';
 import { defaultConfidenceThreshold } from '../../pipeline/pipeline.js';
 import { disagreeingStages, mergeSignals } from '../../verdict/merge.js';
@@ -38,6 +43,7 @@ const parsers: Record<ReleaseCase['mediaType'], ReleaseParser> = {
   film: filmReleaseParser,
   series: seriesReleaseParser,
   anime: animeReleaseParser,
+  game: gameReleaseParser,
 };
 
 const toRelease = (entry: ReleaseCase): LanguageStageRelease => ({
