@@ -7877,6 +7877,22 @@
           },
           "importResult": {
             "$ref": "#/components/schemas/ImportResult"
+          },
+          "pick": {
+            "type": "object",
+            "properties": {
+              "pickedBy": {
+                "$ref": "#/components/schemas/PickedBy"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              }
+            },
+            "required": [
+              "pickedBy",
+              "reason"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

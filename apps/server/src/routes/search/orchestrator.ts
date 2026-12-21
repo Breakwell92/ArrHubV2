@@ -1,5 +1,6 @@
 import { problemTypes } from '@arrhub/contracts';
 import type { CallOptions, CheckResult } from '@arrhub/contracts';
+import { AiPick, tasteFromStore } from '@arrhub/ai';
 import { searchAll } from '@arrhub/indexers';
 import {
   AiJudgeStage,
@@ -13,7 +14,6 @@ import {
   LanguageGate,
   languagePipelines,
   OrchestratorError,
-  rulePick,
   SearchOrchestrator,
 } from '@arrhub/search';
 import type { PickStep } from '@arrhub/search';
@@ -29,7 +29,7 @@ const vpnPassLastsMs = 60_000;
 
 /**
  * The one orchestrator of a server, shared by the search and grab features. `pick` is for tests:
- * by default it is the phase 1 rule pick, which the AI pick replaces in phase 2.
+ * by default it is the AI pick, which falls back to the top rule score when no AI answers.
  */
 export const orchestratorOf = (
   { registry, database, events, app, log }: FeatureContext,
@@ -88,7 +88,16 @@ export const orchestratorOf = (
         database.downloadClient.get()?.categories[mediaType] ?? defaultCategories[mediaType],
       takeHeld: (releaseId) => fileList.take(releaseId),
     },
-    pick: pick ?? rulePick({ autoPickClosest: () => database.ai.get()?.autoPickClosest ?? true }),
+    // The language gate wraps it, so the language policy applies to what the AI picks. With no AI
+    // in reach, "Auto-pick closest match" grabs the top rule score.
+    pick:
+      pick ??
+      new AiPick({
+        ai: currentAi(registry),
+        autoPickClosest: () => database.ai.get()?.autoPickClosest ?? true,
+        taste: () => tasteFromStore(database),
+        log: log.child({ part: 'pick' }),
+      }),
     language: new LanguageGate({
       ...pipelines,
       settings,

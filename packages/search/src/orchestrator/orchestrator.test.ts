@@ -39,7 +39,7 @@ import { languagePipelines } from '../language-gate/pipelines.js';
 import { defaultProfiles } from '../quality/defaults.js';
 import { grabTag, SearchOrchestrator } from './orchestrator.js';
 import { rulePick } from './pick.js';
-import type { PickInput, PickStep } from './pick.js';
+import type { CompareInput, PickInput, PickStep } from './pick.js';
 import type { FanOut, LanguagePort, OrchestratorStore } from './ports.js';
 
 const now = () => new Date('2026-12-20T12:00:00.000Z');
@@ -452,6 +452,61 @@ describe('automatic search', () => {
     // Searching again refreshes the same item.
     await orchestrator.automatic({ titleId: title.id });
     expect(store.attentionRows).toHaveLength(1);
+  });
+
+  it("adds the pick step's comparison of the two nearest offers to the message", async () => {
+    const compared: CompareInput[] = [];
+    const pick: PickStep = {
+      ...rulePick(),
+      compare: (input) => {
+        compared.push(input);
+        return Promise.resolve('The 1080p copy is far over the limit; the 720p one fits');
+      },
+    };
+    const { store, orchestrator } = setUp({
+      pick,
+      results: [result('Heat.1995.1080p.HUGE-GRP', 80), result('Heat.1995.720p.WEB-DL-GRP', 3)],
+    });
+    const title = store.addFilm();
+    await orchestrator.automatic({ titleId: title.id });
+    expect(store.attentionRows[0]?.message).toMatch(
+      /The nearest are offered\. The 1080p copy is far over the limit; the 720p one fits$/,
+    );
+    const [input] = compared;
+    expect(input?.offers.map(({ kind }) => kind)).toEqual(['over_size', 'lower_quality']);
+    expect(input?.offers[0]?.maxSizeBytes).toBeGreaterThan(0);
+    expect(Object.keys(input?.offers[0]?.release ?? {})).not.toContain('downloadUrl');
+  });
+
+  it('leaves the comparison out when it fails', async () => {
+    const pick: PickStep = {
+      ...rulePick(),
+      compare: () => Promise.reject(new Error('the model fell over')),
+    };
+    const { store, orchestrator } = setUp({
+      pick,
+      results: [result('Heat.1995.1080p.HUGE-GRP', 80), result('Heat.1995.720p.WEB-DL-GRP', 3)],
+    });
+    const title = store.addFilm();
+    expect(await orchestrator.automatic({ titleId: title.id })).toEqual({
+      outcome: 'needs_attention',
+    });
+    expect(store.attentionRows[0]?.message).toMatch(/The nearest are offered$/);
+  });
+
+  it('gives the pick step the size limit of each candidate that has one', async () => {
+    const seen: PickInput[] = [];
+    const pick: PickStep = {
+      pick: (input) => {
+        seen.push(input);
+        return rulePick().pick(input);
+      },
+    };
+    const { store, orchestrator } = setUp({ pick });
+    const title = store.addFilm();
+    await orchestrator.automatic({ titleId: title.id });
+    const limits = seen[0]?.candidates.map(({ maxSizeBytes }) => maxSizeBytes);
+    expect(limits).toContainEqual(expect.any(Number));
   });
 
   it('keeps searching, without asking, for a title that waits for a match', async () => {

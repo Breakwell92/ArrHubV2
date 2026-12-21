@@ -15,6 +15,7 @@ import type {
   TorrentStatus,
 } from '@arrhub/contracts';
 import { grabTag } from '@arrhub/search';
+import { queuePick } from '../queue-pick.js';
 import { isOurs } from './ports.js';
 import type { FailureDeps, FailureStore } from './ports.js';
 
@@ -245,6 +246,7 @@ export const queueItem = (store: FailureStore, item: DownloadItem): QueueItem =>
     titleName: store.titles.get(item.titleId)?.title ?? item.torrentName,
     downloadBytesPerSecond: 0,
     ...(record && 'result' in record && { importResult: record.result }),
+    ...queuePick(store, item),
   };
 };
 
