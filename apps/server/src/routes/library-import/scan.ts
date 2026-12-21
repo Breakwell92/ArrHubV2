@@ -92,6 +92,28 @@ const seasonFromFolder = (path: string): number | undefined => {
   return undefined;
 };
 
+// Samples, extras and anime openings and endings are never a film or an episode.
+const notMain =
+  /(?:^|[\s._\-[(])(?:sample|trailer|featurettes?|extras?|behind[\s._-]the[\s._-]scenes|deleted[\s._-]scenes?|nc(?:op|ed)\d*|op\d*|ed\d*|creditless)(?=$|[\s._\-\])])/i;
+
+/** Whether a file is a sample, an extra or an opening, by its name or a folder it is in. */
+export const isExtra = (root: string, path: string): boolean =>
+  relative(root, path)
+    .split(sep)
+    .some((part) => notMain.test(part.replace(/\.[^.]+$/, '')));
+
+// The parts of one film, as in "CD2" or "Part 1".
+const filmPart = /(?:^|[\s._-])(?:cd|disc|disk|part|pt)[\s._-]*\d(?=$|[\s._-])/i;
+
+/** The files of a film folder to record: its biggest, and any other part of it. */
+export const filmFiles = <File extends VideoFile>(root: string, files: readonly File[]): File[] => {
+  const main = files.filter((file) => !isExtra(root, file.path));
+  const [biggest] = main.toSorted((a, b) => b.sizeBytes - a.sizeBytes);
+  if (!biggest) return [];
+  const parts = main.filter((file) => filmPart.test(basename(file.path).replace(/\.[^.]+$/, '')));
+  return parts.length > 1 && parts.includes(biggest) ? parts : [biggest];
+};
+
 /** The episodes of a title a video file holds, by its name and folder. Empty when none is known. */
 export const episodesOfFile = (
   mediaType: 'series' | 'anime',
@@ -108,14 +130,25 @@ export const episodesOfFile = (
         .map(({ id }) => id),
     );
   }
-  // In a season folder, a name may give only the episode, as in "02 - Title" or "E02".
-  const bare = /^(?:e|ep|episode)?[\s._-]*(\d{1,3})(?!\d)/i.exec(name)?.[1];
+  // In a season folder, a name may give only the episode, as in "02 - Title", "02.Title" or
+  // "E02", but not "12 Monkeys - 05".
+  const bare = /^(?:e|ep|episode)?[\s._-]*(\d{1,3})(?:\s+-\s|\.|\s*$)/i.exec(name)?.[1];
   if (season !== undefined && parsed.episodes.length === 0 && bare !== undefined) {
     return episodes
       .filter((one) => one.seasonNumber === season && one.episodeNumber === Number(bare))
       .map(({ id }) => id);
   }
   if (parsed.absoluteEpisodes.length > 0) {
+    // In a season folder after the first, "05" is that season's fifth episode.
+    const inSeason =
+      season !== undefined && season > 1
+        ? parsed.absoluteEpisodes.flatMap((number) =>
+            episodes
+              .filter((one) => one.seasonNumber === season && one.episodeNumber === number)
+              .map(({ id }) => id),
+          )
+        : [];
+    if (inSeason.length > 0) return inSeason;
     return parsed.absoluteEpisodes.flatMap((number) =>
       episodes.filter((one) => one.absoluteNumber === number).map(({ id }) => id),
     );

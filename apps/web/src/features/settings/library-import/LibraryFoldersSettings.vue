@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { FolderSearchIcon, SearchIcon, ShieldCheckIcon } from '@lucide/vue';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -40,7 +40,12 @@ const scan = async () => {
       listed.value.folders.flatMap(({ path, match }) => (match ? [[path, match] as const] : [])),
     );
     // Folders with a match start ticked, so the usual case is one press.
-    ticked.value = new Set(chosen.value.keys());
+    // A match already in the library can't be added again, so it waits for another choice.
+    ticked.value = new Set(
+      listed.value.folders.flatMap(({ path, match }) =>
+        match && match.library === undefined ? [path] : [],
+      ),
+    );
   } catch (reason) {
     failure.value = problemMessage(reason);
   } finally {
@@ -81,6 +86,15 @@ const pick = (path: string, match: MetadataResult) => {
   ticked.value = new Set(ticked.value).add(path);
   searching.value = undefined;
 };
+
+// A list only stands for the type it was found for.
+watch(mediaType, () => {
+  listed.value = undefined;
+  result.value = undefined;
+  searching.value = undefined;
+  chosen.value = new Map();
+  ticked.value = new Set();
+});
 
 const selected = computed(() =>
   (listed.value?.folders ?? []).filter(

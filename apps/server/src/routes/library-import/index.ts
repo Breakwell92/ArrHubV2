@@ -12,7 +12,7 @@ import type { FastifyRequest } from 'fastify';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature, FeatureContext } from '../../app/feature.js';
 import { readSettings } from '../settings/general.js';
-import { episodesOfFile, readFolderName, realDisk, topFolder } from './scan.js';
+import { episodesOfFile, filmFiles, isExtra, readFolderName, realDisk, topFolder } from './scan.js';
 import type { Disk } from './scan.js';
 
 export interface LibraryImportOptions {
@@ -66,6 +66,12 @@ export const createLibraryImportFeature = ({
         get: async <T>(url: string): Promise<T | undefined> => {
           const response = await app.inject({ method: 'GET', url, headers });
           return response.statusCode < 400 ? response.json<T>() : undefined;
+        },
+        remove: async (url: string): Promise<void> => {
+          const response = await app.inject({ method: 'DELETE', url, headers });
+          if (response.statusCode >= 400) {
+            throw new Error(problemMessage(response.body, response.statusCode));
+          }
         },
         post: async <T>(url: string, payload: object): Promise<T> => {
           const response = await app.inject({ method: 'POST', url, payload, headers });
@@ -134,7 +140,7 @@ export const createLibraryImportFeature = ({
     route(libraryImportRoutes.import).handle(async ({ body }, request) => {
       const { mediaType } = body;
       const mediaFolder = mediaFolderOf(mediaType);
-      const { post } = caller(request);
+      const { post, remove } = caller(request);
       const results: Result[] = [];
       const failed = (path: string, reason: string): Result => ({
         path,
@@ -163,56 +169,62 @@ export const createLibraryImportFeature = ({
           );
           continue;
         }
+        let added: AddedTitle | undefined;
         try {
           const files = await disk.videoFiles(path);
-          const added = await post<AddedTitle>('/api/library', {
+          added = await post<AddedTitle>('/api/library', {
             mediaType,
             externalIds: folder.externalIds,
             rootFolder: mediaFolder,
             monitored: folder.monitored ?? true,
             searchNow: false,
           });
-          let recorded = 0;
-          let skipped = 0;
-          const record = (file: { path: string; sizeBytes: number }, episodeIds: EpisodeId[]) => {
-            if (database.files.findByPath(file.path) !== undefined) {
-              skipped += 1;
-              return;
-            }
+          const titleId = added.id;
+          // Worked out before anything is written, so a folder with nothing to record adds nothing.
+          const toRecord =
+            mediaType === 'film'
+              ? filmFiles(path, files).map((file) => ({ file, episodeIds: [] as EpisodeId[] }))
+              : files
+                  .filter((file) => !isExtra(path, file.path))
+                  .map((file) => ({
+                    file,
+                    episodeIds: episodesOfFile(mediaType, file.path, added?.episodes ?? []),
+                  }))
+                  .filter(({ episodeIds }) => episodeIds.length > 0)
+                  .filter(({ file }) => database.files.findByPath(file.path) === undefined);
+          if (toRecord.length === 0) {
+            throw new Error(
+              mediaType === 'film'
+                ? 'It holds no video file to record'
+                : 'None of its video files names an episode of this title',
+            );
+          }
+          for (const { file, episodeIds } of toRecord) {
             database.files.create({
-              titleId: added.id,
+              titleId,
               episodeIds,
               path: file.path,
               sizeBytes: file.sizeBytes,
             });
-            recorded += 1;
-          };
-          if (mediaType === 'film') {
-            // The biggest is the film. The others are samples or extras, and stay as they are.
-            const [film, ...others] = files.toSorted((a, b) => b.sizeBytes - a.sizeBytes);
-            if (film) record(film, []);
-            skipped += others.length;
-          } else {
-            const { episodes } = added;
-            for (const file of files) {
-              const ids = episodesOfFile(mediaType, file.path, episodes);
-              if (ids.length === 0) skipped += 1;
-              else record(file, ids);
-            }
           }
+          const recorded = toRecord.length;
+          const skipped = files.length - recorded;
           unmapped.delete(path);
           log.info(
-            { path, titleId: added.id, recorded, skipped },
+            { path, titleId, recorded, skipped },
             'Added a title from a folder already in the library',
           );
           results.push({
             path: folder.path,
             status: 'added',
-            titleId: added.id,
+            titleId,
             filesRecorded: recorded,
             filesSkipped: skipped,
           });
         } catch (error) {
+          // A title added for this folder goes again, so the folder is listed as before.
+          if (added)
+            await remove(`/api/library/${added.id}?deleteFiles=false`).catch(() => undefined);
           results.push(failed(folder.path, error instanceof Error ? error.message : String(error)));
         }
       }

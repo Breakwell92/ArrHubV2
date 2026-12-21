@@ -207,6 +207,26 @@ describe('adding titles from folders already in the library', () => {
     });
   });
 
+  it('adds nothing for a folder whose files name no episode, and lists it again', async () => {
+    const { send, shows, database } = await start();
+    await write(join(shows, 'Arrow Odds', 'random clip.mkv'));
+    const folder = join(shows, 'Arrow Odds');
+    const { body } = (await send('POST', '/api/library-folders/import', {
+      mediaType: 'series',
+      folders: [{ path: folder, externalIds: { tmdb: '1412' } }],
+    })) as Answer<LibraryImportResult>;
+    expect(body.results[0]).toMatchObject({
+      status: 'failed',
+      reason: 'None of its video files names an episode of this title',
+    });
+    expect(database.titles.list()).toEqual([]);
+    const listed = (await send(
+      'GET',
+      '/api/library-folders/unmapped?mediaType=series',
+    )) as Answer<UnmappedFolders>;
+    expect(listed.body.folders.map(({ name }) => name)).toContain('Arrow Odds');
+  });
+
   it('lists nothing while the type has no media folder', async () => {
     const { send } = await start();
     const { body } = (await send(
