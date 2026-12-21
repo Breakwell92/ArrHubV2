@@ -28,6 +28,7 @@ import { isExpired } from '@/features/downloads/links';
 import SaveFileButton from '@/features/downloads/SaveFileButton.vue';
 import { formatBytes } from '@/features/library/format';
 import { useMediaInfo } from './media-info';
+import OpenInVlc from './OpenInVlc.vue';
 import { canShowSubtitles, canSwitchAudio, selectAudio, selectSubtitles } from './tracks';
 import TrackPicker from './TrackPicker.vue';
 
@@ -161,21 +162,24 @@ const onError = async () => {
             Download only
           </CardTitle>
           <CardDescription>
-            Browsers can't play this file: {{ notPlayableReason }}. Save it to this device and play
-            it in an app such as VLC or Infuse.
+            Browsers can't play this file: {{ notPlayableReason }}. Open it in VLC, which plays it
+            with every audio track and subtitle, or save it to this device.
           </CardDescription>
         </CardHeader>
-        <CardContent class="flex flex-col gap-2 sm:flex-row">
-          <SaveFileButton
-            :links="links.data.value"
-            :renew="links.renew"
-            :label="`Save to this device (${formatBytes(links.data.value.sizeBytes)})`"
-            size="lg"
-            class="h-11 sm:h-10"
-          />
-          <Button variant="ghost" size="lg" class="h-11 sm:h-10" @click="tryAnyway = true">
-            Try playing anyway
-          </Button>
+        <CardContent class="flex flex-col gap-3">
+          <OpenInVlc :links="links.data.value" :renew="links.renew" variant="default" />
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <SaveFileButton
+              :links="links.data.value"
+              :renew="links.renew"
+              :label="`Save to this device (${formatBytes(links.data.value.sizeBytes)})`"
+              variant="outline"
+              class="h-11 md:h-9"
+            />
+            <Button variant="ghost" class="h-11 md:h-9" @click="tryAnyway = true">
+              Try playing anyway
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -196,9 +200,7 @@ const onError = async () => {
         <Alert v-if="playError" variant="destructive" role="alert">
           <CircleAlertIcon />
           <AlertTitle>This browser couldn't play the file</AlertTitle>
-          <AlertDescription>
-            Save it to this device and play it in an app such as VLC.
-          </AlertDescription>
+          <AlertDescription> Open it in VLC below, or save it to this device. </AlertDescription>
         </Alert>
 
         <Alert v-if="media.state.value.kind === 'no-ffprobe'" role="status">
@@ -229,14 +231,14 @@ const onError = async () => {
           :subtitles-showable
         />
 
-        <div>
+        <OpenInVlc :links="links.data.value" :renew="links.renew">
           <Button as-child variant="outline" class="h-11 md:h-9">
             <RouterLink :to="`/download/${links.data.value.id}`">
               <DownloadIcon data-icon="inline-start" aria-hidden="true" />
               Download
             </RouterLink>
           </Button>
-        </div>
+        </OpenInVlc>
       </template>
 
       <AwayFromHomeNote

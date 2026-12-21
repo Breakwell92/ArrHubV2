@@ -79,3 +79,47 @@ test('saves a season one episode after another', async ({ page }) => {
   await page.reload();
   await expect(progress).toHaveText('File 2 of 12 started');
 });
+
+test('hands a file browsers cannot play to VLC', async ({ page }) => {
+  await openTitle(page, 'film', /Dune/);
+  await page.getByRole('link', { name: 'Play', exact: true }).first().click();
+  const vlc = page.getByTestId('download-only').getByTestId('open-in-vlc');
+  await expect(vlc).toContainText('Open Network Stream');
+  await expect(vlc).toContainText('over Tailscale');
+
+  if (test.info().project.name === 'phone') {
+    // The phone project is a Pixel, so VLC for Android opens from an intent link.
+    await expect(vlc).toHaveAttribute('data-platform', 'android');
+    await expect(vlc.getByRole('link', { name: 'Open in VLC' })).toHaveAttribute(
+      'href',
+      /^intent:\/\/localhost:\d+\/api\/files\/.+\/stream\?signature=.+#Intent;scheme=http;package=org\.videolan\.vlc;type=video\/\*;S\.title=Dune.+;end$/,
+    );
+  } else {
+    const download = page.waitForEvent('download');
+    await vlc.getByRole('button', { name: 'Open in VLC' }).click();
+    const playlist = await download;
+    // The browser swaps characters that file systems refuse, such as the colon on Windows.
+    expect(playlist.suggestedFilename()).toMatch(/^Dune. Part Two \(2024\)\.m3u$/);
+    const stream = await playlist.createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk as Buffer);
+    const text = Buffer.concat(chunks).toString('utf8');
+    expect(text).toMatch(
+      /^#EXTM3U\n#EXTINF:-1,Dune: Part Two \(2024\)\.mkv\nhttp:\/\/localhost:\d+\/api\/files\/.+\/stream\?signature=\S+\n$/,
+    );
+  }
+});
+
+test('offers a whole season in VLC on a computer only', async ({ page }) => {
+  await openTitle(page, 'series', /Andor/);
+  await page.getByRole('link', { name: 'Download Season 1' }).click();
+  await expect(page.locator('[data-season-file]')).toHaveCount(12);
+  const play = page.getByRole('button', { name: 'Play season in VLC' });
+  if (test.info().project.name === 'phone') {
+    await expect(play).toHaveCount(0);
+    return;
+  }
+  const download = page.waitForEvent('download');
+  await play.click();
+  expect((await download).suggestedFilename()).toBe('Andor Season 1.m3u');
+});

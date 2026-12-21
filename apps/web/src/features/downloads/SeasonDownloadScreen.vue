@@ -3,6 +3,7 @@ import {
   CircleCheckIcon,
   CircleDashedIcon,
   DownloadIcon,
+  MonitorPlayIcon,
   PauseIcon,
   RotateCcwIcon,
   RotateCwIcon,
@@ -22,16 +23,24 @@ import {
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes } from '@/features/library/format';
+import {
+  absoluteUrl,
+  detectPlatform,
+  m3uPlaylist,
+  type Platform,
+  saveTextFile,
+} from '@/features/player/vlc';
 import ProgressBar from '@/features/queue/ProgressBar.vue';
 import AwayFromHomeNote from './AwayFromHomeNote.vue';
 import DetailPage from './DetailPage.vue';
+import { isExpired } from './links';
 import { useSeasonDownload } from './season-download';
 
 /**
  * Saves a season, one episode after another. Each file goes to the browser's download manager,
  * which shows its progress and resumes it; this page counts the files it has handed over.
  */
-const props = defineProps<{ seasonId: string; gapMs?: number }>();
+const props = defineProps<{ seasonId: string; gapMs?: number; platform?: Platform }>();
 const route = useRoute();
 const name = computed(() => {
   const value = route.query['name'];
@@ -51,6 +60,19 @@ const season = useSeasonDownload({
 void season.refresh();
 
 const { files, started, total, totalBytes, startedCount, loading, running, done, error } = season;
+// A computer has no link that opens VLC, so it gets one playlist of the whole season. A phone
+// opens each episode in VLC from its player.
+const desktop = computed(() => (props.platform ?? detectPlatform()) === 'desktop');
+const playInVlc = async () => {
+  if (files.value.some((file) => isExpired(file))) await season.refresh();
+  if (files.value.length === 0) return;
+  const entries = files.value.map((file) => ({
+    name: file.fileName,
+    url: absoluteUrl(file.streamUrl),
+  }));
+  saveTextFile(`${name.value === 'a season' ? 'Season' : name.value}.m3u`, m3uPlaylist(entries));
+};
+
 const progressText = computed(() => {
   if (done.value) return `All ${String(total.value)} files started`;
   if (startedCount.value === 0) return `${String(total.value)} files, none started yet`;
@@ -110,6 +132,16 @@ const progressText = computed(() => {
               {{ startedCount === 0 ? `Save all ${total} episodes` : 'Carry on' }}
             </Button>
             <Button
+              v-if="desktop"
+              variant="outline"
+              class="h-11 sm:h-9"
+              title="Saves a playlist of every episode, in order, that VLC opens"
+              @click="playInVlc"
+            >
+              <MonitorPlayIcon data-icon="inline-start" aria-hidden="true" />
+              Play season in VLC
+            </Button>
+            <Button
               v-if="startedCount > 0 && !running"
               variant="ghost"
               class="h-11 sm:h-9"
@@ -122,6 +154,9 @@ const progressText = computed(() => {
           <p class="text-xs text-muted-foreground">
             ArrHub hands your browser one file every few seconds. The browser may then fetch more
             than one at a time.
+            <template v-if="desktop">
+              Play season in VLC streams instead, from a playlist whose links work for a few hours.
+            </template>
           </p>
         </CardContent>
       </Card>

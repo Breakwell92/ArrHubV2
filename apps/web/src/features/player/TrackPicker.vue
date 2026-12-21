@@ -43,8 +43,7 @@ const subtitles = defineModel<number>('subtitles', { required: true });
         </NativeSelectOption>
       </NativeSelect>
       <FieldDescription v-if="info.audio.length > 1 && !audioSwitchable">
-        This browser plays the first track. To choose another, save the file and play it in an app
-        such as VLC, or use Safari.
+        This browser plays the first track. To choose another, open it in VLC, or use Safari.
       </FieldDescription>
     </Field>
 
@@ -69,7 +68,7 @@ const subtitles = defineModel<number>('subtitles', { required: true });
         </NativeSelectOption>
       </NativeSelect>
       <FieldDescription v-if="info.subtitles.length > 0 && !subtitlesShowable">
-        Browsers can't show subtitles stored inside a video file. Save it to watch with them.
+        Browsers can't show subtitles stored inside a video file. Open it in VLC to watch with them.
       </FieldDescription>
     </Field>
   </div>

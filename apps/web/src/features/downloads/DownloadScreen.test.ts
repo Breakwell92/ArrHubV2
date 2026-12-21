@@ -73,3 +73,38 @@ it('says when the season links do not load', async () => {
   const { wrapper } = await open(`/download/seasons/${season.id}`);
   await waitFor(() => wrapper.text().includes("The season's links didn't load"));
 });
+
+it('plays a whole season in VLC from one playlist, on a computer', async () => {
+  const { season, files } = await severance();
+  const texts: string[] = [];
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static override createObjectURL = (blob: Blob) => {
+        void blob.text().then((text) => texts.push(text));
+        return 'blob:playlist';
+      };
+      static override revokeObjectURL = () => undefined;
+    },
+  );
+  const names: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    names.push(this.download);
+  });
+  const { wrapper } = await open(`/download/seasons/${season.id}?name=Severance%20Season%201`);
+  await waitFor(() => wrapper.findAll('[data-season-file]').length === files.length);
+  const play = wrapper.findAll('button').find((button) => button.text() === 'Play season in VLC');
+  await play?.trigger('click');
+  await waitFor(() => texts.length === 1);
+  vi.unstubAllGlobals();
+  expect(names).toEqual(['Severance Season 1.m3u']);
+  const lines = texts[0]?.trim().split('\n') ?? [];
+  expect(lines[0]).toBe('#EXTM3U');
+  expect(lines.filter((line) => line.startsWith('#EXTINF'))).toHaveLength(files.length);
+  expect(lines[1]).toBe('#EXTINF:-1,Severance S01E01.mkv');
+  expect(lines[2]).toMatch(/^http:\/\/localhost(:\d+)?\/api\/files\/.+\/stream\?signature=/);
+  // Nothing is handed to the downloads list as started: VLC streams instead.
+  expect(wrapper.get('[data-testid="season-progress"]').text()).toContain('none started yet');
+});
