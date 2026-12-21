@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
   AttentionItemSchema,
+  EpisodeSchema,
   GrabSchema,
   IndexerIdSchema,
+  IndexerSchema,
   PluginError,
   ReleasePickSchema,
   ReleaseSchema,
@@ -12,6 +14,7 @@ import {
 import type {
   AttentionItem,
   Grab,
+  Indexer,
   IndexerResult,
   ParsedRelease,
   QualityProfile,
@@ -63,13 +66,13 @@ class MemoryStore implements OrchestratorStore {
       ),
   };
   seasons = { get: () => undefined };
-  episodes = { listByTitle: () => [] };
+  episodes: OrchestratorStore['episodes'] = { listByTitle: () => [] };
   files = { listByTitle: () => [] };
   qualityProfiles = {
     get: (id: string) => this.profiles.find((p) => p.id === id),
     list: () => this.profiles,
   };
-  indexers = { get: () => undefined };
+  indexers: OrchestratorStore['indexers'] = { get: () => undefined };
   blocklist = { list: () => [] };
   releases = {
     record: (seen: Omit<Release, 'id' | 'createdAt'>) => {
@@ -461,5 +464,137 @@ describe('automatic search', () => {
     expect(await orchestrator.syncRecent()).toBe(1);
     expect(adds(client)).toHaveLength(1);
     expect(await orchestrator.syncRecent()).toBe(0);
+  });
+});
+
+describe('the indexer order', () => {
+  const general = IndexerIdSchema.parse('00000000-0000-4000-8000-0000000000c1');
+  const nyaa = IndexerIdSchema.parse('00000000-0000-4000-8000-0000000000c2');
+  const row = (id: Indexer['id'], name: string, definitionId: string, priority: number) =>
+    IndexerSchema.parse({
+      id,
+      name,
+      kind: 'definition',
+      definitionId,
+      baseUrl: 'https://indexer.invalid',
+      hasApiKey: false,
+      enabled: true,
+      priority,
+      minSeeders: 1,
+      useFlareSolverr: false,
+      createdAt: stamp(),
+      updatedAt: stamp(),
+    });
+  const rows = [row(general, 'General', 'general', 1), row(nyaa, 'Nyaa', 'nyaasi', 25)];
+  // As the server passes it for anime: Nyaa first, then the rest by priority.
+  const preferNyaa = (indexers: readonly Indexer[]) =>
+    indexers.toSorted(
+      (a, b) =>
+        Number(b.definitionId === 'nyaasi') - Number(a.definitionId === 'nyaasi') ||
+        a.priority - b.priority,
+    );
+
+  const from = (indexerId: Indexer['id'], name: string, seeders: number): IndexerResult => ({
+    ...result(name, 6, seeders),
+    indexerId,
+    downloadUrl: `https://indexer.invalid/${indexerId}/${name}.torrent`,
+  });
+
+  const setUpOrder = (mediaType: 'film' | 'anime') => {
+    const store = new MemoryStore();
+    store.indexers = { get: (id) => rows.find((r) => r.id === id) };
+    const animeCapabilities = {
+      ...capabilities,
+      categories: [{ id: 5070, name: 'Anime', mediaTypes: ['anime' as const], platforms: [] }],
+    };
+    // The general indexer has more seeders for the same release, past where seeders score more,
+    // and a release that scores higher.
+    const providers = [
+      new FakeIndexerProvider({
+        indexerId: general,
+        capabilities: animeCapabilities,
+        results: [
+          from(general, 'Heat.1995.1080p.WEB-DL-GRP', 300),
+          from(general, 'Heat.1995.1080p.BluRay-GRP', 50),
+        ],
+      }),
+      new FakeIndexerProvider({
+        indexerId: nyaa,
+        capabilities: animeCapabilities,
+        results: [from(nyaa, 'Heat.1995.1080p.WEB-DL-GRP.nyaa', 150)],
+      }),
+    ];
+    const searched: string[][] = [];
+    const recording: FanOut = (given, query, options) => {
+      searched.push(given.map(({ indexerId }) => indexerId));
+      return fanOut(given, query, options);
+    };
+    const named = new FakeReleaseParser({
+      'Heat.1995.1080p.WEB-DL-GRP.nyaa': parsedAs('Heat', 'WEBDL-1080p'),
+    });
+    const parse = (name: string) =>
+      name.endsWith('.nyaa') ? named.parse(name) : parser.parse(name);
+    const module = createFakeMediaTypeModule({ id: mediaType, parser: { parse } });
+    const orchestrator = new SearchOrchestrator({
+      modules: { get: (id) => (id === mediaType ? module : undefined), list: () => [module] },
+      indexers: { list: () => providers },
+      indexerOrder: (type, indexers) => (type === 'anime' ? preferNyaa(indexers) : undefined),
+      fanOut: recording,
+      store,
+      downloads: {
+        client: () => new FakeDownloadClient(),
+        beforeGrab: () => Promise.resolve({ ok: true }),
+        category: () => undefined,
+      },
+      pick: rulePick(),
+      events: { publish: () => undefined },
+      now,
+    });
+    cleanups.push(() => orchestrator.close());
+    const title = store.addFilm({ mediaType, runtimeMinutes: 170 });
+    // An anime's size limits are per episode, so it needs one.
+    const episode = EpisodeSchema.parse({
+      id: randomUUID(),
+      titleId: title.id,
+      seasonNumber: 1,
+      episodeNumber: 1,
+      monitored: true,
+      createdAt: stamp(),
+      updatedAt: stamp(),
+    });
+    if (mediaType === 'anime') store.episodes = { listByTitle: () => [episode] };
+    const name = (id: string) => {
+      const release = store.releaseRows.find((r) => r.id === id);
+      return `${release?.indexerId === nyaa ? 'nyaa' : 'general'} ${release?.parsed.quality ?? ''}`;
+    };
+    return { orchestrator, title, searched, name };
+  };
+
+  it('searches the preferred indexers first and gives them ties, without leaving others out', async () => {
+    const { orchestrator, title, searched, name } = setUpOrder('anime');
+    const { id } = orchestrator.startInteractive({ titleId: title.id });
+    const search = await settle(orchestrator, id);
+    expect(searched).toEqual([[nyaa, general]]);
+    expect(search?.indexers.map((i) => i.name)).toEqual(['Nyaa', 'General']);
+    const entries = search?.entries.map((e) => [name(e.releaseId), e.score]) ?? [];
+    // The higher score still wins. The tie goes to Nyaa, despite fewer seeders.
+    expect(entries.map(([n]) => n)).toEqual([
+      'general Bluray-1080p',
+      'nyaa WEBDL-1080p',
+      'general WEBDL-1080p',
+    ]);
+    expect(entries[1]?.[1]).toBe(entries[2]?.[1]);
+  });
+
+  it('leaves other media types in the registry order, with ties by seeders', async () => {
+    const { orchestrator, title, searched, name } = setUpOrder('film');
+    const { id } = orchestrator.startInteractive({ titleId: title.id });
+    const search = await settle(orchestrator, id);
+    expect(searched).toEqual([[general, nyaa]]);
+    expect(search?.entries.map((e) => name(e.releaseId))).toEqual([
+      'general Bluray-1080p',
+      'general WEBDL-1080p',
+      'nyaa WEBDL-1080p',
+    ]);
   });
 });

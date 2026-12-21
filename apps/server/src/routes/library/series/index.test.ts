@@ -45,15 +45,52 @@ const children = (): Extract<MetadataChildren, { kind: 'episodes' }> => ({
   ],
 });
 
+const frieren: MetadataTitle = {
+  mediaType: 'anime',
+  title: 'Frieren: Beyond Journey’s End',
+  year: 2023,
+  releaseDate: '2023-09-29',
+  externalIds: { anilist: '154587' },
+  alternativeTitles: [],
+  format: 'tv',
+  episodeCount: 3,
+};
+const sequel: MetadataTitle = {
+  ...frieren,
+  title: 'Frieren: Beyond Journey’s End Season 2',
+  externalIds: { anilist: '182255' },
+  episodeCount: 2,
+  relations: [{ title: frieren.title, externalIds: { anilist: '154587' }, relation: 'prequel' }],
+};
+const animeEpisodes = (count: number): Extract<MetadataChildren, { kind: 'episodes' }> => ({
+  kind: 'episodes',
+  seasons: [{ seasonNumber: 1 }],
+  episodes: Array.from({ length: count }, (_, index) => ({
+    seasonNumber: 1,
+    episodeNumber: index + 1,
+    absoluteNumber: index + 1,
+  })),
+});
+
 const start = async ({ tmdb = true } = {}) => {
   const metadata = new FakeMetadataProvider({
     entries: [{ title: severance, children: children() }],
+  });
+  const anilist = new FakeMetadataProvider({
+    id: 'anilist',
+    entries: [
+      { title: frieren, children: animeEpisodes(3) },
+      { title: sequel, children: animeEpisodes(2) },
+    ],
   });
   let context: FeatureContext | undefined;
   const features: Record<string, Feature> = {
     library,
     probe: (given) => {
       context = given;
+    },
+    'metadata-anilist': (given) => {
+      given.registry.metadata.register(anilist);
     },
   };
   if (tmdb) {
@@ -243,6 +280,59 @@ describe('a series in the library', () => {
       `/api/library/${series.id}/seasons/${unknown}`,
       `/api/library/${film.id}/episodes/${episode}`,
       `/api/library/${series.id}/episodes/${unknown}`,
+    ]) {
+      expect((await send('PATCH', url, { monitored: true })).status).toBe(404);
+    }
+  });
+});
+
+describe('an anime in the library', () => {
+  const addAnime = async (send: (m: string, u: string, p?: object) => Promise<{ body: unknown }>) =>
+    (await send('POST', '/api/library', { mediaType: 'anime', externalIds: { anilist: '182255' } }))
+      .body as LibraryTitleDetail;
+
+  it('monitors a season and its episodes, or one episode, by the same routes', async () => {
+    const { send } = await start();
+    const anime = await addAnime(send);
+    // The sequel is season 2, numbered after its prequel's three episodes.
+    const [season] = anime.seasons;
+    expect(season?.seasonNumber).toBe(2);
+    const off = await send('PATCH', `/api/library/${anime.id}/seasons/${season?.id ?? ''}`, {
+      monitored: false,
+    });
+    expect(off.status).toBe(200);
+    const detail = off.body as LibraryTitleDetail;
+    expect(detail.mediaType).toBe('anime');
+    expect(detail.seasons[0]?.monitored).toBe(false);
+    expect(detail.episodes.map((e) => [e.seasonNumber, e.absoluteNumber, e.monitored])).toEqual([
+      [2, 4, false],
+      [2, 5, false],
+    ]);
+    expect(detail.status).toBe('missing');
+
+    const fifth = detail.episodes[1]?.id ?? '';
+    const on = await send('PATCH', `/api/library/${anime.id}/episodes/${fifth}`, {
+      monitored: true,
+    });
+    expect(on.status).toBe(200);
+    const after = on.body as LibraryTitleDetail;
+    expect(after.episodes.map((e) => [e.absoluteNumber, e.monitored])).toEqual([
+      [4, false],
+      [5, true],
+    ]);
+    // Undated episodes count as out from the anime's release date, as the anime kind has it.
+    expect(after.status).toBe('wanted');
+    expect(after).toEqual((await send('GET', `/api/library/${anime.id}`)).body);
+  });
+
+  it('answers 404 for a season or episode of another title', async () => {
+    const { send, added } = await start();
+    const anime = await addAnime(send);
+    const series = await added();
+    for (const url of [
+      `/api/library/${anime.id}/seasons/${series.seasons[1]?.id ?? ''}`,
+      `/api/library/${anime.id}/episodes/${series.episodes[1]?.id ?? ''}`,
+      `/api/library/${series.id}/seasons/${anime.seasons[0]?.id ?? ''}`,
     ]) {
       expect((await send('PATCH', url, { monitored: true })).status).toBe(404);
     }

@@ -45,7 +45,7 @@ const asProblem = (error: unknown): never => {
 /**
  * Anime from AniList, each AniList entry its own title, with episodes numbered after its
  * prequels. Registers the anime module and a job that refreshes episodes from AniList. Season and
- * episode monitoring are the series kind's routes, which only serve series for now.
+ * episode monitoring use the series kind's routes, which serve anime too.
  */
 export const animeLibrary: LibraryKindFactory = ({ registry, database, config, jobs }) => {
   const module = createAnimeModule({ metadata: aniListFrom(registry) });
