@@ -1,0 +1,18 @@
+{
+  "name": "@arrhub/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end tests of the whole stack: server, qBittorrent, a fake indexer and the web UI",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:stack": "playwright test"
+  },
+  "devDependencies": {
+    "@arrhub/contracts": "workspace:*",
+    "@arrhub/db": "workspace:*",
+    "@playwright/test": "^1.66.1"
+  }
+}

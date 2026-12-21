@@ -1,0 +1,58 @@
+# The phase 1 gate, end to end: the built server, two qBittorrents, a fake indexer and tracker,
+# and the web UI at phone size. See e2e/compose.yaml.
+name: End to end
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  phase1:
+    name: phase 1 (find, grab, import, play)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: e2e/compose.yaml
+      # The newest version the qbittorrent job in ci.yml tests.
+      QBITTORRENT_IMAGE: qbittorrentofficial/qbittorrent-nox:5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
+      E2E_DIR: ${{ runner.temp }}/arrhub-e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # Made here, so they belong to the runner's user and not to Docker's root.
+      - run: mkdir -p "$E2E_DIR/seed" "$E2E_DIR/downloads"
+      # Pulls and starts while the rest installs and builds.
+      - run: PUID="$(id -u)" PGID="$(id -g)" docker compose up -d
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @arrhub/e2e exec playwright install --with-deps --only-shell chromium
+      # The server's player needs ffprobe, and the test makes its video with ffmpeg.
+      - run: command -v ffmpeg || sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pnpm --filter "@arrhub/server..." --filter "@arrhub/web..." build
+      - run: pnpm --filter @arrhub/e2e test
+      - run: pnpm --filter @arrhub/e2e test:stack
+      - if: failure()
+        run: docker compose logs
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-phase1
+          path: |
+            ${{ runner.temp }}/arrhub-e2e/server.log
+            ${{ runner.temp }}/arrhub-e2e/data/logs/
+            e2e/node_modules/.playwright/
+          if-no-files-found: ignore
+      - if: always()
+        run: docker compose down -v
