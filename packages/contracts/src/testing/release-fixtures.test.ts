@@ -26,6 +26,12 @@ describe('the golden release names', () => {
     expect(loadReleaseCases({ mediaType: 'anime', tag: 'dub' }).length).toBeGreaterThanOrEqual(150);
   });
 
+  it('has a games section of invented names', () => {
+    const games = loadReleaseCases({ mediaType: 'game' });
+    expect(games.length).toBeGreaterThanOrEqual(80);
+    expect(games.every((entry) => entry.source.kind === 'invented')).toBe(true);
+  });
+
   it('has unique ids and names', () => {
     expect(duplicates(cases.map((entry) => entry.id))).toEqual([]);
     expect(duplicates(cases.map((entry) => entry.name))).toEqual([]);

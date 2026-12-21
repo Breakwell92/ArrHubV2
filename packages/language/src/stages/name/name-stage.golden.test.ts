@@ -7,7 +7,12 @@ import type {
   ReleaseParser,
 } from '@arrhub/contracts';
 import { loadReleaseCases, type ReleaseCase } from '@arrhub/contracts/testing';
-import { animeReleaseParser, filmReleaseParser, seriesReleaseParser } from '@arrhub/parser';
+import {
+  animeReleaseParser,
+  filmReleaseParser,
+  gameReleaseParser,
+  seriesReleaseParser,
+} from '@arrhub/parser';
 import { expect, it } from 'vitest';
 import { baseLanguage, hasLanguage } from '../../verdict/languages.js';
 import { ReleaseNameStage } from './name-stage.js';
@@ -26,6 +31,7 @@ const parsers: Record<ReleaseCase['mediaType'], ReleaseParser> = {
   film: filmReleaseParser,
   series: seriesReleaseParser,
   anime: animeReleaseParser,
+  game: gameReleaseParser,
 };
 
 const stage = new ReleaseNameStage({ now: () => new Date('2026-12-21T10:00:00Z') });
