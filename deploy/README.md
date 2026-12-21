@@ -6,7 +6,7 @@ It is a separate install. It listens on port 4848, keeps its data in `/var/lib/a
 
 ## Install on Linux
 
-1. Download `arrhub-<version>-linux-x64.tar.gz` from the **Release build** run in GitHub Actions. It is an artifact of the run, not a GitHub release. Or build it, see below.
+1. Download `arrhub-<version>-linux-x64.tar.gz` from the repository's GitHub releases, and check it against the release's `SHA256SUMS` (`sha256sum -c --ignore-missing SHA256SUMS`). A **Release** run started by hand keeps it as an artifact of the run instead. Or build it, see below.
 2. Install ffmpeg, which also gives ffprobe: `sudo apt install ffmpeg`.
 3. Unpack it and read the script before you run it:
 
@@ -97,7 +97,19 @@ Stop it with Ctrl+C. Without `ARRHUB_DATA_DIR` it keeps its data in `%LOCALAPPDA
 
 ## Build a release
 
-GitHub Actions builds the Linux tarball when a `v*` tag is pushed, or from **Run workflow** on the **Release build** workflow. To build one yourself, from the repository root:
+The **Release** workflow in GitHub Actions runs when a `v*` tag is pushed, or from **Run workflow**. It builds:
+
+- the server tarballs for `linux-x64` and `win-x64`, each on its own system, since better-sqlite3's binary is fetched for the system that installs it, and each smoke-tested;
+- the desktop app's installers: Windows NSIS, Linux AppImage and deb, with the `latest.yml` and `latest-linux.yml` files its auto-update reads;
+- a `SHA256SUMS` file listing the tarballs. The desktop app installs a tarball only when this lists it.
+
+A tag publishes them all as one GitHub release named after it. A run by hand only keeps them as artifacts. The desktop app reads releases without signing in to GitHub, so it can only install and update from a public repository's releases. To tag a release:
+
+```sh
+git tag v0.3.0 && git push origin v0.3.0
+```
+
+To build a tarball yourself, from the repository root:
 
 ```sh
 pnpm install
