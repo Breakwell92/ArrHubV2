@@ -85,10 +85,17 @@ const ListingSourceSchema = z.strictObject({
   retrieved: IsoDateSchema,
 });
 
+/** Written for ArrHub after the habits of real names, with no real listing behind it. */
+const InventedSourceSchema = z.strictObject({
+  kind: z.literal('invented'),
+  /** What real habit the case follows. */
+  pattern: NonEmptyStringSchema,
+});
+
 export const ReleaseCaseSchema = z
   .strictObject({
     id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'expected a lower case id'),
-    mediaType: MediaTypeSchema.extract(['film', 'series', 'anime']),
+    mediaType: MediaTypeSchema.extract(['film', 'series', 'anime', 'game']),
     name: NonEmptyStringSchema,
     /** A missing key is not labelled. `null` or `[]` means the name has none. */
     expected: ExpectedReleaseSchema,
@@ -122,7 +129,11 @@ export const ReleaseCaseSchema = z
       .optional(),
     tags: z.array(z.string().regex(/^[a-z0-9]+(_[a-z0-9]+)*$/, 'expected a snake_case tag')),
     notes: NonEmptyStringSchema.optional(),
-    source: z.discriminatedUnion('kind', [UpstreamSourceSchema, ListingSourceSchema]),
+    source: z.discriminatedUnion('kind', [
+      UpstreamSourceSchema,
+      ListingSourceSchema,
+      InventedSourceSchema,
+    ]),
   })
   .superRefine((value, ctx) => {
     if (Object.keys(value.expected).length === 0 && value.language === undefined) {

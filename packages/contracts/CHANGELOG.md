@@ -147,3 +147,6 @@ All notable changes to `@arrhub/contracts` are documented here.
 - `Title.format` keeps what AniList calls an anime, and `librarySectionOf` says whether a title is
   listed with the films or the TV shows. The library list takes `section`, `monitored` and
   `downloading`, and each `LibraryTitle` says whether it is `downloading`.
+- Golden release cases can be games (`mediaType: 'game'`), and a case's source can be `invented`, a
+  name written after a real naming habit (`pattern`) with no listing behind it. For a game,
+  `language` audio means the game's languages, spoken or written. Additive (DEV-393).
