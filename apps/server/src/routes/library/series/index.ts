@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { libraryRoutes, PluginError, problemTypes } from '@arrhub/contracts';
 import type { MetadataProvider, MetadataTitle, Title } from '@arrhub/contracts';
+import { animeStatus } from '@arrhub/media-anime';
 import {
   createSeriesModule,
   fetchSeasons,
@@ -48,7 +49,8 @@ const asProblem = (error: unknown): never => {
 
 /**
  * Live-action series: the Sonarr part of the library. Registers the series module, the season and
- * episode monitoring routes, and a job that refreshes seasons and episodes from TMDB.
+ * episode monitoring routes, which anime uses too, and a job that refreshes seasons and episodes
+ * from TMDB.
  */
 export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, jobs, route }) => {
   const module = createSeriesModule({ metadata: tmdbFrom(registry) });
@@ -64,12 +66,14 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
       localDate(),
     );
 
+  /** A series, or an anime after a monitoring change, with its seasons, episodes and files. */
   const detail = (title: Title) => {
     const episodes = database.episodes.listByTitle(title.id);
     const files = database.files.listByTitle(title.id);
     const withFiles = new Set(files.flatMap((file) => file.episodeIds));
+    const statusOf = title.mediaType === 'anime' ? animeStatus : seriesStatus;
     return {
-      ...libraryTitle(database, title, seriesStatus(title, episodes, withFiles, localDate())),
+      ...libraryTitle(database, title, statusOf(title, episodes, withFiles, localDate())),
       seasons: database.seasons.listByTitle(title.id),
       episodes,
       files,
@@ -101,10 +105,10 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
     }
   };
 
-  /** A title with seasons, or 404. Anime's seasons are served here too once it has them. */
+  /** A series or anime, or 404. Anime seasons are its AniList entries, numbered after prequels. */
   const titleWithSeasons = (titleId: Title['id']) => {
     const title = database.titles.get(titleId) ?? fail(404, 'No such title');
-    if (title.mediaType !== 'series') fail(404, 'No such title');
+    if (title.mediaType !== 'series' && title.mediaType !== 'anime') fail(404, 'No such title');
     return title;
   };
 
