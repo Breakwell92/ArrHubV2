@@ -38,7 +38,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -w build
+      # Bash on Windows too, so Git's GNU tar packs the tarball: Windows' own tar.exe crashed on it.
       - run: node deploy/build.js --target ${{ matrix.target }} --tarball --smoke
+        shell: bash
         env:
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - uses: actions/upload-artifact@v7
