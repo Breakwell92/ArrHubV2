@@ -203,6 +203,43 @@ describe('indexers', () => {
     ).toBe(404);
   });
 
+  it('uses the FlareSolverr address from the settings, read when it searches', async () => {
+    const { send, database } = await start();
+    const solverFetch = vi.fn((input: URL | string) =>
+      Promise.resolve(
+        new URL(input).host === 'solver.test:8191'
+          ? Response.json({ status: 'ok', solution: { status: 200, response: '<html></html>' } })
+          : new Response('', { status: 403, headers: { 'cf-mitigated': 'challenge' } }),
+      ),
+    );
+    vi.stubGlobal('fetch', solverFetch);
+    const { id } = (
+      await send('POST', '/api/indexers', {
+        ...torznab,
+        apiKey: undefined,
+        name: 'Rutor behind Cloudflare',
+        kind: 'definition',
+        definitionId: 'rutor',
+        baseUrl: 'https://rutor.test/',
+        useFlareSolverr: true,
+      })
+    ).body as IndexerEntry;
+    const test = async () => (await send('POST', `/api/indexers/${id}/test`, {})).body;
+    expect(await test()).toMatchObject({
+      ok: false,
+      message: 'Cloudflare blocked the request. Set the FlareSolverr address in Settings',
+    });
+
+    database.settings.set('general', { flareSolverrUrl: 'http://solver.test:8191/' });
+    // FlareSolverr got the page, which has no results in it.
+    expect(await test()).toMatchObject({
+      ok: false,
+      message: 'the indexer answered, but no results could be read',
+    });
+    const hosts = solverFetch.mock.calls.map(([input]) => new URL(input).host);
+    expect(hosts).toContain('solver.test:8191');
+  });
+
   it('records failures from searches through the registry', async () => {
     const { send, registry } = await start();
     const created = (await send('POST', '/api/indexers', torznab)).body as IndexerEntry;
