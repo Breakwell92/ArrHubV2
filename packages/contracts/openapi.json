@@ -6175,6 +6175,323 @@
           }
         }
       }
+    },
+    "/api/backups": {
+      "get": {
+        "operationId": "backup.get",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Get the backup settings and the backups in the folder",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "backup.create",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Back up the database and config now",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "passphrase": {
+                    "$ref": "#/components/schemas/Secret"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backups/settings": {
+      "patch": {
+        "operationId": "backup.updateSettings",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Change the backup settings, or set the passphrase for this session",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBackupSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backups/{name}/restore": {
+      "post": {
+        "operationId": "backup.restore",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Restore a backup, which finishes when the server restarts",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BackupName"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "passphrase": {
+                    "$ref": "#/components/schemas/Secret"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6778,6 +7095,140 @@
           "disk_space_low",
           "library_mismatch"
         ]
+      },
+      "BackupInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/BackupName"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "serverVersion": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "migration": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "scheduled"
+            ]
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/BackupSecrets"
+          },
+          "hasConfig": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "problem": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          }
+        },
+        "required": [
+          "name",
+          "createdAt",
+          "serverVersion",
+          "trigger",
+          "secrets",
+          "hasConfig",
+          "sizeBytes"
+        ],
+        "additionalProperties": false
+      },
+      "BackupName": {
+        "type": "string",
+        "pattern": "^arrhub-backup-\\d{8}-\\d{6}-\\d{3}$"
+      },
+      "BackupOverview": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/BackupSettings"
+          },
+          "hasSessionPassphrase": {
+            "type": "boolean"
+          },
+          "restorePending": {
+            "type": "boolean"
+          },
+          "lastRun": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/IsoDateTime"
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "message": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              }
+            },
+            "required": [
+              "at",
+              "ok"
+            ],
+            "additionalProperties": false
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupInfo"
+            }
+          }
+        },
+        "required": [
+          "settings",
+          "hasSessionPassphrase",
+          "restorePending",
+          "backups"
+        ],
+        "additionalProperties": false
+      },
+      "BackupSecrets": {
+        "type": "string",
+        "enum": [
+          "encrypted",
+          "left_out",
+          "none"
+        ]
+      },
+      "BackupSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "folder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+          },
+          "keep": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "enabled",
+          "folder",
+          "intervalHours",
+          "keep"
+        ],
+        "additionalProperties": false
       },
       "BlocklistEntry": {
         "type": "object",
@@ -9593,6 +10044,33 @@
         ],
         "additionalProperties": false
       },
+      "RestoreResult": {
+        "type": "object",
+        "properties": {
+          "restartNeeded": {
+            "type": "boolean"
+          },
+          "secretsRestored": {
+            "type": "boolean"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          },
+          "message": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          }
+        },
+        "required": [
+          "restartNeeded",
+          "secretsRestored",
+          "leftOut",
+          "message"
+        ],
+        "additionalProperties": false
+      },
       "Search": {
         "type": "object",
         "properties": {
@@ -10358,6 +10836,38 @@
             "$ref": "#/components/schemas/NonEmptyString"
           },
           "apiKey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateBackupSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "folder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+          },
+          "keep": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "passphrase": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Secret"

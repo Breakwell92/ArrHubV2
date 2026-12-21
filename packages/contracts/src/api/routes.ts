@@ -1,5 +1,6 @@
 import { aiRoutes } from './ai.js';
 import { attentionRoutes } from './attention.js';
+import { backupRoutes } from './backup.js';
 import { discoveryRoutes } from './discovery.js';
 import { chatRoutes } from './chat.js';
 import { eventRoutes } from './events.js';
@@ -39,5 +40,6 @@ export const routes = {
   system: systemRoutes,
   events: eventRoutes,
   migrate: migrateRoutes,
+  backup: backupRoutes,
 };
 export type Routes = typeof routes;

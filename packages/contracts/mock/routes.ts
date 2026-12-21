@@ -29,6 +29,7 @@ import {
 import { HttpResponse } from 'msw';
 import type { z } from 'zod';
 import { mockArrPreview, mockArrResult } from './arr-import.js';
+import { createMockBackups } from './backup.js';
 import { createMockChat } from './chat.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
@@ -811,5 +812,6 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
       arrDryRun: ({ body }) => mockArrPreview(body),
       arrImport: ({ body }) => mockArrResult(mockArrPreview(body)),
     },
+    backup: createMockBackups(),
   };
 };

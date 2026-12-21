@@ -12,6 +12,7 @@ const pages = [
   ['/settings/import', 'Import from *arr apps'],
   ['/settings/appearance', 'Appearance'],
   ['/settings/remote-access', 'Remote access'],
+  ['/settings/backup', 'Backup and restore'],
   ['/settings/system', 'System status'],
 ] as const;
 
@@ -38,6 +39,7 @@ test('lists the pages, as a list on a phone and beside the page on a desktop', a
     'Import from *arr',
     'Appearance',
     'Remote access',
+    'Backup and restore',
     'System status',
   ]);
   const firstPage = page.getByRole('heading', { level: 2, name: 'Indexers' });

@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { migrateDatabase, openDatabase, seedDatabase } from '@arrhub/db';
+import { applyPendingRestore } from '../backup/restore.js';
 import type { Config } from '../config/config.js';
 import { createApp } from './app.js';
 import { logAccess } from './exposure.js';
@@ -35,6 +36,10 @@ export const runServer = async (
   process.on('uncaughtException', die);
 
   try {
+    // A restore from the web UI or the CLI waits for this, as the database can't change under it.
+    if (applyPendingRestore(config.dataDir)) {
+      log.info('restored a backup, and kept the old database as arrhub.db.before-restore');
+    }
     const database = openDatabase(join(config.dataDir, 'arrhub.db'));
     migrateDatabase(database);
     if (seed && database.titles.list().length === 0) seedDatabase(database);
