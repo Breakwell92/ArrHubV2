@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  AttentionItemSchema,
   EpisodeSchema,
   LanguageCodeSchema,
   GrabSchema,
@@ -34,6 +33,7 @@ import {
   FakeReleaseParser,
 } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryAttentionStore } from '../attention/testing.js';
 import { LanguageGate } from '../language-gate/gate.js';
 import { languagePipelines } from '../language-gate/pipelines.js';
 import { defaultProfiles } from '../quality/defaults.js';
@@ -53,7 +53,6 @@ class MemoryStore implements OrchestratorStore {
   readonly shortlistRows: Shortlist[] = [];
   readonly pickRows: ReleasePick[] = [];
   readonly grabRows: Grab[] = [];
-  readonly attentionRows: AttentionItem[] = [];
   readonly profiles: QualityProfile[] = defaultProfiles('film').map((profile) => ({
     ...profile,
     id: randomUUID() as QualityProfile['id'],
@@ -87,6 +86,7 @@ class MemoryStore implements OrchestratorStore {
       this.releaseRows.push(release);
       return release;
     },
+    get: (id: string) => this.releaseRows.find((r) => r.id === id),
   };
   shortlists = {
     create: (input: Omit<Shortlist, 'id' | 'createdAt'>) => {
@@ -123,30 +123,11 @@ class MemoryStore implements OrchestratorStore {
       this.grabRows.filter((g) => titleId === undefined || g.titleId === titleId),
   };
   downloads = { list: () => [] };
-  attention = {
-    create: (input: object) => {
-      const row = AttentionItemSchema.parse({
-        ...input,
-        id: randomUUID(),
-        resolved: false,
-        createdAt: stamp(),
-        updatedAt: stamp(),
-      });
-      this.attentionRows.push(row);
-      return row;
-    },
-    update: (id: string, patch: object) => {
-      const index = this.attentionRows.findIndex((a) => a.id === id);
-      const row = AttentionItemSchema.parse({ ...this.attentionRows[index], ...patch });
-      this.attentionRows[index] = row;
-      return row;
-    },
-    listOpen: (titleId?: string) =>
-      this.attentionRows.filter(
-        (a) => !a.resolved && (titleId === undefined || a.titleId === titleId),
-      ),
-    countOpen: () => this.attentionRows.filter((a) => !a.resolved).length,
-  };
+  attention = new MemoryAttentionStore(stamp);
+
+  get attentionRows(): AttentionItem[] {
+    return this.attention.rows;
+  }
 
   addFilm(changes: Partial<Title> = {}): Title {
     const title = TitleSchema.parse({
@@ -749,5 +730,104 @@ describe('the language hooks', () => {
         verdict: expect.objectContaining({ confidence: 0.5 }) as LanguageVerdict,
       }),
     ]);
+  });
+
+  it('refreshes the release and verdict of an open item, not only its message', async () => {
+    let gate = gateSaying({ 'Heat.1995.1080p.BluRay-GRP': ['en', 0.5] });
+    const language: LanguagePort = { forSearch: (item, scope) => gate.forSearch(item, scope) };
+    const { store, events, orchestrator } = setUp({ language });
+    const title = store.addFilm({ languagePreference: 'english_required' });
+    await orchestrator.automatic({ titleId: title.id });
+    const [first] = store.attentionRows;
+    gate = gateSaying({ 'Heat.1995.1080p.BluRay-GRP': ['en', 0.4] });
+    await orchestrator.automatic({ titleId: title.id });
+    expect(store.attentionRows).toHaveLength(1);
+    expect(store.attentionRows[0]).toMatchObject({
+      id: first?.id,
+      confidence: 0.4,
+      verdict: expect.objectContaining({ confidence: 0.4 }) as LanguageVerdict,
+    });
+    // Sent again with the same id, so clients replace it.
+    const added = events.filter((event) => event.type === 'attention_added');
+    expect(added).toHaveLength(2);
+    expect(added[1]).toMatchObject({ item: { id: first?.id, titleName: 'Heat' }, openCount: 1 });
+  });
+});
+
+describe('Needs attention', () => {
+  const askFirst = () => rulePick({ autoPickClosest: () => false });
+
+  it('grabs an offered release as the user, with the VPN check', async () => {
+    const { store, client, orchestrator, vpnChecks } = setUp({ pick: askFirst() });
+    const title = store.addFilm();
+    await orchestrator.automatic({ titleId: title.id });
+    const [item] = store.attentionRows;
+    const releaseId = item?.offers[1]?.releaseId;
+    if (!item || !releaseId) throw new Error('no item');
+    const grab = await orchestrator.grabRelease(title.id, releaseId, {
+      reason: 'Chosen in Needs attention',
+      ...(item.shortlistId && { shortlistId: item.shortlistId }),
+    });
+    expect(grab).toMatchObject({ titleId: title.id, releaseId, status: 'sent' });
+    expect(adds(client)).toHaveLength(1);
+    expect(vpnChecks).toHaveLength(1);
+    expect(store.pickRows.at(-1)).toMatchObject({
+      pickedBy: 'user',
+      reason: 'Chosen in Needs attention',
+      shortlistId: item.shortlistId,
+    });
+  });
+
+  it('sends nothing when the VPN check fails', async () => {
+    const { store, client, orchestrator } = setUp({ pick: askFirst(), vpn: false });
+    const title = store.addFilm();
+    await orchestrator.automatic({ titleId: title.id });
+    const releaseId = store.attentionRows[0]?.offers[0]?.releaseId;
+    if (!releaseId) throw new Error('no offer');
+    await expect(
+      orchestrator.grabRelease(title.id, releaseId, { reason: 'Chosen' }),
+    ).rejects.toMatchObject({ kind: 'vpn', message: 'wg0 is down' });
+    expect(adds(client)).toEqual([]);
+  });
+
+  it('refuses a release of another title, or none', async () => {
+    const { store, orchestrator } = setUp({ pick: askFirst() });
+    const heat = store.addFilm();
+    const other = store.addFilm({ title: 'Cold' });
+    await orchestrator.automatic({ titleId: heat.id });
+    const releaseId = store.attentionRows[0]?.offers[0]?.releaseId;
+    if (!releaseId) throw new Error('no offer');
+    await expect(
+      orchestrator.grabRelease(other.id, releaseId, { reason: 'Chosen' }),
+    ).rejects.toMatchObject({ kind: 'conflict' });
+    await expect(
+      orchestrator.grabRelease(heat.id, randomUUID() as typeof releaseId, { reason: 'Chosen' }),
+    ).rejects.toMatchObject({ kind: 'not_found' });
+  });
+
+  it('shows the releases of an item without their links', async () => {
+    const { store, orchestrator } = setUp({ pick: askFirst() });
+    const title = store.addFilm();
+    await orchestrator.automatic({ titleId: title.id });
+    const ids = store.attentionRows[0]?.offers.map(({ releaseId }) => releaseId) ?? [];
+    const shown = orchestrator.releasesOf(title.id, ids);
+    expect(shown.map(({ id }) => id)).toEqual(ids);
+    expect(JSON.stringify(shown)).not.toContain('magnet:');
+    expect(shown.some((r) => r.maxSizeBytes !== undefined)).toBe(true);
+    const [item] = store.attentionRows;
+    if (!item) throw new Error('no item');
+    expect(orchestrator.attention.entry(item).releases).toHaveLength(2);
+  });
+
+  it('searches a title again in the background', async () => {
+    const { store, client, orchestrator } = setUp();
+    const title = store.addFilm();
+    orchestrator.startTitle(title.id);
+    await vi.waitFor(() => {
+      expect(adds(client)).toHaveLength(1);
+    });
+    expect(() => {
+      orchestrator.startTitle(randomUUID() as typeof title.id);
+    }).toThrow('No such title');
   });
 });

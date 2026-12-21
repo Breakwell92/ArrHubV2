@@ -70,10 +70,10 @@ export type {
   FanOutOutcome,
   LanguageCheck,
   LanguagePort,
-  NewAttention,
   OrchestratorDeps,
   OrchestratorLog,
   OrchestratorStore,
 } from './orchestrator/ports.js';
 export { wantedTargets } from './orchestrator/wanted.js';
 export * from './language-gate/index.js';
+export * from './attention/index.js';

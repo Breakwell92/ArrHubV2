@@ -113,22 +113,33 @@ function setup(
       return verdict instanceof Error ? Promise.reject(verdict) : Promise.resolve(verdict);
     },
     settings: () => defaultLanguageSettings,
-    store: {
-      attention: {
-        create: (item) => {
-          const made: AttentionItem = {
-            ...item,
-            id: `0b5c3a52-8d0c-4c4e-9f0e-00000000000${String(attention.length)}` as AttentionItemId,
-            resolved: false,
-            createdAt: at,
-            updatedAt: at,
-          };
-          attention.push(made);
-          return made;
-        },
-        listOpen: () => attention.filter(({ resolved }) => !resolved),
-        countOpen: () => attention.filter(({ resolved }) => !resolved).length,
+    // The list keeps one item for each release and announces it each time, as AttentionList does.
+    attention: {
+      raise: (item, details = {}) => {
+        const open = attention.find(
+          (made) => !made.resolved && made.kind === item.kind && made.releaseId === item.releaseId,
+        );
+        const made: AttentionItem = open ?? {
+          ...item,
+          id: `0b5c3a52-8d0c-4c4e-9f0e-00000000000${String(attention.length)}` as AttentionItemId,
+          resolved: false,
+          createdAt: at,
+          updatedAt: at,
+        };
+        if (!open) attention.push(made);
+        events.push({
+          type: 'attention_added',
+          item: {
+            ...made,
+            ...(details.titleName && { titleName: details.titleName }),
+            releases: [...(details.releases ?? [])],
+          },
+          openCount: attention.filter(({ resolved }) => !resolved).length,
+        });
+        return made;
       },
+    },
+    store: {
       history: {
         add: (event) => {
           history.push(event);
@@ -308,12 +319,13 @@ describe('PostDownloadCheck', () => {
     expect(await check.run(input)).toEqual({ action: 'continue', verdict });
   });
 
-  it('raises one Needs attention item per release', async () => {
+  it('raises the release through the attention list each time it fails', async () => {
     const verdict = verdictOf(signal('downloaded_file_check', ['ja'], [], 0.6));
-    const { check, attention } = setup(verdict);
+    const { check, attention, events } = setup(verdict);
     await check.run(input);
     await check.run(input);
     expect(attention).toHaveLength(1);
+    expect(events.filter(({ type }) => type === 'attention_added')).toHaveLength(2);
   });
 
   it('passes anything when any language will do', async () => {

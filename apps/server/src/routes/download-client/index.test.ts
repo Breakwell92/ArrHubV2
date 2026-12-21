@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { PluginError } from '@arrhub/contracts';
-import type { AddTorrentRequest, Problem } from '@arrhub/contracts';
+import type { AddTorrentRequest, Problem, ServerEvent } from '@arrhub/contracts';
 import { FakeDownloadClient } from '@arrhub/contracts/fakes';
 import { judgeBinding } from '@arrhub/download-qbittorrent';
 import type { LocalInterfaces, QbittorrentBinding } from '@arrhub/download-qbittorrent';
@@ -52,10 +52,12 @@ const start = async () => {
   };
   const feature = createDownloadClientFeature(connect);
   let registry: Registry | undefined;
+  const events: ServerEvent[] = [];
   const server = await createTestApp({
     features: {
       'download-client': (context) => {
         registry = context.registry;
+        context.events.subscribe(({ event }) => events.push(event));
         return feature(context);
       },
     },
@@ -71,7 +73,7 @@ const start = async () => {
     });
     return { status: response.statusCode, body: response.json<unknown>(), text: response.body };
   };
-  return { ...server, registry, client, world, connected, send };
+  return { ...server, registry, client, world, connected, send, events };
 };
 
 const setUp = async () => {
@@ -191,7 +193,7 @@ describe('the VPN check before grabbing', () => {
   });
 
   it('refuses when qBittorrent is not bound, and raises one attention item', async () => {
-    const { app, registry, client, world, database } = await setUp();
+    const { app, registry, client, world, database, events } = await setUp();
     world.binding = { ...world.binding, interfaceId: '' };
     await expect(registry.downloadClient?.add(grab)).rejects.toBeInstanceOf(VpnRefusedError);
     await expect(registry.downloadClient?.add(grab)).rejects.toThrow('nothing was sent');
@@ -201,10 +203,17 @@ describe('the VPN check before grabbing', () => {
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ kind: 'vpn_check_failed' });
     expect(open[0]).not.toHaveProperty('titleId');
+    // Raised through the attention list, and announced once: the second failure is the same.
+    expect(events.filter(({ type }) => type === 'attention_added')).toEqual([
+      expect.objectContaining({
+        item: expect.objectContaining({ id: open[0]?.id }) as unknown,
+        openCount: 1,
+      }),
+    ]);
   });
 
   it('refuses when the interface is down, and resolves the item once it is back', async () => {
-    const { app, registry, client, world, database } = await setUp();
+    const { app, registry, client, world, database, events } = await setUp();
     world.here = {};
     await expect(registry.downloadClient?.add(grab)).rejects.toThrow(
       'wg0 is down on this machine, so nothing was sent to qBittorrent',
@@ -215,6 +224,7 @@ describe('the VPN check before grabbing', () => {
     world.here = { wg0: [info('10.2.0.2')] };
     await app.downloadClientChecks.refresh();
     expect(database.attention.countOpen()).toBe(0);
+    expect(events.map(({ type }) => type)).toEqual(['attention_added', 'attention_resolved']);
     expect(app.downloadClientChecks.status()).toEqual({
       downloadClient: { ok: true },
       vpn: { ok: true, message: 'qBittorrent is bound to wg0, and it is up' },
