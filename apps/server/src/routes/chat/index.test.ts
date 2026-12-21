@@ -120,6 +120,12 @@ const fakeModel = async (
     let raw = '';
     request.on('data', (chunk: Buffer) => (raw += chunk.toString()));
     request.on('end', () => {
+      // The status check (the get_status tool reads system status) lists the models.
+      if (request.method === 'GET' && request.url?.endsWith('/models')) {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ data: [{ id: 'local-model' }] }));
+        return;
+      }
       bodies.push(raw);
       const intent = answer(JSON.parse(raw) as Record<string, unknown>, bodies.length - 1);
       response.writeHead(200, { 'content-type': 'text/event-stream' });
