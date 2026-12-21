@@ -43,8 +43,12 @@ it('shows one media type at a time', async () => {
   await waitFor(() => wrapper.find('[data-card]').exists());
   const types = wrapper.findAll('[data-card]').map((card) => card.text());
   expect(types.every((text) => text.includes('Anime'))).toBe(true);
-  await wrapper.get('[aria-label="Media type"] button[aria-pressed="true"]').trigger('click');
+  expect(wrapper.get('[role="combobox"][aria-label="Media type"]').text()).toBe('Anime');
+  await wrapper
+    .get('[role="group"][aria-label="Media type"] button[aria-pressed="true"]')
+    .trigger('click');
   await waitFor(() => router.currentRoute.value.query['type'] === undefined);
+  expect(wrapper.get('[role="combobox"][aria-label="Media type"]').text()).toBe('All types');
 });
 
 it('adds a title in one tap with the default profile and folder', async () => {
