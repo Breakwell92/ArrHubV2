@@ -287,6 +287,9 @@ importers:
       '@fastify/static':
         specifier: ^11.0.0
         version: 11.0.0
+      better-sqlite3:
+        specifier: ^13.2.0
+        version: 13.2.0
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -303,6 +306,9 @@ importers:
       '@modelcontextprotocol/client':
         specifier: ^2.6.0
         version: 2.6.0
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
 
   apps/web:
     dependencies:

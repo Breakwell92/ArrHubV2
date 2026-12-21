@@ -38,6 +38,9 @@ All notable changes to `@arrhub/contracts` are documented here.
   instead of a title, and reputation is kept per language claim (DEV-395).
 - `@arrhub/contracts/testing`: `loadReleaseCases`, which reads the golden release names in
   `fixtures/releases`. For tests only (DEV-307).
+- `backup`: list backups, back up now, restore one, and the schedule's folder, interval and how many
+  to keep. A passphrase is only ever in a request body; the overview says whether one is held for
+  the session. Additive (DEV-384).
 
 ## Rules
 

@@ -34,6 +34,8 @@ The import reads each downloaded file's audio and subtitle languages with ffprob
 
 MCP has its own token and settings, made in the web UI. See `packages/mcp/README.md`.
 
+Backups of the database and config file, and restoring one, are in the web UI and the `arrhub-backup` command. Environment variables are not in a backup, so keep a copy of them. See `src/backup/README.md`.
+
 A relative path in the file starts from the file's folder. Give the file and the data folder to the server's user only, because they hold secrets.
 
 ## Adding a feature
