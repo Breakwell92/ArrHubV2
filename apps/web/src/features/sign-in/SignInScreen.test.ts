@@ -42,6 +42,6 @@ it('keeps the token, and goes back where it was', async () => {
 it.each(['//example.com', '/\\example.com', 'https://example.com'])(
   'never leaves the app for %s',
   async (next) => {
-    await (await signIn(next)).landsOn('/library');
+    await (await signIn(next)).landsOn('/films');
   },
 );

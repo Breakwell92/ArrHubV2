@@ -111,3 +111,14 @@ All notable changes to `@arrhub/contracts` are documented here.
   `feedback.updateConfig` and `feedback.test` hold and test the Linear key and project, and
   `feedback.send` (`POST /api/feedback`) answers with the new ticket's number and address. 409 when
   Linear isn't set up, 502 when it didn't take the report (DEV-426). Additive only.
+- Games' platforms and release dates: `MetadataGame` is a game's `MetadataTitle` with its platforms
+  (`MetadataGamePlatform`: ArrHub's `GamePlatform` with the provider's id, name and abbreviation)
+  and its release dates per platform and region (`MetadataGameRelease`: a `GameRegion` and a
+  `GameDatePrecision` of day, month, quarter, year or unknown, with only the parts that precision
+  knows). A provider of games implements `MetadataGameDescriber.game(ref)`, found with
+  `canDescribeGames`, as details are with `MetadataDescriber`; `MetadataTitle` and the REST API are
+  unchanged. `FakeMetadataProvider` answers `game` from seeded `platforms` and `releaseDates`.
+  Additive (DEV-428).
+- `Title.format` keeps what AniList calls an anime, and `librarySectionOf` says whether a title is
+  listed with the films or the TV shows. The library list takes `section`, `monitored` and
+  `downloading`, and each `LibraryTitle` says whether it is `downloading`.

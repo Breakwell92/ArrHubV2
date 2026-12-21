@@ -8,7 +8,8 @@ const isFound = (path: string) => router.resolve(path).meta.title !== 'Not found
 
 it('leads somewhere from every navigation entry and settings section', () => {
   expect(navEntries.map((entry) => entry.label)).toEqual([
-    'Library',
+    'Films',
+    'TV shows',
     'Discover',
     'Search',
     'Queue',

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { LibraryTitleDetail, MetadataResult } from '@arrhub/contracts';
+import type { LibrarySection, LibraryTitleDetail, MetadataResult } from '@arrhub/contracts';
+import { librarySectionOf } from '@arrhub/contracts';
 import { ChevronLeftIcon, CircleCheckIcon, PlusIcon, SearchIcon, SearchXIcon } from '@lucide/vue';
 import { useDebounceFn, useMediaQuery } from '@vueuse/core';
 import { computed, shallowRef, watch } from 'vue';
@@ -30,18 +31,25 @@ import { useResource } from '@/stores/_base/resource';
 import AddTitleForm from './AddTitleForm.vue';
 import { type LibraryMediaType, libraryMediaTypes, mediaTypeLabels } from './format';
 import PosterImage from './PosterImage.vue';
+import { sectionById } from './sections';
+
+/** Adds to one section, or anything when there is none, as from Discover. */
+const props = defineProps<{ section?: LibrarySection }>();
+const section = props.section && sectionById(props.section);
+const types = section?.mediaTypes ?? libraryMediaTypes;
+const hint = section?.addHint ?? 'Film, series or anime';
+const back = section ?? { label: 'Discover', path: '/discover' };
 
 const route = useRoute();
 const router = useRouter();
+const ownRoute = route.name;
 
 const first = (value: LocationQuery[string] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? undefined;
 
 // The search is in the address, so going back from the new title shows the same results.
-const query = computed(() => (route.name === 'add-title' ? (first(route.query['q']) ?? '') : ''));
-const mediaType = computed(() =>
-  libraryMediaTypes.find((type) => type === first(route.query['type'])),
-);
+const query = computed(() => (route.name === ownRoute ? (first(route.query['q']) ?? '') : ''));
+const mediaType = computed(() => types.find((type) => type === first(route.query['type'])));
 
 const change = (next: { q?: string; type?: LibraryMediaType | undefined }) => {
   const q = next.q ?? query.value;
@@ -63,7 +71,11 @@ const results = useResource(
       signal,
     });
     // Music and games have their own screens.
-    return found.filter((result) => libraryMediaTypes.some((type) => type === result.mediaType));
+    return found.filter(
+      (result) =>
+        types.some((type) => type === result.mediaType) &&
+        (!section || librarySectionOf(result) === section.id),
+    );
   },
   { isEmpty: (found) => found.length === 0 },
 );
@@ -99,12 +111,12 @@ const onAdded = (title: LibraryTitleDetail) => {
 </script>
 
 <template>
-  <ScreenPage title="Add a title">
+  <ScreenPage :title="section?.addLabel ?? 'Add a title'">
     <template #actions>
       <Button variant="ghost" as-child class="text-muted-foreground">
-        <RouterLink to="/library">
+        <RouterLink :to="back.path">
           <ChevronLeftIcon data-icon="inline-start" />
-          Library
+          {{ back.label }}
         </RouterLink>
       </Button>
     </template>
@@ -120,8 +132,8 @@ const onAdded = (title: LibraryTitleDetail) => {
             v-model="typed"
             type="search"
             autofocus
-            aria-label="Film, series or anime"
-            placeholder="Film, series or anime"
+            :aria-label="hint"
+            :placeholder="hint"
             class="h-11 pl-9 md:h-9"
           />
         </div>
@@ -131,14 +143,9 @@ const onAdded = (title: LibraryTitleDetail) => {
           :spacing="2"
           aria-label="Media type"
           :model-value="mediaType"
-          @update:model-value="change({ type: libraryMediaTypes.find((type) => type === $event) })"
+          @update:model-value="change({ type: types.find((type) => type === $event) })"
         >
-          <ToggleGroupItem
-            v-for="type in libraryMediaTypes"
-            :key="type"
-            :value="type"
-            :class="chipClass"
-          >
+          <ToggleGroupItem v-for="type in types" :key="type" :value="type" :class="chipClass">
             {{ typeLabels[type] }}
           </ToggleGroupItem>
         </ToggleGroup>

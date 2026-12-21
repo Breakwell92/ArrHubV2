@@ -1,0 +1,62 @@
+{
+  "release-group-offset": 0,
+  "release-group-count": 7,
+  "release-groups": [
+    {
+      "id": "0711af11-e061-3ec9-a2a8-8c85738be984",
+      "title": "Fond, but Not in Love: The B Sides",
+      "disambiguation": "",
+      "first-release-date": "",
+      "primary-type": "Album",
+      "secondary-types": ["Compilation"]
+    },
+    {
+      "id": "80975c59-4094-30d5-bb58-365e8b061274",
+      "title": "The Best Of",
+      "disambiguation": "",
+      "first-release-date": "2008-05-28",
+      "primary-type": "Album",
+      "secondary-types": ["Compilation"]
+    },
+    {
+      "id": "b1392450-e666-3926-a536-22c65f834433",
+      "title": "OK Computer",
+      "disambiguation": "",
+      "first-release-date": "1997-05-21",
+      "primary-type": "Album",
+      "secondary-types": []
+    },
+    {
+      "id": "b8048f24-c026-3398-b23a-b5e50716cbc7",
+      "title": "The Bends",
+      "disambiguation": "",
+      "first-release-date": "1994-11-29",
+      "primary-type": "Album",
+      "secondary-types": []
+    },
+    {
+      "id": "cd76f76b-ff15-3784-a71d-4da3078a6851",
+      "title": "Pablo Honey",
+      "disambiguation": "",
+      "first-release-date": "1993-02-22",
+      "primary-type": "Album",
+      "secondary-types": []
+    },
+    {
+      "id": "e404b349-7cef-398f-ac5e-ce06737341d1",
+      "title": "I Might Be Wrong: Live Recordings",
+      "disambiguation": "",
+      "first-release-date": "2001-11-07",
+      "primary-type": "Album",
+      "secondary-types": ["Live"]
+    },
+    {
+      "id": "e75c0549-ad55-39e3-8025-c72c5d4a3c5d",
+      "title": "Kid A",
+      "disambiguation": "",
+      "first-release-date": "2000-08-03",
+      "primary-type": "Album",
+      "secondary-types": []
+    }
+  ]
+}

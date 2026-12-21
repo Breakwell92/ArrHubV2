@@ -1,0 +1,87 @@
+[
+  {
+    "id": 1942,
+    "name": "The Witcher 3: Wild Hunt",
+    "summary": "RPG and sequel to The Witcher 2 (2011). Hand-made fixture, not a recording.",
+    "first_release_date": 1431993600,
+    "alternative_names": [
+      { "id": 9001, "name": "Wiedźmin 3: Dziki Gon" },
+      { "id": 9002, "name": "The Witcher 3: Wild Hunt" },
+      { "id": 9003, "name": "TW3" },
+      { "id": 9004, "name": "TW3" }
+    ],
+    "themes": [1, 17, 38],
+    "cover": { "id": 89386, "image_id": "co1wyy" },
+    "platforms": [
+      { "id": 6, "name": "PC (Microsoft Windows)", "abbreviation": "PC" },
+      { "id": 48, "name": "PlayStation 4", "abbreviation": "PS4" },
+      { "id": 49, "name": "Xbox One", "abbreviation": "XONE" },
+      { "id": 130, "name": "Nintendo Switch", "abbreviation": "Switch" },
+      { "id": 167, "name": "PlayStation 5", "abbreviation": "PS5" },
+      { "id": 169, "name": "Xbox Series X|S", "abbreviation": "Series X|S" },
+      { "id": 34, "name": "Android", "abbreviation": "Android" }
+    ],
+    "release_dates": [
+      {
+        "id": 600001,
+        "date": 1608076800,
+        "human": "Dec 16, 2020",
+        "y": 2020,
+        "m": 12,
+        "region": 8,
+        "release_region": { "id": 8, "region": "worldwide" },
+        "category": 0,
+        "date_format": { "id": 1, "format": "YYYYMMMMDD" },
+        "platform": { "id": 169, "name": "Xbox Series X|S", "abbreviation": "Series X|S" }
+      },
+      {
+        "id": 600002,
+        "date": 1431993600,
+        "human": "May 19, 2015",
+        "y": 2015,
+        "m": 5,
+        "region": 2,
+        "release_region": { "id": 2, "region": "north_america" },
+        "category": 0,
+        "date_format": { "id": 1, "format": "YYYYMMMMDD" },
+        "platform": { "id": 6, "name": "PC (Microsoft Windows)", "abbreviation": "PC" }
+      },
+      {
+        "id": 600003,
+        "date": 1431993600,
+        "human": "May 19, 2015",
+        "y": 2015,
+        "m": 5,
+        "region": 1,
+        "category": 0,
+        "platform": { "id": 48, "name": "PlayStation 4", "abbreviation": "PS4" }
+      },
+      {
+        "id": 600004,
+        "date": 1569888000,
+        "human": "Oct 2019",
+        "y": 2019,
+        "m": 10,
+        "release_region": { "id": 5, "region": "japan" },
+        "date_format": { "id": 2, "format": "YYYYMMMM" },
+        "platform": { "id": 130, "name": "Nintendo Switch", "abbreviation": "Switch" }
+      },
+      {
+        "id": 600005,
+        "date": 1782864000,
+        "human": "Q3 2026",
+        "y": 2026,
+        "release_region": { "id": 9, "region": "korea" },
+        "date_format": { "id": 6, "format": "YYYYQ3" },
+        "platform": { "id": 34, "name": "Android", "abbreviation": "Android" }
+      },
+      {
+        "id": 600006,
+        "human": "TBD",
+        "region": 11,
+        "category": 7,
+        "platform": { "id": 167, "name": "PlayStation 5", "abbreviation": "PS5" }
+      }
+    ]
+  }
+]

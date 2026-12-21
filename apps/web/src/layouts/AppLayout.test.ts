@@ -48,7 +48,7 @@ const badge = '[href="/attention"]';
 
 it('counts what needs attention, from the API and then from events', async () => {
   setWide(true);
-  const { wrapper } = await open('/library');
+  const { wrapper } = await open('/films');
   expect(wrapper.get(badge).text()).toBe('Needs attention3');
   send({
     type: 'attention_resolved',
@@ -61,8 +61,8 @@ it('counts what needs attention, from the API and then from events', async () =>
 
 it('remembers a collapsed sidebar and keeps its labels for screen readers', async () => {
   setWide(true);
-  const { wrapper } = await open('/library/some-title');
-  expect(wrapper.get('[aria-current="page"]').text()).toBe('Library');
+  const { wrapper } = await open('/films/add');
+  expect(wrapper.get('[aria-current="page"]').text()).toBe('Films');
   await wrapper.get('button[aria-expanded]').trigger('click');
   expect(wrapper.get('[href="/queue"] .sr-only').text()).toBe('Queue');
   expect(localStorage.getItem('arrhub.sidebar-collapsed')).toBe('true');
@@ -70,9 +70,11 @@ it('remembers a collapsed sidebar and keeps its labels for screen readers', asyn
 
 it('has the main screens in the bottom bar and the rest under More', async () => {
   setWide(false);
-  const { wrapper, router } = await open('/library');
+  const { wrapper, router } = await open('/films');
   const bar = wrapper.findAll('nav a').map((link) => link.attributes('href'));
-  expect(bar).toEqual(['/library', '/discover', '/queue', '/attention']);
+  expect(bar).toEqual(['/films', '/tv', '/discover', '/queue']);
+  // What waits under More is counted on its button too.
+  expect(wrapper.get('nav button').text()).toBe('More 3');
   await wrapper.get('nav button').trigger('click');
   await flushPromises();
   const sheet = document.querySelector('[role="dialog"]');
@@ -80,6 +82,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
   expect(links.map((link) => link.textContent)).toEqual([
     'Search',
     'Calendar',
+    'Needs attention3',
     'AI chat',
     'Health',
     'Feedback',
@@ -94,7 +97,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
 
 it('closes the event stream on the sign-in screen', async () => {
   setWide(true);
-  const { wrapper, router } = await open('/library');
+  const { wrapper, router } = await open('/films');
   stop.mockClear();
   await router.push({ name: 'sign-in' });
   await flushPromises();

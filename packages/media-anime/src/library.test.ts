@@ -176,7 +176,7 @@ describe('looking up and adding', () => {
       languagePreference: 'english_preferred',
     });
     expect(added.externalIds).not.toHaveProperty('igdb');
-    expect(added).not.toHaveProperty('format');
+    expect(added.format).toBe('tv');
   });
 });
 

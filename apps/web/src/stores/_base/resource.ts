@@ -62,14 +62,15 @@ export const useResource = <T>(
     error.value = undefined;
   };
 
-  const onStale = () => {
+  /** Loads again if anything shows the data. For a change that `refetchOn` can't name. */
+  const stale = () => {
     if (viewers === 0) return;
     // Restarting on every event could mean never finishing, so let this request end first.
     if (loading.value) again = true;
     else void refresh();
   };
   for (const type of new Set<ServerEventType>(['resync', ...refetchOn])) {
-    useServerEvent(type, onStale);
+    useServerEvent(type, stale);
   }
 
   /** Call in the setup of whatever shows the data. Loads it, and keeps it current while shown. */
@@ -82,5 +83,5 @@ export const useResource = <T>(
     });
   };
 
-  return { data, error, loading, state, refresh, set, keepFresh };
+  return { data, error, loading, state, refresh, stale, set, keepFresh };
 };

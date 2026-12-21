@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test("sets a title's language preference, and re-checks its files when asked", async ({ page }) => {
-  await page.goto('/library?type=anime');
+  await page.goto('/tv');
   await page.getByRole('link', { name: /Frieren/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Frieren');
 
@@ -28,7 +28,7 @@ test("sets a title's language preference, and re-checks its files when asked", a
 });
 
 test('offers no re-check for a title with nothing downloaded', async ({ page }) => {
-  await page.goto('/library?type=film');
+  await page.goto('/films');
   await page.getByRole('link', { name: /A Film Out Next Week/ }).click();
   const language = page.getByRole('group', { name: 'Language' });
   await expect(language.getByRole('radio', { name: /^Default/ })).toBeChecked();

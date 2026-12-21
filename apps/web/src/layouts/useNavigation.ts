@@ -13,15 +13,23 @@ export interface NavItem {
   badge: number;
 }
 
-/** Every navigation entry with its live state. Runs each entry's `useBadge`, so call it once. */
+/**
+ * Every navigation entry with its live state. Runs each entry's `useBadge` and `useActive`, so call
+ * it once.
+ */
 export const useNavigation = () => {
   const route = useRoute();
-  const entries = navEntries.map((entry) => ({ entry, badge: entry.useBadge?.() ?? 0 }));
+  const entries = navEntries.map((entry) => ({
+    entry,
+    badge: entry.useBadge?.() ?? 0,
+    active: entry.useActive?.() ?? false,
+  }));
   return computed(() =>
     entries.map(
       ({
         entry: { label, shortLabel = label, icon, to, phone, atFoot = false },
         badge,
+        active,
       }): NavItem => ({
         label,
         icon,
@@ -29,7 +37,7 @@ export const useNavigation = () => {
         phone,
         shortLabel,
         atFoot,
-        active: route.path === to || route.path.startsWith(`${to}/`),
+        active: route.path === to || route.path.startsWith(`${to}/`) || toValue(active),
         badge: toValue(badge),
       }),
     ),

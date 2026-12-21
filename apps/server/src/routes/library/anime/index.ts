@@ -29,6 +29,9 @@ export const mappingRetryMs = 6 * 60 * 60 * 1000;
 /** How long after the start a lost copy of the mapping is downloaded again. */
 export const mappingStartDelayMs = 60 * 1000;
 export const mappingJob = 'anime.mapping';
+/** How long after the start an anime added before formats were kept is asked about. */
+export const formatsStartDelayMs = 30 * 1000;
+export const formatsJob = 'anime.formats';
 
 /** AniList as registered when it is asked, since the AniList feature loads after this one. */
 const aniListFrom = (registry: Registry): MetadataProvider => {
@@ -116,14 +119,14 @@ export const animeLibrary: LibraryKindFactory = ({ registry, database, config, j
     }
   };
 
-  jobs.every(refreshEveryMs, {
-    name: 'anime.refresh',
-    run: async ({ signal, log }) => {
+  const refresh =
+    (list: () => Title[]) =>
+    async ({ signal, log }: JobContext) => {
       if (!registry.metadata.get('anilist')) {
         log.debug('AniList is not set up, so anime are not refreshed');
         return;
       }
-      for (const anime of database.titles.list({ mediaType: 'anime' })) {
+      for (const anime of list()) {
         signal.throwIfAborted();
         try {
           await refreshAnime(database, module.metadata, anime, { signal }, mapping.current());
@@ -132,8 +135,14 @@ export const animeLibrary: LibraryKindFactory = ({ registry, database, config, j
           log.warn({ err: error, titleId: anime.id }, 'an anime could not be refreshed');
         }
       }
-    },
-  });
+    };
+  const all = () => database.titles.list({ mediaType: 'anime' });
+  const withoutFormat = () => all().filter(({ format }) => format === undefined);
+  jobs.every(refreshEveryMs, { name: 'anime.refresh', run: refresh(all) });
+  // Until its format is known, an anime film is listed with the TV shows. Don't wait 12 hours.
+  if (withoutFormat().length > 0) {
+    jobs.once({ name: formatsJob, run: refresh(withoutFormat) }, formatsStartDelayMs);
+  }
 
   // Wrong numbering is a common reason anime is missed or imported as the wrong episode.
   const refreshMapping = async ({ signal, log: jobLog }: JobContext) => {

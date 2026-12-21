@@ -1,0 +1,174 @@
+{
+  "id": "1834eae1-741b-3c03-9ca5-0df3decb43ea",
+  "title": "OK Computer",
+  "status": "Official",
+  "date": "1997-05-21",
+  "country": "JP",
+  "disambiguation": "",
+  "artist-credit": [
+    {
+      "name": "Radiohead",
+      "joinphrase": "",
+      "artist": {
+        "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+        "name": "Radiohead",
+        "sort-name": "Radiohead",
+        "disambiguation": ""
+      }
+    }
+  ],
+  "media": [
+    {
+      "position": 1,
+      "format": "CD",
+      "title": "",
+      "track-count": 12,
+      "tracks": [
+        {
+          "id": "ff7733a6-6903-3e2e-b683-6dbbb0f59ec6",
+          "position": 1,
+          "number": "1",
+          "title": "Airbag",
+          "length": 284400,
+          "recording": {
+            "id": "4a7fea2e-545b-4c63-bc9a-9943cc3a29d7",
+            "title": "Airbag",
+            "length": 284400
+          }
+        },
+        {
+          "id": "6a7cd9af-f665-3652-9aba-1e89a4236e9f",
+          "position": 2,
+          "number": "2",
+          "title": "Paranoid Android",
+          "length": 383493,
+          "recording": {
+            "id": "9f9cf187-d6f9-437f-9d98-d59cdbd52757",
+            "title": "Paranoid Android",
+            "length": 384000
+          }
+        },
+        {
+          "id": "692f228b-b908-3cc9-85e6-17ab3e518d39",
+          "position": 3,
+          "number": "3",
+          "title": "Subterranean Homesick Alien",
+          "length": 267706,
+          "recording": {
+            "id": "bd82738d-163c-4b1a-bfaf-7acffe30e68a",
+            "title": "Subterranean Homesick Alien",
+            "length": 267706
+          }
+        },
+        {
+          "id": "81124608-f45a-316c-9f5c-e35b5e658dad",
+          "position": 4,
+          "number": "4",
+          "title": "Exit Music (for a Film)",
+          "length": 264800,
+          "recording": {
+            "id": "23c3c36b-9449-4484-9040-6ef2125999aa",
+            "title": "Exit Music (for a Film)",
+            "length": 264800
+          }
+        },
+        {
+          "id": "fa2bf733-4a61-3d69-bed1-1d24b3c69c48",
+          "position": 5,
+          "number": "5",
+          "title": "Let Down",
+          "length": 299266,
+          "recording": {
+            "id": "47b02a82-c3bf-4647-b894-dd1c8f608e7f",
+            "title": "Let Down",
+            "length": 299266
+          }
+        },
+        {
+          "id": "e504cf20-dfe9-36de-b7df-592688d557e9",
+          "position": 6,
+          "number": "6",
+          "title": "Karma Police",
+          "length": 261626,
+          "recording": {
+            "id": "9e2ad5bc-c6f9-40d2-a36f-3122ee2072a3",
+            "title": "Karma Police",
+            "length": 262133
+          }
+        },
+        {
+          "id": "bfa15b56-a26f-323a-abcd-2901649054c2",
+          "position": 7,
+          "number": "7",
+          "title": "Fitter Happier",
+          "length": 117333,
+          "recording": {
+            "id": "5838f978-0822-4e28-874f-e1511324ec3a",
+            "title": "Fitter Happier",
+            "length": 117333
+          }
+        },
+        {
+          "id": "98492099-8ff1-37b2-871c-aca45c834991",
+          "position": 8,
+          "number": "8",
+          "title": "Electioneering",
+          "length": 230640,
+          "recording": {
+            "id": "ba0a796c-bd1f-4d4b-85a8-918f217a204a",
+            "title": "Electioneering",
+            "length": 230640
+          }
+        },
+        {
+          "id": "129c706e-e8f6-3f6b-88a9-fc191aae241d",
+          "position": 9,
+          "number": "9",
+          "title": "Climbing Up the Walls",
+          "length": 285200,
+          "recording": {
+            "id": "c7225576-001e-423c-adc1-58f0985dcb27",
+            "title": "Climbing Up the Walls",
+            "length": 285200
+          }
+        },
+        {
+          "id": "cdc678c0-663b-3f77-8923-2b752315886c",
+          "position": 10,
+          "number": "10",
+          "title": "No Surprises",
+          "length": 228533,
+          "recording": {
+            "id": "980a426e-623e-4ea5-98c7-008d037a0508",
+            "title": "No Surprises",
+            "length": 228533
+          }
+        },
+        {
+          "id": "265441f9-3430-33c4-ab4f-3a65ea04a232",
+          "position": 11,
+          "number": "11",
+          "title": "Lucky",
+          "length": 259626,
+          "recording": {
+            "id": "79047824-f821-4b1a-9893-e0cea1c947dd",
+            "title": "Lucky",
+            "length": 259626
+          }
+        },
+        {
+          "id": "d005bc36-49ce-3566-8121-2abc587ee789",
+          "position": 12,
+          "number": "12",
+          "title": "The Tourist",
+          "length": 324533,
+          "recording": {
+            "id": "610c0012-6eb4-42a0-b759-3a2532ce0f15",
+            "title": "The Tourist",
+            "length": 324533
+          }
+        }
+      ]
+    }
+  ]
+}

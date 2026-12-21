@@ -3,6 +3,10 @@ import type {
   DiscoverRequest,
   DiscoverRow,
   MetadataChildren,
+  MetadataGame,
+  MetadataGameDescriber,
+  MetadataGamePlatform,
+  MetadataGameRelease,
   MetadataProvider,
   MetadataRef,
   MetadataSource,
@@ -13,11 +17,15 @@ import { Fake } from './fake.js';
 export interface FakeMetadataEntry {
   title: MetadataTitle;
   children?: MetadataChildren;
+  /** A game's platforms, which `game` gives. */
+  platforms?: MetadataGamePlatform[];
+  /** A game's release dates, which `game` gives as they are here. */
+  releaseDates?: MetadataGameRelease[];
 }
 
 export class FakeMetadataProvider
-  extends Fake<'search' | 'get' | 'getChildren' | 'discover'>
-  implements MetadataProvider
+  extends Fake<'search' | 'get' | 'getChildren' | 'discover' | 'game'>
+  implements MetadataProvider, MetadataGameDescriber
 {
   readonly id: MetadataSource;
   entries: FakeMetadataEntry[];
@@ -69,6 +77,20 @@ export class FakeMetadataProvider
         }))
         .filter((row) => row.titles.length > 0),
     );
+  }
+
+  /** A seeded game with its platforms and release dates, which are empty unless seeded. */
+  game(ref: MetadataRef, options?: CallOptions): Promise<MetadataGame | undefined> {
+    return this.respond('game', [ref], options, () => {
+      const entry = ref.mediaType === 'game' ? this.#find(ref) : undefined;
+      return entry
+        ? {
+            title: entry.title,
+            platforms: entry.platforms ?? [],
+            releaseDates: entry.releaseDates ?? [],
+          }
+        : undefined;
+    });
   }
 
   #find(ref: MetadataRef): FakeMetadataEntry | undefined {

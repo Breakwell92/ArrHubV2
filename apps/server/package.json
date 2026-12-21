@@ -32,6 +32,8 @@
     "@arrhub/media-film": "workspace:*",
     "@arrhub/media-series": "workspace:*",
     "@arrhub/metadata-anilist": "workspace:*",
+    "@arrhub/metadata-igdb": "workspace:*",
+    "@arrhub/metadata-musicbrainz": "workspace:*",
     "@arrhub/metadata-tmdb": "workspace:*",
     "@arrhub/migrate-arr": "workspace:*",
     "@arrhub/parser": "workspace:*",

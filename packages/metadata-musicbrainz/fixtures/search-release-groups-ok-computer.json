@@ -1,0 +1,68 @@
+{
+  "count": 3785,
+  "offset": 0,
+  "release-groups": [
+    {
+      "id": "a5e4bd1a-63c9-4dfc-9e63-ed0c3dc049be",
+      "score": 100,
+      "title": "Ok Computer",
+      "first-release-date": "2021-08-20",
+      "primary-type": "Single",
+      "artist-credit": [
+        {
+          "name": "Lemaitre",
+          "joinphrase": " & ",
+          "artist": {
+            "id": "7bc012a7-c5cc-4e7a-9ca6-15db02bbcde4",
+            "name": "Lemaitre",
+            "sort-name": "Lemaitre",
+            "disambiguation": "Oslo‐based, Norwegian indie‐electronica duo"
+          }
+        },
+        {
+          "name": "RebMoe",
+          "artist": {
+            "id": "481ae6c0-d3cc-4ae7-9995-5850fbf15479",
+            "name": "RebMoe",
+            "sort-name": "RebMoe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b1392450-e666-3926-a536-22c65f834433",
+      "score": 100,
+      "title": "OK Computer",
+      "first-release-date": "1997-05-21",
+      "primary-type": "Album",
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ]
+    },
+    {
+      "id": "3b55129d-276c-4c42-8327-e47ba94f2ddf",
+      "score": 78,
+      "title": "OK Computer (8-bit)",
+      "first-release-date": "2012-04-11",
+      "primary-type": "Album",
+      "secondary-types": ["Remix"],
+      "artist-credit": [
+        {
+          "name": "Quinton Sung",
+          "artist": {
+            "id": "318d1a3b-7323-4b59-8e7f-e16ddf8acacc",
+            "name": "Quinton Sung",
+            "sort-name": "Sung, Quinton"
+          }
+        }
+      ]
+    }
+  ]
+}

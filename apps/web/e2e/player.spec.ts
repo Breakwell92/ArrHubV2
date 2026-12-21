@@ -7,8 +7,8 @@ const noSideScroll = async (page: Page) => {
   expect(overflow, page.url()).toBe(0);
 };
 
-const openTitle = async (page: Page, type: string, name: RegExp) => {
-  await page.goto(`/library?type=${type}`);
+const openTitle = async (page: Page, section: string, name: RegExp) => {
+  await page.goto(`/${section}`);
   await page.getByRole('link', { name }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(name);
 };
@@ -16,7 +16,7 @@ const openTitle = async (page: Page, type: string, name: RegExp) => {
 test('plays an episode in the browser, with its tracks', async ({ page }) => {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
-  await openTitle(page, 'anime', /Frieren/);
+  await openTitle(page, 'tv', /Frieren/);
   await page.getByRole('link', { name: 'Play S01E01' }).click();
   await expect(page).toHaveURL(/\/play\//);
 
@@ -34,7 +34,7 @@ test('plays an episode in the browser, with its tracks', async ({ page }) => {
 });
 
 test('says a film is download only, and saves it', async ({ page }) => {
-  await openTitle(page, 'film', /Dune/);
+  await openTitle(page, 'films', /Dune/);
   await page.getByRole('link', { name: 'Play', exact: true }).first().click();
   const card = page.getByTestId('download-only');
   await expect(card).toContainText('TrueHD audio');
@@ -50,7 +50,7 @@ test('says a film is download only, and saves it', async ({ page }) => {
 });
 
 test('opens the download screen for a film, with the speed estimate', async ({ page }) => {
-  await openTitle(page, 'film', /Dune/);
+  await openTitle(page, 'films', /Dune/);
   await page.getByRole('link', { name: 'Download', exact: true }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Save to this device');
   await expect(page.getByTestId('file-name')).toHaveText('Dune: Part Two (2024).mkv');
@@ -59,7 +59,7 @@ test('opens the download screen for a film, with the speed estimate', async ({ p
 });
 
 test('saves a season one episode after another', async ({ page }) => {
-  await openTitle(page, 'series', /Andor/);
+  await openTitle(page, 'tv', /Andor/);
   await page.getByRole('link', { name: 'Download Season 1' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Save Andor Season 1 to this device',
@@ -81,7 +81,7 @@ test('saves a season one episode after another', async ({ page }) => {
 });
 
 test('hands a file browsers cannot play to VLC', async ({ page }) => {
-  await openTitle(page, 'film', /Dune/);
+  await openTitle(page, 'films', /Dune/);
   await page.getByRole('link', { name: 'Play', exact: true }).first().click();
   const vlc = page.getByTestId('download-only').getByTestId('open-in-vlc');
   await expect(vlc).toContainText('Open Network Stream');
@@ -111,7 +111,7 @@ test('hands a file browsers cannot play to VLC', async ({ page }) => {
 });
 
 test('offers a whole season in VLC on a computer only', async ({ page }) => {
-  await openTitle(page, 'series', /Andor/);
+  await openTitle(page, 'tv', /Andor/);
   await page.getByRole('link', { name: 'Download Season 1' }).click();
   await expect(page.locator('[data-season-file]')).toHaveCount(12);
   const play = page.getByRole('button', { name: 'Play season in VLC' });

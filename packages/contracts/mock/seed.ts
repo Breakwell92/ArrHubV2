@@ -302,6 +302,7 @@ export const createSeed = (now: Date) => {
       qualityProfileId: id('profile', mediaType === 'anime' ? 2 : 1),
       posterUrl: `/api/images/title-${String(number)}`,
       status: 'missing',
+      ...(mediaType === 'anime' && { format: 'tv' }),
       ...stamps(24 * number),
       ...more,
       seasons: seasons.map(({ files }, index) => ({
@@ -381,6 +382,16 @@ export const createSeed = (now: Date) => {
       { anilist: '21', tvdb: '81797' },
       [{ files: Array(8).fill(japaneseOnly(0.99)), lastAired: -9000 }],
       { languagePreference: 'original_preferred' },
+    ),
+    // An anime film, which is with the films rather than the TV shows.
+    series(
+      10,
+      'anime',
+      'Look Back',
+      2024,
+      { anilist: '167143' },
+      [{ files: [none], lastAired: -900 }],
+      { format: 'movie', runtimeMinutes: 58 },
     ),
   ]);
 
