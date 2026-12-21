@@ -11,6 +11,7 @@ import {
 import type { LanguagePipeline } from '@arrhub/language';
 import type { AiClient } from '@arrhub/contracts';
 import { preferAnimeIndexers } from '@arrhub/media-anime';
+import { withPlatformCategories } from '@arrhub/media-games';
 import {
   LanguageGate,
   languagePipelines,
@@ -100,7 +101,17 @@ export const orchestratorOf = (
     // Nyaa and nekoBT first for anime, and ahead in a tie.
     indexerOrder: (mediaType, indexers) =>
       mediaType === 'anime' ? preferAnimeIndexers(indexers) : undefined,
-    fanOut: searchAll,
+    // A game's search asks the categories the settings map to its platform, where they were changed.
+    fanOut: (providers, query, options) =>
+      searchAll(
+        query.mediaType === 'game'
+          ? providers.map((provider) =>
+              withPlatformCategories(provider, (id) => database.gameCategories.get(id)),
+            )
+          : providers,
+        query,
+        options,
+      ),
     store: database,
     reputation: (release) => reputation.releaseFit(release),
     downloads: {

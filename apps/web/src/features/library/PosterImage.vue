@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ImageOffIcon } from '@lucide/vue';
+import { ImageIcon } from '@lucide/vue';
 import { cn } from 'cn';
 import { type HTMLAttributes, shallowRef, watch } from 'vue';
 import { api } from '@/api';
@@ -37,7 +37,7 @@ watch(
       @error="failed = true"
     />
     <div v-else class="flex size-full items-center justify-center text-faint-foreground">
-      <ImageOffIcon class="size-6" aria-hidden="true" />
+      <ImageIcon class="size-6" aria-hidden="true" />
     </div>
     <slot />
   </div>

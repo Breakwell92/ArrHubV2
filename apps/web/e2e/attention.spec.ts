@@ -2,7 +2,11 @@ import { expect, type Page, test } from '@playwright/test';
 
 const isPhone = () => test.info().project.name === 'phone';
 const card = (page: Page, kind: string) => page.locator(`[data-kind="${kind}"]`);
-const badge = (page: Page) => page.getByRole('link', { name: /attention/i });
+// On a phone it is under More, which counts it.
+const badge = (page: Page) =>
+  isPhone()
+    ? page.getByRole('button', { name: 'More' })
+    : page.getByRole('link', { name: /attention/i });
 
 const openAttention = async (page: Page) => {
   await page.goto('/attention');
@@ -91,6 +95,7 @@ test('picks from the shortlist when the AI model did not answer', async ({ page 
   await expect(grabbed).toBeVisible();
   await grabbed.locator('button[aria-expanded]').click();
   await expect(page.getByText(name)).toBeVisible();
+  if (isPhone()) await badge(page).click();
   await page.getByRole('link', { name: /attention/i }).click();
   await expect(page.locator('[data-attention]')).toHaveCount(10);
 });

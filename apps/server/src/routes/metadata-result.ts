@@ -12,6 +12,7 @@ import { filmStatus } from '@arrhub/media-film';
 import { seriesStatus } from '@arrhub/media-series';
 import type { Config } from '../config/config.js';
 import { imagePath } from './images/image-address.js';
+import { gameLibraryStatus } from './library/games/status.js';
 import { localDate } from './library/series/today.js';
 
 // Shared by Discover and the title search. Not a feature: only folders in src/routes are.
@@ -20,6 +21,7 @@ import { localDate } from './library/series/today.js';
 export const statusOf = (database: Database, title: Title): TitleStatus => {
   const files = database.files.listByTitle(title.id);
   if (title.mediaType === 'film') return filmStatus(title, files.length);
+  if (title.mediaType === 'game') return gameLibraryStatus(database, title);
   const episodes = database.episodes.listByTitle(title.id);
   const withFiles = new Set(files.flatMap((file) => file.episodeIds));
   const status = title.mediaType === 'anime' ? animeStatus : seriesStatus;
@@ -33,7 +35,7 @@ const matchedBy: Record<MediaType, readonly (keyof ExternalIds)[]> = {
   // A sequel often shares its TVDB id with the first season.
   anime: ['anilist'],
   music: [],
-  game: [],
+  game: ['igdb'],
 };
 
 const keysOf = (mediaType: MediaType, ids: ExternalIds) =>
@@ -79,6 +81,7 @@ export const resultMaker = ({
     const posterUrl = imagePath({ database, config }, title.posterUrl);
     return {
       mediaType: title.mediaType,
+      ...(title.mediaType === 'anime' && title.format !== undefined && { format: title.format }),
       externalIds: title.externalIds,
       title: title.title,
       ...(title.year !== undefined && { year: title.year }),

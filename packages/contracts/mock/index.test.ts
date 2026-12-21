@@ -159,7 +159,7 @@ describe('the mock', () => {
     const list = await client.library.list({
       query: { mediaType: ['film', 'anime'], sort: '-year', pageSize: 2 },
     });
-    expect(list.total).toBe(7);
+    expect(list.total).toBe(8);
     expect(list.items).toHaveLength(2);
     expect(list.items[0]?.title).toBe('A Film Out Next Week');
     const titles = (items: LibraryTitle[]) => items.map((item) => item.title);
@@ -386,7 +386,7 @@ describe('the mock', () => {
     const stranger = createClient({ baseUrl });
     expect((await problemOf(stranger.library.list())).status).toBe(401);
     expect(await stranger.system.health()).toEqual({ status: 'ok' });
-    expect((await client.library.list()).total).toBe(9);
+    expect((await client.library.list()).total).toBe(10);
   });
 
   it('says whether ffmpeg and ffprobe run', async () => {

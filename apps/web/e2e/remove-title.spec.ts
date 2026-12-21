@@ -12,8 +12,8 @@ const openRemoveDialog = async (page: Page, name: string) => {
   return dialog;
 };
 
-test('removes a title and keeps its files, back to the same filters', async ({ page }) => {
-  await page.goto('/library?type=series');
+test('removes a title and keeps its files, back to the shows', async ({ page }) => {
+  await page.goto('/tv');
   await expect(titles(page).first()).toBeVisible();
   const before = await titles(page).count();
 
@@ -23,14 +23,14 @@ test('removes a title and keeps its files, back to the same filters', async ({ p
   await expect(dialog).toContainText(/\d+ files?, [\d.]+ [KMGT]?B/);
   await dialog.getByRole('button', { name: 'Remove from library' }).click();
 
-  await expect(page).toHaveURL(/\/library\?type=series$/);
+  await expect(page).toHaveURL('/tv');
   await expect(page.getByTestId('announcement')).toHaveText('Removed Severance from the library');
   await expect.poll(() => titles(page).count()).toBe(before - 1);
   await expect(page.getByRole('link', { name: /Severance/ })).toHaveCount(0);
 });
 
 test('deletes the files too only after saying it cannot be undone', async ({ page }) => {
-  await page.goto('/library?type=series');
+  await page.goto('/tv');
   const dialog = await openRemoveDialog(page, 'Severance');
 
   await expect(dialog).not.toContainText("can't be undone");
@@ -51,7 +51,7 @@ test('deletes the files too only after saying it cannot be undone', async ({ pag
 });
 
 test('cancelling keeps the title', async ({ page }) => {
-  await page.goto('/library?type=series');
+  await page.goto('/tv');
   const dialog = await openRemoveDialog(page, 'Severance');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();

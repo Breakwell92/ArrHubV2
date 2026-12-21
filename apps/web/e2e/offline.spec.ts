@@ -25,7 +25,7 @@ const cachedPaths = () =>
     .then((paths) => paths.flat());
 
 test('opens without a connection, and never stores API answers', async ({ page, context }) => {
-  await page.goto('/library');
+  await page.goto('/films');
   await page.evaluate(() => navigator.serviceWorker.ready);
   // The first visit installs the worker, and the second goes through it.
   await page.reload();
@@ -49,7 +49,7 @@ test.afterEach(async () => {
 });
 
 test('moves to a new version at the next change of screen', async ({ page }) => {
-  await page.goto('/library');
+  await page.goto('/films');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   const oldCaches = await page.evaluate(() => caches.keys());

@@ -18,6 +18,7 @@ import {
   type IndexerHealthEntry,
   LanguageSettingsSchema,
   type LibraryTitleDetail,
+  librarySectionOf,
   LibraryTitleDetailSchema,
   type MediaFile,
   type MediaType,
@@ -42,6 +43,7 @@ import { createMockChat } from './chat.js';
 import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
 import { createMockPlex } from './plex.js';
+import { createMockGames } from './games.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
 import type { Simulation } from './simulation.js';
@@ -223,9 +225,18 @@ export const createRouteHandlers = (
   /** What the metadata providers know: the catalogue, and everything in the library. */
   const metadata = (): MetadataResult[] => {
     const owned = state.titles.map((title) => {
-      const { mediaType, externalIds, year, overview, posterUrl } = title;
+      const { mediaType, format, externalIds, year, overview, posterUrl } = title;
       const library = { titleId: title.id, status: statusOf(title) };
-      return { mediaType, externalIds, title: title.title, year, overview, posterUrl, library };
+      return {
+        mediaType,
+        format,
+        externalIds,
+        title: title.title,
+        year,
+        overview,
+        posterUrl,
+        library,
+      };
     });
     const others = state.catalogue.filter(
       (result) => !owned.some((title) => sameTitle(result, title)),
@@ -394,11 +405,17 @@ export const createRouteHandlers = (
           .map(({ seasons, episodes, files, ...title }) => ({
             ...title,
             status: statusOf({ ...title, seasons, episodes, files }),
+            downloading: state.queue.some(
+              (item) => item.titleId === title.id && item.status !== 'imported',
+            ),
           }))
           .filter(
             (title) =>
               matches(query.mediaType, title.mediaType) &&
+              (query.section === undefined || query.section === librarySectionOf(title)) &&
               matches(query.status, title.status) &&
+              (query.monitored === undefined || query.monitored === title.monitored) &&
+              (query.downloading === undefined || query.downloading === title.downloading) &&
               title.title.toLowerCase().includes(search),
           );
         return pageOf(titles, query);
@@ -1096,6 +1113,7 @@ export const createRouteHandlers = (
     },
     backup: createMockBackups(),
     plex: createMockPlex(),
+    games: createMockGames({ detail, indexers: () => state.indexers }),
     libraryImport: createMockLibraryImport(),
   };
 };

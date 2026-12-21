@@ -174,7 +174,8 @@ export const checkRelease = (
   const size = checkSize(release, title.profile, title.runtime);
   const language = (options.language ?? passLanguage)(release, title.languagePreference ?? 'any');
   const results = [
-    checkQuality(release, title.profile),
+    // A game's release has no video quality: its name says platform, region and version instead.
+    title.runtime.mediaType === 'game' ? pass : checkQuality(release, title.profile),
     sizeFilter(size, release.sizeBytes),
     checkSeeders(release, options.minSeeders),
     checkBlocklist(release, options.blocklist),

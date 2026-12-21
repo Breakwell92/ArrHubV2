@@ -6,6 +6,10 @@ import { LanguageCodeSchema, LanguagePreferenceSchema } from './language.js';
 export const MediaTypeSchema = z.enum(['film', 'series', 'anime', 'music', 'game']);
 export type MediaType = z.infer<typeof MediaTypeSchema>;
 
+/** What an anime is, as AniList has it. */
+export const TitleFormatSchema = z.enum(['tv', 'movie', 'ova', 'ona', 'special']);
+export type TitleFormat = z.infer<typeof TitleFormatSchema>;
+
 export const ExternalIdsSchema = z
   .strictObject({
     tmdb: z.string().min(1).optional(),
@@ -26,6 +30,8 @@ export type ExternalIds = z.infer<typeof ExternalIdsSchema>;
 export const TitleSchema = z.strictObject({
   id: TitleIdSchema,
   mediaType: MediaTypeSchema,
+  // Only for anime, which can be a film or episodes. Absent until AniList has said.
+  format: TitleFormatSchema.optional(),
   title: NonEmptyStringSchema,
   sortTitle: z.string().min(1).optional(),
   originalTitle: z.string().min(1).optional(),
@@ -51,6 +57,24 @@ export const TitleSchema = z.strictObject({
   updatedAt: IsoDateTimeSchema,
 });
 export type Title = z.infer<typeof TitleSchema>;
+
+/** The parts of the library that people browse apart: films, and what comes in episodes. */
+export const LibrarySectionSchema = z.enum(['films', 'tv']);
+export type LibrarySection = z.infer<typeof LibrarySectionSchema>;
+
+/**
+ * Where a title belongs. An anime film is with the films, and every other anime with TV, as is one
+ * whose format isn't known yet. Undefined for media types without a section.
+ */
+export const librarySectionOf = ({
+  mediaType,
+  format,
+}: Pick<Title, 'mediaType' | 'format'>): LibrarySection | undefined => {
+  if (mediaType === 'film') return 'films';
+  if (mediaType === 'series') return 'tv';
+  if (mediaType === 'anime') return format === 'movie' ? 'films' : 'tv';
+  return undefined;
+};
 
 export const SeasonSchema = z.strictObject({
   id: SeasonIdSchema,
@@ -115,3 +139,19 @@ export const GamePlatformSchema = z.enum([
   'other',
 ]);
 export type GamePlatform = z.infer<typeof GamePlatformSchema>;
+
+/** Where a game was released. `other` is a region ArrHub doesn't list. */
+export const GameRegionSchema = z.enum([
+  'europe',
+  'north_america',
+  'australia',
+  'new_zealand',
+  'japan',
+  'china',
+  'asia',
+  'worldwide',
+  'korea',
+  'brazil',
+  'other',
+]);
+export type GameRegion = z.infer<typeof GameRegionSchema>;
