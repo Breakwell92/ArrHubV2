@@ -36,6 +36,7 @@ describe('loadConfig', () => {
       webDir: resolve(import.meta.dirname, '../../../web/dist'),
       logLevel: 'info',
       secrets: {},
+      defaultIndexers: true,
     });
   });
 
@@ -56,8 +57,16 @@ describe('loadConfig', () => {
       ARRHUB_LOG_LEVEL: 'warn',
       ARRHUB_ADMIN_TOKEN: 'sixteen-letters-x',
       ARRHUB_SECRET_TMDB: 'key-from-env',
+      ARRHUB_TMDB_URL: 'http://127.0.0.1:5001/3',
+      ARRHUB_TMDB_IMAGE_URL: 'http://127.0.0.1:5001/t/p/',
+      ARRHUB_ANILIST_URL: 'http://127.0.0.1:5002/',
+      ARRHUB_DEFAULT_INDEXERS: 'false',
     });
     expect(config).toMatchObject({
+      tmdbUrl: 'http://127.0.0.1:5001/3',
+      tmdbImageUrl: 'http://127.0.0.1:5001/t/p/',
+      anilistUrl: 'http://127.0.0.1:5002/',
+      defaultIndexers: false,
       host: '::1',
       mediaRoots: roots,
       webDir: join(folder, 'web'),
@@ -107,6 +116,26 @@ describe('loadConfig', () => {
       expect(message).toContain(part);
     }
     expect(message).not.toMatch(/hunter2|short\b/);
+  });
+
+  it('reads service addresses and the default indexers from the file', () => {
+    writeConfig({ tmdbUrl: 'https://tmdb.example/3', defaultIndexers: false });
+    const config = loadConfig({ ARRHUB_DATA_DIR: folder });
+    expect(config).toMatchObject({ tmdbUrl: 'https://tmdb.example/3', defaultIndexers: false });
+    expect(config.anilistUrl).toBeUndefined();
+  });
+
+  it('refuses a service address that is not http, and a flag that is not true or false', () => {
+    const message = errorOf({
+      ARRHUB_DATA_DIR: folder,
+      ARRHUB_TMDB_URL: 'ftp://tmdb.example/',
+      ARRHUB_TMDB_IMAGE_URL: 'not an address',
+      ARRHUB_DEFAULT_INDEXERS: 'nope',
+    });
+    for (const part of ['tmdbUrl', 'tmdbImageUrl', 'defaultIndexers']) {
+      expect(message).toContain(part);
+    }
+    expect(message).not.toMatch(/ftp:|not an address|nope/);
   });
 
   it('does not quote a file that is not JSON', () => {

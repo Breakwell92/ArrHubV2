@@ -6,6 +6,9 @@ import { z } from 'zod';
 // The name a feature asks for, such as `tmdb`. The same in the file and in the environment.
 const secretName = z.string().regex(/^[a-z0-9_]+$/, 'use lower case letters, digits and _');
 
+// An outside service's address. http too, for a fake on this computer.
+const serviceUrl = z.url({ protocol: /^https?$/, error: 'use an http or https address' });
+
 const ConfigSchema = z.strictObject({
   /** Holds the database and the logs. */
   dataDir: z.string().min(1),
@@ -23,6 +26,12 @@ const ConfigSchema = z.strictObject({
     .optional(),
   /** Keys for outside services. Long enough to find in a log line without hiding other text. */
   secrets: z.record(secretName, z.string().min(8)).default({}),
+  /** TMDB's API and image addresses, and AniList's API. Their real ones unless given. */
+  tmdbUrl: serviceUrl.optional(),
+  tmdbImageUrl: serviceUrl.optional(),
+  anilistUrl: serviceUrl.optional(),
+  /** Adds the public indexers on the first start. */
+  defaultIndexers: z.boolean().default(true),
 });
 export type Config = Readonly<z.output<typeof ConfigSchema>>;
 
@@ -41,6 +50,10 @@ const defaultDataDir = (env: NodeJS.ProcessEnv): string =>
 
 const secretPrefix = 'ARRHUB_SECRET_';
 
+// Anything else stays a string, which the schema refuses.
+const booleanOf = (value: string | undefined) =>
+  value === 'true' ? true : value === 'false' ? false : value;
+
 const readEnv = (env: NodeJS.ProcessEnv): Values => {
   const secrets = Object.entries(env)
     .filter(([name, value]) => name.startsWith(secretPrefix) && value)
@@ -54,6 +67,10 @@ const readEnv = (env: NodeJS.ProcessEnv): Values => {
     logLevel: env.ARRHUB_LOG_LEVEL,
     adminToken: env.ARRHUB_ADMIN_TOKEN,
     secrets: secrets.length > 0 ? Object.fromEntries(secrets) : undefined,
+    tmdbUrl: env.ARRHUB_TMDB_URL,
+    tmdbImageUrl: env.ARRHUB_TMDB_IMAGE_URL,
+    anilistUrl: env.ARRHUB_ANILIST_URL,
+    defaultIndexers: booleanOf(env.ARRHUB_DEFAULT_INDEXERS),
   };
   // Docker Compose passes a variable that isn't set as an empty one.
   return Object.fromEntries(

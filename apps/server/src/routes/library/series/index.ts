@@ -73,7 +73,11 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
     const withFiles = new Set(files.flatMap((file) => file.episodeIds));
     const statusOf = title.mediaType === 'anime' ? animeStatus : seriesStatus;
     return {
-      ...libraryTitle(database, title, statusOf(title, episodes, withFiles, localDate())),
+      ...libraryTitle(
+        { database, config },
+        title,
+        statusOf(title, episodes, withFiles, localDate()),
+      ),
       seasons: database.seasons.listByTitle(title.id),
       episodes,
       files,

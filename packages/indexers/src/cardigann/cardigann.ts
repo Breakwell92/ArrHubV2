@@ -16,7 +16,7 @@ import {
   type HttpResponse,
 } from '../torznab/http.js';
 import { secretsInAddress } from '../torznab/secrets.js';
-import { solve } from '../flaresolverr/flaresolverr.js';
+import { CloudflareGate } from '../flaresolverr/gate.js';
 import type { CardigannDefinition, PathDefinition } from './definition.js';
 import { DefinitionError } from './errors.js';
 import { PostClient } from './post.js';
@@ -37,8 +37,8 @@ export interface CardigannConfig {
   /** 30 seconds by default. */
   timeoutMs?: number | undefined;
   /**
-   * Where FlareSolverr is, read on each request so a change applies at once. When set, a search
-   * page that Cloudflare blocks is fetched again through it.
+   * Where FlareSolverr is, read on each request so a change applies at once. When set, a request
+   * that Cloudflare blocks goes through it, and later ones reuse the cookies it got.
    */
   flareSolverrUrl?: (() => string | undefined) | undefined;
 }
@@ -58,7 +58,7 @@ export class CardigannIndexer implements IndexerProvider {
   readonly #secrets: readonly string[];
   readonly #http: HttpClient;
   readonly #post: PostClient;
-  readonly #flareSolverrUrl: (() => string | undefined) | undefined;
+  readonly #gate: CloudflareGate;
 
   constructor({
     indexerId,
@@ -70,7 +70,7 @@ export class CardigannIndexer implements IndexerProvider {
     flareSolverrUrl,
   }: CardigannConfig) {
     this.indexerId = indexerId;
-    this.#flareSolverrUrl = flareSolverrUrl;
+    this.#gate = new CloudflareGate(flareSolverrUrl);
     this.#definition = definition;
     const link = new URL(baseUrl ?? definition.links[0] ?? '');
     if (!['http:', 'https:'].includes(link.protocol)) {
@@ -83,12 +83,14 @@ export class CardigannIndexer implements IndexerProvider {
     this.#config.set('.Config.sitelink', this.#siteLink);
     const interval = minIntervalMs ?? Math.max(2000, definition.requestDelayMs);
     const timeout = timeoutMs ?? 30_000;
+    const { headersFor } = this.#gate;
     this.#http = new HttpClient({
       secrets: this.#secrets,
       minIntervalMs: interval,
       timeoutMs: timeout,
+      headersFor,
     });
-    this.#post = new PostClient({ minIntervalMs: interval, timeoutMs: timeout });
+    this.#post = new PostClient({ minIntervalMs: interval, timeoutMs: timeout, headersFor });
   }
 
   getCapabilities(options?: CallOptions): Promise<IndexerCapabilities> {
@@ -123,16 +125,16 @@ export class CardigannIndexer implements IndexerProvider {
   }
 
   async fetchDetails(detailsUrl: string, options?: CallOptions): Promise<string> {
-    const response = await this.#http.get(detailsUrl, options);
-    const error = statusError(response);
-    if (error) throw error;
-    return decodeText(response);
+    const send = () => this.#http.get(detailsUrl, options);
+    return checked(await this.#gate.pass(detailsUrl, send, { url: detailsUrl }, options));
   }
 
   async fetchTorrent(downloadUrl: string, options?: CallOptions): Promise<TorrentSource> {
     options?.signal?.throwIfAborted();
     if (isMagnet(downloadUrl)) return { kind: 'magnet', magnetUri: downloadUrl };
-    const response = await this.#http.get(downloadUrl, options);
+    const send = () => this.#http.get(downloadUrl, options);
+    // A browser can't hand back a file, so this reuses FlareSolverr's cookies instead.
+    const response = await this.#gate.pass(downloadUrl, send, undefined, options);
     if (response.magnetUri) return { kind: 'magnet', magnetUri: response.magnetUri };
     const error = statusError(response);
     if (error) throw error;
@@ -206,21 +208,14 @@ export class CardigannIndexer implements IndexerProvider {
   }
 
   /** A search page's text, through FlareSolverr if Cloudflare blocks it and one is set. */
-  async #page(request: Request, options?: CallOptions): Promise<string> {
-    const response = request.body
-      ? await this.#post.post(request.url, request.body.text, request.body.contentType, options)
-      : await this.#http.get(request.url, options);
-    if (!isBlocked(request, response)) return checked(response);
-    const address = this.#flareSolverrUrl?.();
-    if (address === undefined) {
-      const hint = this.#flareSolverrUrl ? '. Set the FlareSolverr address in Settings' : '';
-      throw new PluginError('auth', `Cloudflare blocked the request${hint}`);
-    }
-    const solved = await solve(address, request, options);
-    if (isBlocked(request, solved)) {
-      throw new PluginError('auth', 'FlareSolverr could not get past Cloudflare');
-    }
-    return checked(solved);
+  async #page({ url, body }: Request, options?: CallOptions): Promise<string> {
+    const send = () =>
+      body
+        ? this.#post.post(url, body.text, body.contentType, options)
+        : this.#http.get(url, options);
+    // FlareSolverr can fetch a page or post a form. A JSON body is sent again with its cookies.
+    const page = body?.contentType === 'application/json' ? undefined : { url, body };
+    return checked(await this.#gate.pass(url, send, page, options));
   }
 }
 
@@ -274,22 +269,12 @@ function appendQuery(url: URL, form: URLSearchParams): void {
   url.search = url.search ? `${url.search}&${extra}` : `?${extra}`;
 }
 
-const isBlocked = ({ path }: Request, response: HttpResponse): boolean =>
-  response.headers.get('cf-mitigated') === 'challenge' ||
-  (path.response === 'html' && isChallenge(decodeText(response)));
-
 /** The text of an answer, or the error its status means. */
 function checked(response: HttpResponse): string {
   const error = statusError(response);
   if (error) throw error;
   return decodeText(response);
 }
-
-/** Cloudflare's challenge page, which some sites send with a 200. */
-const isChallenge = (body: string): boolean =>
-  /<title>Just a moment\.\.\.<\/title>|\/cdn-cgi\/challenge-platform\//i.test(
-    body.slice(0, 20_000),
-  );
 
 /** A torrent is a bencoded dictionary with an info dictionary in it. */
 function looksLikeTorrent(content: Uint8Array): boolean {

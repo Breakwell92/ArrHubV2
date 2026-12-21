@@ -68,7 +68,7 @@ export default defineFeature((context) => {
       .list()
       .flatMap((title) => {
         const kind = served.get(title.mediaType);
-        return kind ? [libraryTitle(database, title, kind.status(title))] : [];
+        return kind ? [libraryTitle(context, title, kind.status(title))] : [];
       })
       .filter(
         (title) =>

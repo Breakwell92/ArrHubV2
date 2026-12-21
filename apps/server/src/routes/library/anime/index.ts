@@ -56,7 +56,11 @@ export const animeLibrary: LibraryKindFactory = ({ registry, database, config, j
     const files = database.files.listByTitle(title.id);
     const withFiles = new Set(files.flatMap((file) => file.episodeIds));
     return {
-      ...libraryTitle(database, title, animeStatus(title, episodes, withFiles, localDate())),
+      ...libraryTitle(
+        { database, config },
+        title,
+        animeStatus(title, episodes, withFiles, localDate()),
+      ),
       seasons: database.seasons.listByTitle(title.id),
       episodes,
       files,

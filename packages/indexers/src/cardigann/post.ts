@@ -6,6 +6,8 @@ export interface PostSettings {
   minIntervalMs: number;
   timeoutMs: number;
   maxBytes?: number | undefined;
+  /** More headers for each request, such as a Cloudflare clearance. */
+  headersFor?: ((url: URL) => Record<string, string> | undefined) | undefined;
 }
 
 /**
@@ -16,8 +18,10 @@ export class PostClient {
   readonly #limiter: RateLimiter;
   readonly #timeoutMs: number;
   readonly #maxBytes: number;
+  readonly #headersFor: PostSettings['headersFor'];
 
-  constructor({ minIntervalMs, timeoutMs, maxBytes }: PostSettings) {
+  constructor({ minIntervalMs, timeoutMs, maxBytes, headersFor }: PostSettings) {
+    this.#headersFor = headersFor;
     this.#limiter = new RateLimiter(minIntervalMs);
     this.#timeoutMs = timeoutMs;
     this.#maxBytes = maxBytes ?? 10 * 1024 * 1024;
@@ -36,7 +40,11 @@ export class PostClient {
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'user-agent': 'ArrHub', 'content-type': contentType },
+        headers: {
+          'user-agent': 'ArrHub',
+          ...this.#headersFor?.(new URL(url)),
+          'content-type': contentType,
+        },
         body,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         redirect: 'manual',
