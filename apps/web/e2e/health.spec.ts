@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 const isPhone = () => test.info().project.name === 'phone';
 
 const openHealth = async (page: Page) => {
-  await page.goto('/library');
+  await page.goto('/films');
   const link = page.getByRole('link', { name: 'Health' });
   if (isPhone()) await page.getByRole('button', { name: 'More' }).click();
   await link.click();

@@ -18,7 +18,7 @@ export const createAppRouter = (history: RouterHistory) => {
         path: '/',
         component: AppLayout,
         children: [
-          { path: '', redirect: '/library' },
+          { path: '', redirect: '/films' },
           ...featureRoutes,
           {
             path: '/settings',

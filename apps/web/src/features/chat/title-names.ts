@@ -23,7 +23,7 @@ export const useTitleNames = () => {
   const lookUp = (titleId: string) => {
     if (asked.has(titleId)) return;
     asked.add(titleId);
-    const listed = library.data?.items.find((title) => title.id === titleId);
+    const listed = library.listed(titleId);
     if (listed) {
       names.set(titleId, listed.title);
       return;

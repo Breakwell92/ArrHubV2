@@ -105,7 +105,7 @@ export function storeEpisodes(
  * Brings an anime's episodes in line with AniList, numbered again by the community mapping, or
  * from its prequels without one, since a prequel still airing or a new mapping changes them. Does
  * nothing when AniList has no episodes for it. Stored episodes move to their new numbers, with their
- * files.
+ * files. Also keeps whether it is a film, which decides its part of the library.
  */
 export async function refreshAnime(
   database: Database,
@@ -116,6 +116,9 @@ export async function refreshAnime(
 ): Promise<void> {
   const found = await lookUpAnime(metadata, anime.externalIds, options);
   if (!found) return;
+  if (found.format !== undefined && found.format !== anime.format) {
+    database.titles.update(anime.id, { format: found.format });
+  }
   const numbering = await animeNumbering(metadata, found, options, mapping);
   const episodes = await fetchAnimeEpisodes(metadata, found, numbering, options);
   // An entry the mapping numbers absolutely takes its absolute numbers from the mapping, not from

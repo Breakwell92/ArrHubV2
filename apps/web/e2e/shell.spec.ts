@@ -1,7 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
 const screens = [
-  ['/library', 'Library'],
+  ['/films', 'Films'],
+  ['/tv', 'TV shows'],
   ['/discover', 'Discover'],
   ['/search', 'Search'],
   ['/queue', 'Queue'],
@@ -32,9 +33,9 @@ test('opens every screen from the navigation', async ({ page }) => {
     if (['error', 'warning'].includes(message.type())) problems.push(message.text());
   });
   await page.goto('/');
-  await expect(page).toHaveURL('/library');
+  await expect(page).toHaveURL('/films');
   for (const [path, title] of screens) {
-    await openScreen(page, isPhone() && path === '/attention' ? 'Attention' : title);
+    await openScreen(page, title);
     await expect(page).toHaveURL(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
     await expect(page).toHaveTitle(`${title} · ArrHub`);
@@ -61,8 +62,11 @@ test('fits the screen, with controls big enough to touch', async ({ page }) => {
 });
 
 test('updates the attention count from live events', async ({ page }) => {
-  await page.goto('/library');
-  const link = page.getByRole('link', { name: /attention/i });
+  await page.goto('/films');
+  // On a phone, More counts what waits under it.
+  const link = isPhone()
+    ? page.getByRole('button', { name: 'More' })
+    : page.getByRole('link', { name: /attention/i });
   await expect(link).toHaveText(/\d+$/);
   const count = async () => Number(/\d+$/.exec((await link.textContent()) ?? '')?.[0]);
   const before = await count();
@@ -101,7 +105,7 @@ test('keeps the theme and accent after a reload, without a flash', async ({ page
 
 test('collapses the sidebar and remembers it', async ({ page }) => {
   test.skip(isPhone(), 'phones have no sidebar');
-  await page.goto('/library');
+  await page.goto('/films');
   const sidebar = page.getByRole('complementary');
   await page.getByRole('button', { name: 'Collapse' }).click();
   await expect(sidebar).toHaveCSS('width', '72px');

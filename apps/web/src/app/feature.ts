@@ -16,6 +16,8 @@ export interface NavEntry {
   atFoot?: boolean;
   /** Runs once in the layout's setup. Returns a count, which is hidden while it is 0. */
   useBadge?: () => MaybeRefOrGetter<number>;
+  /** Runs once in the layout's setup. Marks the entry as active on screens outside its path. */
+  useActive?: () => MaybeRefOrGetter<boolean>;
 }
 
 export interface SettingsSection {
@@ -32,7 +34,7 @@ export interface Feature {
   routes?: RouteRecordRaw[];
   /** Screens without the layout or the event stream, for someone who isn't signed in. */
   publicRoutes?: RouteRecordRaw[];
-  nav?: NavEntry;
+  nav?: NavEntry | NavEntry[];
   settings?: SettingsSection;
 }
 
