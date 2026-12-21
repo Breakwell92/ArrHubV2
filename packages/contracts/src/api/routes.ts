@@ -1,5 +1,6 @@
 import { aiRoutes } from './ai.js';
 import { attentionRoutes } from './attention.js';
+import { discoveryRoutes } from './discovery.js';
 import { eventRoutes } from './events.js';
 import { fileRoutes } from './files.js';
 import { indexerRoutes } from './indexers.js';
@@ -20,6 +21,7 @@ export const routes = {
   library: libraryRoutes,
   calendar: calendarRoutes,
   metadata: metadataRoutes,
+  discovery: discoveryRoutes,
   search: searchRoutes,
   queue: queueRoutes,
   history: historyRoutes,

@@ -209,6 +209,23 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
     return [...others, ...owned];
   };
 
+  // Candidate handles stand for films and series by id. The mock's never expire.
+  const candidates = new Map<string, MetadataResult>();
+  const handleOf = (result: MetadataResult) => {
+    // btoa, as the mock also runs in the browser. The ids are plain ASCII.
+    const key = btoa(`${result.mediaType}:${JSON.stringify(result.externalIds)}`);
+    const handle = `cand_mock${key.replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')}`;
+    candidates.set(handle, result);
+    return handle;
+  };
+  const stateOf = (result: MetadataResult) =>
+    result.library === undefined
+      ? { state: 'new' as const }
+      : {
+          state: result.library.status === 'downloaded' ? ('owned' as const) : ('wanted' as const),
+          titleId: result.library.titleId,
+        };
+
   const findFile = (fileId: string) =>
     find(
       state.titles.flatMap((title) => title.files),
@@ -385,6 +402,53 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
           ) ?? fail(404, 'Not found');
         return new HttpResponse(poster(title), { headers: { 'Content-Type': 'image/svg+xml' } });
       },
+    },
+    discovery: {
+      findCandidates: ({ body }) => ({
+        candidates: metadata()
+          .filter(
+            (result) =>
+              result.mediaType === body.mediaType &&
+              result.title.toLowerCase().includes(body.query.toLowerCase()),
+          )
+          .slice(0, body.limit)
+          .map((result) => ({
+            handle: handleOf(result),
+            mediaType: body.mediaType,
+            ...stateOf(result),
+          })),
+      }),
+      candidate: ({ params }) => {
+        const result = candidates.get(params.handle) ?? fail(404, 'No such candidate');
+        return {
+          handle: params.handle,
+          mediaType: result.mediaType === 'series' ? 'series' : 'film',
+          ...stateOf(result),
+          title: result.title,
+          ...(result.year !== undefined && { year: result.year }),
+          ...(result.posterUrl !== undefined && { posterUrl: result.posterUrl }),
+          externalIds: result.externalIds,
+          expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+        };
+      },
+      anime: ({ query }) => ({
+        items: metadata()
+          .filter(
+            (result) =>
+              result.mediaType === 'anime' &&
+              result.externalIds.anilist !== undefined &&
+              (query.search === undefined ||
+                result.title.toLowerCase().includes(query.search.toLowerCase())),
+          )
+          .slice(0, query.limit)
+          .map((result) => ({
+            anilistId: result.externalIds.anilist ?? '',
+            name: result.title,
+            ...(result.year !== undefined && { year: result.year }),
+            genres: [],
+            ...stateOf(result),
+          })),
+      }),
     },
     search: {
       start: ({ body }) => {

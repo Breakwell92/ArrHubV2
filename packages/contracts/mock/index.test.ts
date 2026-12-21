@@ -50,6 +50,9 @@ describe('the mock', () => {
       fileId: id('file', 1000),
       imageId: 'title-7',
       searchId: (await client.search.start({ body: { titleId: frieren } })).id,
+      handle:
+        (await client.discovery.findCandidates({ body: { query: 'e', mediaType: 'film' } }))
+          .candidates[0]?.handle ?? '',
     };
     const queries: Record<string, string> = {
       [routes.calendar.list.path]: '?from=2000-01-01&to=2100-01-01&pageSize=200',

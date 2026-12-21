@@ -1338,6 +1338,394 @@
         }
       }
     },
+    "/api/discover/candidates": {
+      "post": {
+        "operationId": "discovery.findCandidates",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Look up films or series as candidate handles, with no TMDB data",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "maxLength": 200,
+                    "$ref": "#/components/schemas/NonEmptyString"
+                  },
+                  "mediaType": {
+                    "type": "string",
+                    "enum": [
+                      "film",
+                      "series"
+                    ]
+                  },
+                  "limit": {
+                    "default": 5,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  }
+                },
+                "required": [
+                  "query",
+                  "mediaType"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Candidate"
+                      }
+                    }
+                  },
+                  "required": [
+                    "candidates"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discover/candidates/{handle}": {
+      "get": {
+        "operationId": "discovery.candidate",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Show a candidate to the person. Never for a model",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "handle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CandidateHandle"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discover/anime": {
+      "get": {
+        "operationId": "discovery.anime",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Find or browse anime at AniList, by name, genres, tags, years and season",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          },
+          {
+            "name": "like",
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          },
+          {
+            "name": "genres",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "maxLength": 40,
+                "$ref": "#/components/schemas/NonEmptyString"
+              }
+            }
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "maxLength": 60,
+                "$ref": "#/components/schemas/NonEmptyString"
+              }
+            }
+          },
+          {
+            "name": "formats",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AnimeFormat"
+              }
+            }
+          },
+          {
+            "name": "yearFrom",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2100
+            }
+          },
+          {
+            "name": "yearTo",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1900,
+              "maximum": 2100
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "winter",
+                "spring",
+                "summer",
+                "fall"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "match",
+                "popularity",
+                "score",
+                "trending",
+                "newest"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "like": {
+                      "type": "object",
+                      "properties": {
+                        "anilistId": {
+                          "$ref": "#/components/schemas/NonEmptyString"
+                        },
+                        "name": {
+                          "$ref": "#/components/schemas/NonEmptyString"
+                        }
+                      },
+                      "required": [
+                        "anilistId",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AnimeSuggestion"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/searches": {
       "post": {
         "operationId": "search.start",
@@ -5546,6 +5934,54 @@
           "frontier"
         ]
       },
+      "AnimeFormat": {
+        "type": "string",
+        "enum": [
+          "tv",
+          "movie",
+          "ova",
+          "ona",
+          "special"
+        ]
+      },
+      "AnimeSuggestion": {
+        "type": "object",
+        "properties": {
+          "anilistId": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "format": {
+            "$ref": "#/components/schemas/AnimeFormat"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/LibraryState"
+          },
+          "titleId": {
+            "$ref": "#/components/schemas/TitleId"
+          }
+        },
+        "required": [
+          "anilistId",
+          "name",
+          "genres",
+          "state"
+        ],
+        "additionalProperties": false
+      },
       "ArrApp": {
         "type": "string",
         "enum": [
@@ -6104,6 +6540,86 @@
           "status"
         ],
         "additionalProperties": false
+      },
+      "Candidate": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "$ref": "#/components/schemas/CandidateHandle"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "film",
+              "series"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/LibraryState"
+          },
+          "titleId": {
+            "$ref": "#/components/schemas/TitleId"
+          }
+        },
+        "required": [
+          "handle",
+          "mediaType",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "CandidateDetail": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "$ref": "#/components/schemas/CandidateHandle"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "film",
+              "series"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/LibraryState"
+          },
+          "titleId": {
+            "$ref": "#/components/schemas/TitleId"
+          },
+          "title": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 9999
+          },
+          "posterUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "externalIds": {
+            "$ref": "#/components/schemas/ExternalIds"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "handle",
+          "mediaType",
+          "state",
+          "title",
+          "externalIds",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "CandidateHandle": {
+        "type": "string",
+        "pattern": "^cand_[\\w-]{16,64}$"
       },
       "CheckResult": {
         "type": "object",
@@ -7168,6 +7684,14 @@
           "waitingTitles"
         ],
         "additionalProperties": false
+      },
+      "LibraryState": {
+        "type": "string",
+        "enum": [
+          "owned",
+          "wanted",
+          "new"
+        ]
       },
       "LibraryTitle": {
         "type": "object",

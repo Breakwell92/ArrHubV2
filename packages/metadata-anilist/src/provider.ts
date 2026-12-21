@@ -14,14 +14,18 @@ import { AniListClient } from './client.js';
 import type { AniListClientOptions } from './client.js';
 import { detailedTitle, episodesOf, titlesOf } from './map.js';
 import {
+  browseLikeQuery,
+  browseQuery,
   detailsQuery,
   listsQuery,
   recommendationsQuery,
   scheduleQuery,
   searchQuery,
 } from './queries.js';
-import type { AniListSchedule } from './schemas.js';
+import type { AniListBrowsed, AniListSchedule } from './schemas.js';
 import {
+  BrowseLikeSchema,
+  BrowseSchema,
   DetailsSchema,
   ListsSchema,
   RecommendationsSchema,
@@ -37,6 +41,89 @@ export const cacheTtl = {
   schedule: 12 * hour,
   lists: 6 * hour,
   recommendations: 24 * hour,
+  browse: 6 * hour,
+};
+
+/** The formats AniList browses by, as the contract names them. */
+export type AniListFormat = NonNullable<MetadataTitle['format']>;
+
+/** What a person can ask AniList for, all optional. Every filter must hold. */
+export interface AniListBrowseFilter {
+  /** Words to match in the name. */
+  search?: string;
+  /** Anime that AniList's users recommend for this one, by AniList id. */
+  likeId?: string;
+  genres?: readonly string[];
+  tags?: readonly string[];
+  formats?: readonly AniListFormat[];
+  /** The first and last year to start in, inclusive. */
+  yearFrom?: number;
+  yearTo?: number;
+  season?: 'winter' | 'spring' | 'summer' | 'fall';
+  sort?: 'match' | 'popularity' | 'score' | 'trending' | 'newest';
+  /** 1 to 50; 20 unless given. */
+  limit?: number;
+}
+
+/** An anime AniList found, with its genres. */
+export interface AniListBrowsedTitle {
+  title: MetadataTitle;
+  genres: string[];
+}
+
+/** Anything that can browse AniList, such as the provider or a fake of it. */
+export interface AniListBrowser {
+  browse(filter: AniListBrowseFilter, options?: CallOptions): Promise<AniListBrowsedTitle[]>;
+}
+
+export const canBrowseAniList = (value: unknown): value is AniListBrowser =>
+  typeof value === 'object' &&
+  value !== null &&
+  'browse' in value &&
+  typeof value.browse === 'function';
+
+const aniListFormats: Record<AniListFormat, string[]> = {
+  tv: ['TV', 'TV_SHORT'],
+  movie: ['MOVIE'],
+  ova: ['OVA'],
+  ona: ['ONA'],
+  special: ['SPECIAL'],
+};
+
+const aniListSorts = {
+  match: 'SEARCH_MATCH',
+  popularity: 'POPULARITY_DESC',
+  score: 'SCORE_DESC',
+  trending: 'TRENDING_DESC',
+  newest: 'START_DATE_DESC',
+} as const;
+
+const browsedOf = (items: readonly (AniListBrowsed | null)[]): AniListBrowsedTitle[] =>
+  items.flatMap((item) => {
+    if (!item) return [];
+    const [title] = titlesOf([item]);
+    if (!title) return [];
+    const genres = (item.genres ?? []).flatMap((genre) => (genre?.trim() ? [genre.trim()] : []));
+    return [{ title, genres }];
+  });
+
+/** Whether a recommendation meets the filters AniList can't apply to recommendations. */
+const fits = (filter: AniListBrowseFilter, { title, genres }: AniListBrowsedTitle) => {
+  const lower = (names: readonly string[]) => names.map((name) => name.toLowerCase());
+  if (filter.genres?.length) {
+    const has = new Set(lower(genres));
+    if (!lower(filter.genres).every((genre) => has.has(genre))) return false;
+  }
+  if (filter.formats?.length && (!title.format || !filter.formats.includes(title.format))) {
+    return false;
+  }
+  if (filter.yearFrom !== undefined && (title.year === undefined || title.year < filter.yearFrom)) {
+    return false;
+  }
+  if (filter.yearTo !== undefined && (title.year === undefined || title.year > filter.yearTo)) {
+    return false;
+  }
+  return true;
 };
 
 /** 50 episodes a page, so up to 1,000 episodes get air dates. */
@@ -97,6 +184,69 @@ export class AniListMetadataProvider implements MetadataProvider {
       options,
     );
     return titlesOf(answer.Page.media);
+  }
+
+  /**
+   * Anime by the filters a person names, such as genres, tags, formats, years and a season, or
+   * those AniList's users recommend for one anime (`likeId`), which are then filtered here. Tags
+   * and seasons can't filter recommendations, so they are ignored with `likeId`.
+   */
+  async browse(filter: AniListBrowseFilter, options?: CallOptions): Promise<AniListBrowsedTitle[]> {
+    const limit = Math.min(50, Math.max(1, Math.trunc(filter.limit ?? 20)));
+    if (filter.likeId !== undefined) {
+      if (!idPattern.test(filter.likeId)) return [];
+      const answer = await unlessMissing(
+        this.#client.query(
+          'browse-like',
+          browseLikeQuery,
+          { id: Number(filter.likeId) },
+          BrowseLikeSchema,
+          cacheTtl.recommendations,
+          options,
+        ),
+      );
+      const nodes = answer?.Media?.recommendations?.nodes ?? [];
+      return browsedOf(nodes.map((node) => node?.mediaRecommendation ?? null))
+        .filter((item) => fits(filter, item))
+        .slice(0, limit);
+    }
+    const search = filter.search?.trim() || undefined;
+    const sort = filter.sort ?? (search ? 'match' : 'popularity');
+    // One season of one year, else a range of start dates. FuzzyDateInt is YYYYMMDD, with 0 for
+    // a month or day AniList doesn't know, so the bounds sit just outside the years.
+    const oneYear =
+      filter.yearFrom !== undefined && (filter.yearTo ?? filter.yearFrom) === filter.yearFrom;
+    const seasonYear = filter.season !== undefined && oneYear ? filter.yearFrom : undefined;
+    const variables = {
+      search,
+      genres: filter.genres?.length ? filter.genres : undefined,
+      tags: filter.tags?.length ? filter.tags : undefined,
+      formats: filter.formats?.length
+        ? filter.formats.flatMap((format) => aniListFormats[format])
+        : undefined,
+      season: filter.season?.toUpperCase(),
+      seasonYear,
+      after:
+        seasonYear === undefined && filter.yearFrom !== undefined
+          ? filter.yearFrom * 10000 - 1
+          : undefined,
+      before:
+        seasonYear === undefined && filter.yearTo !== undefined
+          ? (filter.yearTo + 1) * 10000
+          : undefined,
+      // SEARCH_MATCH needs words to match.
+      sort: [search || sort !== 'match' ? aniListSorts[sort] : aniListSorts.popularity],
+      perPage: limit,
+    };
+    const answer = await this.#client.query(
+      'browse',
+      browseQuery,
+      variables,
+      BrowseSchema,
+      cacheTtl.browse,
+      options,
+    );
+    return browsedOf(answer.Page.media);
   }
 
   async get(ref: MetadataRef, options?: CallOptions): Promise<MetadataTitle | undefined> {

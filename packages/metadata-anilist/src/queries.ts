@@ -62,3 +62,32 @@ query ($id: Int) {
   }
 }
 ${summary}`;
+
+// Browsing for the AI's suggestions: the summary with genres, for the filters a person names.
+const browseFields = `
+fragment browse on Media {
+  ...summary
+  genres
+}`;
+
+export const browseQuery = `
+query ($search: String, $genres: [String], $tags: [String], $formats: [MediaFormat], $season: MediaSeason, $seasonYear: Int, $after: FuzzyDateInt, $before: FuzzyDateInt, $sort: [MediaSort], $perPage: Int) {
+  Page(perPage: $perPage) {
+    media(search: $search, genre_in: $genres, tag_in: $tags, format_in: $formats, season: $season, seasonYear: $seasonYear, startDate_greater: $after, startDate_lesser: $before, type: ANIME, isAdult: false, sort: $sort) {
+      ...browse
+    }
+  }
+}
+${browseFields}
+${summary}`;
+
+export const browseLikeQuery = `
+query ($id: Int) {
+  Media(id: $id, type: ANIME) {
+    recommendations(sort: RATING_DESC, perPage: 25) {
+      nodes { mediaRecommendation { ...browse } }
+    }
+  }
+}
+${browseFields}
+${summary}`;

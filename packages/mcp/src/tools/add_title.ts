@@ -1,5 +1,11 @@
-import { LanguagePreferenceSchema, MediaTypeSchema, problemTypes } from '@arrhub/contracts';
+import {
+  CandidateHandleSchema,
+  LanguagePreferenceSchema,
+  MediaTypeSchema,
+  problemTypes,
+} from '@arrhub/contracts';
 import type {
+  ExternalIds,
   LanguagePreference,
   LibraryTitleDetail,
   MediaType,
@@ -22,6 +28,11 @@ import { aniListName } from './get_library.js';
  * preference, which are the user's settings. The answer names the title by its ArrHub id, and an
  * anime by its AniList name too, as get_library does. The server's refusals can name the title,
  * so they are put in words here instead.
+ *
+ * A film or series that find_title found comes as a candidate handle in place of ids. The server
+ * keeps what the handle stands for; the tool asks it for the ids and passes them on to the add,
+ * and neither they nor anything else of the handle's goes back to the model. The confirmation
+ * names the handle, and the app shows the person its name.
  *
  * add_title always asks the person to confirm: "grab when confident" is about grabs, not adds.
  */
@@ -97,6 +108,12 @@ const sourceWords: Record<string, string> = {
   anilist: 'AniList',
 };
 
+const handleRefusal = (problem: Problem): string | undefined =>
+  problem.status === 404
+    ? 'Not added: that candidate handle has expired or never existed. Look the title up again ' +
+      'with find_title.'
+    : undefined;
+
 const idWords = (ids: z.output<typeof IdsSchema>) =>
   Object.entries(ids)
     .filter((entry): entry is [string, string] => entry[1] !== undefined)
@@ -108,12 +125,16 @@ export default defineTool({
   title: 'Add a title',
   description:
     'Adds a film, series or anime to the library by its metadata id (TMDB, TVDB, IMDb, or ' +
-    'AniList for anime), with a quality profile and a language preference. Use ids the user ' +
-    'gave. Put what the user called the title in `asked`, in their words. Asks the user to ' +
-    'confirm first. Answers the ArrHub title id.',
+    'AniList for anime), or a film or series by the candidate handle find_title gave, with a ' +
+    'quality profile and a language preference. Use ids the user gave. Put what the user ' +
+    'called the title in `asked`, in their words. Asks the user to confirm first. Answers the ' +
+    'ArrHub title id.',
   input: z.object({
     mediaType: MediaTypeSchema.extract(['film', 'series', 'anime']),
-    ids: IdsSchema,
+    ids: IdsSchema.optional().describe('The ids, unless a candidate handle is given'),
+    candidate: CandidateHandleSchema.optional().describe(
+      'A film or series handle from find_title, in place of ids',
+    ),
     asked: z
       .string()
       .trim()
@@ -135,8 +156,46 @@ export default defineTool({
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   run: async (input, { api, mcp }) => {
     const signal = mcp.mcpReq.signal;
-    const missing = missingId(input.mediaType, input.ids);
-    if (missing !== undefined) return errorReply(`Not added: ${missing}. Ask the user for it.`);
+    if (input.candidate !== undefined && input.ids !== undefined) {
+      return errorReply('Not added: give a candidate handle or ids, not both.');
+    }
+    if (input.candidate === undefined && input.ids === undefined) {
+      return errorReply('Not added: give the ids, or a candidate handle from find_title.');
+    }
+    if (input.candidate !== undefined && input.mediaType === 'anime') {
+      return errorReply('Not added: anime are added by AniList id, not by a candidate handle.');
+    }
+    if (input.ids !== undefined) {
+      const missing = missingId(input.mediaType, input.ids);
+      if (missing !== undefined) return errorReply(`Not added: ${missing}. Ask the user for it.`);
+    }
+    // The ids a handle stands for. They go to the add, and never back to the model.
+    let externalIds: ExternalIds;
+    if (input.candidate !== undefined) {
+      try {
+        const found = await api.discovery.candidate({
+          params: { handle: input.candidate },
+          signal,
+        });
+        if (found.mediaType !== input.mediaType) {
+          return errorReply(
+            `Not added: that handle is a ${typeWords[found.mediaType]}, not a ` +
+              `${typeWords[input.mediaType]}.`,
+          );
+        }
+        externalIds = found.externalIds;
+      } catch (error) {
+        const reply = refusal(error, handleRefusal);
+        if (reply) return reply;
+        throw error;
+      }
+    } else {
+      externalIds = input.ids ?? {};
+    }
+    const named =
+      input.candidate !== undefined
+        ? `the candidate ${input.candidate}, which the app shows`
+        : idWords(input.ids ?? {});
     const [profiles, settings, language] = await Promise.all([
       api.quality.listProfiles({ query: { pageSize: 200 }, signal }),
       api.settings.get({ signal }),
@@ -162,7 +221,7 @@ export default defineTool({
     const asked = scrubText(input.asked, [], 120);
     const confirmed = confirm(
       mcp,
-      `Add the ${typeWords[input.mediaType]} "${asked}" (${idWords(input.ids)}) to the library, ` +
+      `Add the ${typeWords[input.mediaType]} "${asked}" (${named}) to the library, ` +
         `with the quality profile ${profile ? `"${profile.name}"` : 'the server chooses'} and ` +
         `${preferenceWords[preference]}${input.languagePreference === undefined ? ' (the default)' : ''}` +
         `${input.searchNow ? ', and search for it now' : ''}? Check the id is the one you mean.`,
@@ -174,7 +233,7 @@ export default defineTool({
       added = await api.library.add({
         body: {
           mediaType: input.mediaType,
-          externalIds: input.ids,
+          externalIds,
           ...(profile && { qualityProfileId: profile.id }),
           ...(input.languagePreference !== undefined && {
             languagePreference: input.languagePreference,

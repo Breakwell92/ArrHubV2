@@ -1,6 +1,7 @@
 export * from './ai.js';
 export * from './attention.js';
 export * from './common.js';
+export * from './discovery.js';
 export * from './events.js';
 export * from './files.js';
 export * from './indexers.js';
