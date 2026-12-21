@@ -303,8 +303,8 @@ describe('adding a film', () => {
   it('leaves other media types to their own modules', async () => {
     const { add, registry } = await start();
     expect(registry?.mediaTypes.get('film')?.id).toBe('film');
-    const music = await add({ mediaType: 'music', externalIds: { musicbrainz: '1535' } });
-    expect(music.status).toBe(501);
+    const game = await add({ mediaType: 'game', externalIds: { igdb: '1535' } });
+    expect(game.status).toBe(501);
   });
 });
 
@@ -316,9 +316,9 @@ describe('the library', () => {
     const theMatrix = await film({ tmdb: '603' });
     const theHeat = await film({ tmdb: '949' }, false);
     server.database.titles.create({
-      mediaType: 'music',
+      mediaType: 'game',
       title: 'Death Note',
-      externalIds: { musicbrainz: '1535' },
+      externalIds: { igdb: '1535' },
       alternativeTitles: [],
       monitored: true,
       waitForMatch: false,
@@ -339,7 +339,7 @@ describe('the library', () => {
 
     const all = await send('GET', '/api/library');
     expect(all.status).toBe(200);
-    // By sort title, so The Matrix comes after Heat. Music has no module yet.
+    // By sort title, so The Matrix comes after Heat. Games have no module yet.
     expect(namesOf(all)).toEqual(['Heat', 'The Matrix']);
     expect((all.body as { total: number }).total).toBe(2);
     expect(all.text).not.toContain('tmdb.org');

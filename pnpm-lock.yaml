@@ -285,6 +285,9 @@ importers:
       '@arrhub/media-film':
         specifier: workspace:*
         version: link:../../packages/media-film
+      '@arrhub/media-music':
+        specifier: workspace:*
+        version: link:../../packages/media-music
       '@arrhub/media-series':
         specifier: workspace:*
         version: link:../../packages/media-series

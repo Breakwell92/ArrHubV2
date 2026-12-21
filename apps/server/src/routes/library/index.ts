@@ -10,6 +10,7 @@ import { orchestratorOf } from '../search/orchestrator.js';
 import { readSettings } from '../settings/general.js';
 import { animeLibrary } from './anime/index.js';
 import { filmLibrary } from './film/index.js';
+import { musicLibrary } from './music/index.js';
 import { seriesLibrary } from './series/index.js';
 import { inside, invalid, libraryTitle } from './kind.js';
 import type { LibraryKind, LibraryKindFactory } from './kind.js';
@@ -19,6 +20,7 @@ const kinds: Partial<Record<MediaType, LibraryKindFactory>> = {
   film: filmLibrary,
   series: seriesLibrary,
   anime: animeLibrary,
+  music: musicLibrary,
 };
 
 const sortValue = {
@@ -68,7 +70,7 @@ export const createLibraryFeature = (
       });
     const served = new Map<MediaType, LibraryKind>();
     for (const [mediaType, factory] of Object.entries(kinds) as [MediaType, LibraryKindFactory][]) {
-      served.set(mediaType, factory(context));
+      served.set(mediaType, factory(context, { search: searchFor }));
     }
 
     const kindOf = (mediaType: MediaType) =>
