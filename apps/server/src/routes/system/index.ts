@@ -90,6 +90,7 @@ export const createSystemFeature = ({
         ai: aiStatus(database.ai.get()),
         disks: await disks(),
         tools: found,
+        ...(app.hasDecorator('libraryScan') && { libraryScan: app.libraryScan.status() }),
       };
     });
   });

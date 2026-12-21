@@ -957,6 +957,21 @@ export const createSeed = (now: Date) => {
       resolved: false,
       ...stamps(10),
     },
+    {
+      // Found by the library scan: two episodes already in the library are Japanese only.
+      id: id('attention', 10),
+      titleId: id('title', 7),
+      titleName: titleName(7),
+      kind: 'library_mismatch',
+      message:
+        "2 files in the library don't meet the language preference. S01E03: the file has Japanese audio and English subtitles, but English audio is wanted",
+      confidence: 0.98,
+      verdict: japaneseOnly(0.98),
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(20),
+    },
   ]);
 
   const history = z.array(HistoryEntrySchema).parse(

@@ -26,3 +26,4 @@ export * from './stages/ai/index.js';
 export * from './stages/filelist/index.js';
 export * from './stages/postcheck/index.js';
 export * from './reputation/index.js';
+export * from './library-scan/index.js';

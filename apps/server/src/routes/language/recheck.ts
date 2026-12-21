@@ -15,8 +15,8 @@ const RequestsSchema = z.array(RecheckRequestSchema);
 
 /**
  * Titles whose files should be checked again against their language preference. Kept in the
- * settings so they survive a restart. The post-download check of the language engine takes them
- * from here, and reports each file as a `language_check` event.
+ * settings so they survive a restart. The library scan takes them from here, reads each file again,
+ * and reports each file as a `language_check` event.
  */
 export const recheckRequests = (database: Database): RecheckRequest[] =>
   database.settings.get(key, RequestsSchema) ?? [];
