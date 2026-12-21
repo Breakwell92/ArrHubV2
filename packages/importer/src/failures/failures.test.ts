@@ -5,7 +5,7 @@ import { openMemoryDatabase } from '@arrhub/db';
 import type { Database } from '@arrhub/db';
 import { grabTag } from '@arrhub/search';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FailureError, FailureHandler, failureTimeouts } from './failures.js';
+import { FailureError, FailureHandler, failureTimeouts, targetOf } from './failures.js';
 import type { FailureDeps } from './ports.js';
 
 const hash = InfoHashSchema.parse('08ada5a7a6183aae1e09d831df6748d566095a10');
@@ -321,5 +321,42 @@ describe('FailureHandler.failRelease', () => {
     client.fail('listByTag', new PluginError('unreachable', 'down'));
     await expect(handler.failRelease(grab.id, 'x')).rejects.toBeInstanceOf(FailureError);
     expect(database.blocklist.list()).toEqual([]);
+  });
+});
+
+describe('targetOf', () => {
+  const titleId = 'title-1' as Title['id'];
+  const episodes = [
+    { id: 'ep-1', seasonNumber: 1, episodeNumber: 1, absoluteNumber: 1 },
+    { id: 'ep-2', seasonNumber: 1, episodeNumber: 2, absoluteNumber: 2 },
+  ];
+  const store = {
+    episodes: { listByTitle: () => episodes },
+  } as unknown as Parameters<typeof targetOf>[0];
+  const release = (parsed: Partial<Release['parsed']>, seasonId?: string) =>
+    ({
+      parsed: { seasons: [], episodes: [], absoluteEpisodes: [], ...parsed },
+      ...(seasonId && { seasonId }),
+    }) as unknown as Release;
+
+  it('narrows to the episode named by season and number', () => {
+    expect(targetOf(store, { titleId }, release({ seasons: [1], episodes: [2] }))).toEqual({
+      titleId,
+      episodeId: 'ep-2',
+    });
+  });
+
+  it('narrows to the episode named by its absolute number alone, as anime often is', () => {
+    expect(targetOf(store, { titleId }, release({ absoluteEpisodes: [2] }, 'season-1'))).toEqual({
+      titleId,
+      episodeId: 'ep-2',
+    });
+  });
+
+  it('falls back to the season, then the title', () => {
+    expect(targetOf(store, { titleId }, release({ absoluteEpisodes: [1, 2] }, 'season-1'))).toEqual(
+      { titleId, seasonId: 'season-1' },
+    );
+    expect(targetOf(store, { titleId }, undefined)).toEqual({ titleId });
   });
 });
