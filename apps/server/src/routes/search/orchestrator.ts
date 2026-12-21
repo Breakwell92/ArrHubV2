@@ -1,5 +1,6 @@
 import { problemTypes } from '@arrhub/contracts';
 import { searchAll } from '@arrhub/indexers';
+import { preferAnimeIndexers } from '@arrhub/media-anime';
 import { OrchestratorError, rulePick, SearchOrchestrator } from '@arrhub/search';
 import type { PickStep } from '@arrhub/search';
 import type { FeatureContext } from '../../app/feature.js';
@@ -21,6 +22,9 @@ export const orchestratorOf = (
   const orchestrator = new SearchOrchestrator({
     modules: registry.mediaTypes,
     indexers: registry.indexers,
+    // Nyaa and nekoBT first for anime, and ahead in a tie.
+    indexerOrder: (mediaType, indexers) =>
+      mediaType === 'anime' ? preferAnimeIndexers(indexers) : undefined,
     fanOut: searchAll,
     store: database,
     downloads: {
