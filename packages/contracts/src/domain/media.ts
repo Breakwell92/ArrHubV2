@@ -115,3 +115,19 @@ export const GamePlatformSchema = z.enum([
   'other',
 ]);
 export type GamePlatform = z.infer<typeof GamePlatformSchema>;
+
+/** Where a game was released. `other` is a region ArrHub doesn't list. */
+export const GameRegionSchema = z.enum([
+  'europe',
+  'north_america',
+  'australia',
+  'new_zealand',
+  'japan',
+  'china',
+  'asia',
+  'worldwide',
+  'korea',
+  'brazil',
+  'other',
+]);
+export type GameRegion = z.infer<typeof GameRegionSchema>;

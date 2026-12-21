@@ -63,6 +63,15 @@ All notable changes to `@arrhub/contracts` are documented here.
   title holds, each with the title and year read from its name, its video files and the metadata
   search's best match. `import` adds chosen folders as titles in that library folder and records
   their video files where they are, never moving, renaming or deleting one. Additive (DEV-421).
+- Games (DEV-391), all additive: `ParsedRelease.game` (`ParsedGameRelease`: regions, version, and
+  whether the release is only an update or only DLC); `SearchTarget.platform`, the platform a game's
+  search is for; `IndexerQuery.categories`, an indexer's own categories to search in place of those
+  mapped to the media type and platform; `AddTitle.platforms`, the platforms a game is wanted on;
+  `LibraryTitleDetail.platforms` (`WantedGamePlatform`), each with its status. New `games` routes:
+  `setPlatforms` (`PUT /api/library/:titleId/platforms`), and the settings' game category map,
+  `categories` and `setCategories` (`/api/library/games/categories`), which list ArrHub's platforms
+  and change which platforms an indexer's game categories hold. `GameRegionSchema` moved from
+  `plugins/metadata.ts` to `domain/media.ts`, beside `GamePlatformSchema`, and is exported as before.
 
 ## Rules
 
