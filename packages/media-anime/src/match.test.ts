@@ -1,8 +1,10 @@
-import type { ReleaseMatch } from '@arrhub/contracts';
+import type { LibraryItem, ReleaseMatch } from '@arrhub/contracts';
 import { animeReleaseParser } from '@arrhub/parser';
 import { describe, expect, it } from 'vitest';
 import { animeNumbers, matchAnimeRelease, selectAnimeFiles } from './match.js';
 import { animeItem, episode, episodes } from './testing/anime.js';
+import type { AnimeMapping } from './mapping/mapping.js';
+import { fixtureMapping, libraryAnime } from './testing/mapping.js';
 
 const frieren = animeItem(
   {
@@ -115,5 +117,68 @@ describe('selectAnimeFiles', () => {
       { path: '[Erai-raws] Sousou no Frieren 2nd Season - 05 [1080p].mkv', sizeBytes: 1 },
     ];
     expect(selectAnimeFiles(files, sequel)[0]?.episodes.map((e) => e.absoluteNumber)).toEqual([33]);
+  });
+});
+
+describe('reading releases with the community mapping', () => {
+  const mapping = fixtureMapping();
+  // Attack on Titan Season 3 Part 2: TVDB's S03E13 to S03E22, absolute 50 to 59.
+  const partTitles = {
+    title: 'Shingeki no Kyojin Season 3 Part 2',
+    alternativeTitles: ['Shingeki no Kyojin', 'Shingeki no Kyojin S3'],
+  };
+  // Bleach: Thousand-Year Blood War's fourth cour: S17E41 to S17E53, absolute 407 to 419.
+  const courTitles = { title: 'Bleach Kashin-tan' };
+  const matched = (name: string, item: LibraryItem, given: AnimeMapping | null = mapping) =>
+    held(matchAnimeRelease(animeReleaseParser.parse(name), item, given ?? undefined));
+
+  it('reads a split cour numbered on from the cour before, or absolutely', async () => {
+    const part = await libraryAnime('104578', mapping, partTitles);
+    expect(matched('[SubsPlease] Shingeki no Kyojin S3 - 13 (1080p)', part)).toEqual([[3, 13]]);
+    expect(matched('[Group] Shingeki no Kyojin S3 - 50 (1080p)', part)).toEqual([[3, 13]]);
+    expect(matched('Shingeki.no.Kyojin.S03E22.1080p.WEB.H264-GRP', part)).toEqual([[3, 22]]);
+  });
+
+  it("reads a split cour numbered from 1 by the part's own numbers", async () => {
+    const part = await libraryAnime('104578', mapping, partTitles);
+    expect(matched('[Group] Shingeki no Kyojin S3 - 01 (1080p)', part)).toEqual([[3, 13]]);
+    expect(matched('[Group] Shingeki no Kyojin S3 - 01-10 [Batch]', part)).toHaveLength(10);
+    const cour = await libraryAnime('185874', mapping, courTitles);
+    expect(matched('[Group] Bleach Kashin-tan - 10 [1080p]', cour)).toEqual([[17, 50]]);
+    expect(matched('[Group] Bleach Kashin-tan - 45 [1080p]', cour)).toEqual([[17, 45]]);
+    expect(matched('[Group] Bleach Kashin-tan - 54 [1080p]', cour)).toBe('episode 54 is not known');
+    // Without the mapping, the part's own numbers aren't read.
+    expect(matched('[Group] Bleach Kashin-tan - 10 [1080p]', cour, null)).toBe(
+      'episode 10 is not known',
+    );
+  });
+
+  it('falls back to the simple offset with no mapping yet, which misplaces a split cour', async () => {
+    const part = await libraryAnime('104578', undefined, partTitles);
+    expect(matched('[Group] Shingeki no Kyojin S3 - 01 (1080p)', part, null)).toBe(
+      'season 3 has no known episodes',
+    );
+    expect(matched('[Group] Shingeki no Kyojin - 50 (1080p)', part, null)).toEqual([[4, 1]]);
+  });
+
+  it('turns down a season the mapping places elsewhere', async () => {
+    const cour = await libraryAnime('185874', mapping, courTitles);
+    expect(matched('[Group] Bleach Kashin-tan S2 - 10 [1080p]', cour)).toBe(
+      'season 2 has no known episodes',
+    );
+  });
+
+  it("picks a batch's files by the part's own numbers", async () => {
+    const part = await libraryAnime('104578', mapping, partTitles);
+    const files = [
+      { path: 'Batch/[Group] Shingeki no Kyojin S3 - 01 [1080p].mkv', sizeBytes: 2 },
+      { path: 'Batch/[Group] Shingeki no Kyojin S3 - 02 [1080p].mkv', sizeBytes: 2 },
+    ];
+    expect(
+      selectAnimeFiles(files, part, mapping).map(({ episodes: found }) =>
+        found.map((e) => [e.seasonNumber, e.episodeNumber, e.absoluteNumber]),
+      ),
+    ).toEqual([[[3, 13, 50]], [[3, 14, 51]]]);
+    expect(selectAnimeFiles(files, part)).toEqual([]);
   });
 });

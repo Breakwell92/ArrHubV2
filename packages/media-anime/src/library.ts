@@ -13,6 +13,8 @@ import type {
 } from '@arrhub/contracts';
 import { newSeries, seriesStatus } from '@arrhub/media-series';
 import type { NewSeries, SeriesChoices } from '@arrhub/media-series';
+import { placeEpisodes } from './mapping/mapping.js';
+import type { AnimeMapping, MappedAnime } from './mapping/mapping.js';
 
 export type AnimeEpisodes = Extract<MetadataChildren, { kind: 'episodes' }>;
 
@@ -47,16 +49,22 @@ export async function lookUpAnime(
 /** Where an AniList entry sits in TVDB's numbering: its season, and episodes before it. */
 export interface AnimeNumbering {
   seasonNumber: number;
+  /** Episodes before the entry in absolute numbering. */
   offset: number;
+  /**
+   * The community mapping's place for the entry, which then decides each episode's season and
+   * number. Absent when there is no mapping yet, or it doesn't have the entry.
+   */
+  mapped?: MappedAnime;
 }
 
 /**
  * A simple AniList-to-TVDB offset: each TV or ONA prequel is a season before this one, and its
  * episodes come first in absolute numbering. Films, OVAs and specials are passed through without
  * counting. When a prequel's episode count is unknown, AniList's own numbering is used: season 1
- * from episode 1. A full mapping comes in phase 2.
+ * from episode 1.
  */
-export async function animeNumbering(
+async function simpleOffset(
   metadata: MetadataProvider,
   found: MetadataTitle,
   options?: CallOptions,
@@ -85,6 +93,27 @@ export async function animeNumbering(
 }
 
 /**
+ * Where an AniList entry sits in TVDB's numbering. With the community mapping, its season and
+ * episodes are TVDB's as the mapping gives them, which gets split cours and entries spanning
+ * several seasons right. Absolute numbers still count the episodes of its prequels, since the
+ * mapping doesn't give them, except for an entry the mapping numbers absolutely. Without the
+ * mapping, or when it doesn't have the entry, the simple offset is used.
+ */
+export async function animeNumbering(
+  metadata: MetadataProvider,
+  found: MetadataTitle,
+  options?: CallOptions,
+  mapping?: AnimeMapping,
+): Promise<AnimeNumbering> {
+  const mapped = mapping?.forAniList(found.externalIds.anilist);
+  if (mapped?.defaultSeason === 'absolute') {
+    return { seasonNumber: 1, offset: mapped.episodeOffset, mapped };
+  }
+  const simple = await simpleOffset(metadata, found, options);
+  return mapped ? { seasonNumber: mapped.defaultSeason, offset: simple.offset, mapped } : simple;
+}
+
+/**
  * The anime's episodes from AniList, which gives a count and some air dates but no titles, placed
  * by the numbering. A film has one episode, so it can be searched, matched and imported as the
  * rest are. Undefined when AniList has no episodes for it.
@@ -100,33 +129,59 @@ export async function fetchAnimeEpisodes(
   const children = await metadata.getChildren(aniListRef(id), options);
   if (children?.kind === 'episodes') return placed(children, numbering);
   if (found.format !== 'movie') return undefined;
-  return {
-    kind: 'episodes',
-    seasons: [{ seasonNumber: numbering.seasonNumber }],
-    episodes: [
-      {
-        seasonNumber: numbering.seasonNumber,
-        episodeNumber: 1,
-        absoluteNumber: numbering.offset + 1,
-        ...(found.releaseDate !== undefined && { airDate: found.releaseDate }),
-      },
-    ],
-  };
+  return placed(
+    {
+      kind: 'episodes',
+      seasons: [{ seasonNumber: 1 }],
+      episodes: [
+        {
+          seasonNumber: 1,
+          episodeNumber: 1,
+          absoluteNumber: 1,
+          ...(found.releaseDate !== undefined && { airDate: found.releaseDate }),
+        },
+      ],
+    },
+    numbering,
+  );
 }
 
-/** AniList's one season moved to the numbering's season, with absolute numbers after the offset. */
-export const placed = (children: AnimeEpisodes, numbering: AnimeNumbering): AnimeEpisodes => ({
-  kind: 'episodes',
-  seasons: children.seasons.map((season) => ({
-    ...season,
-    seasonNumber: numbering.seasonNumber,
-  })),
-  episodes: children.episodes.map((episode) => ({
-    ...episode,
-    seasonNumber: numbering.seasonNumber,
-    absoluteNumber: numbering.offset + (episode.absoluteNumber ?? episode.episodeNumber),
-  })),
-});
+/**
+ * AniList's one season placed by the numbering: by the mapping, at TVDB's seasons and numbers,
+ * else moved to the numbering's season. Absolute numbers come after the offset.
+ */
+export const placed = (children: AnimeEpisodes, numbering: AnimeNumbering): AnimeEpisodes => {
+  const own = (episode: AnimeEpisodes['episodes'][number]) =>
+    episode.absoluteNumber ?? episode.episodeNumber;
+  const { mapped } = numbering;
+  if (mapped) {
+    const places = placeEpisodes(mapped, children.episodes.map(own), numbering.offset);
+    const episodes = children.episodes.flatMap((episode) => {
+      const place = places.get(own(episode));
+      return place ? [{ ...episode, ...place }] : [];
+    });
+    const seasons = [...new Set(episodes.map((episode) => episode.seasonNumber))].sort(
+      (a, b) => a - b,
+    );
+    return {
+      kind: 'episodes',
+      seasons: seasons.map((seasonNumber) => ({ seasonNumber })),
+      episodes,
+    };
+  }
+  return {
+    kind: 'episodes',
+    seasons: children.seasons.map((season) => ({
+      ...season,
+      seasonNumber: numbering.seasonNumber,
+    })),
+    episodes: children.episodes.map((episode) => ({
+      ...episode,
+      seasonNumber: numbering.seasonNumber,
+      absoluteNumber: numbering.offset + own(episode),
+    })),
+  };
+};
 
 /** A new library anime from what AniList says, the ids the person linked, and their choices. */
 export function newAnime(

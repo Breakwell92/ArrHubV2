@@ -23,6 +23,8 @@
   "dependencies": {
     "@arrhub/contracts": "workspace:*",
     "@arrhub/media-series": "workspace:*",
-    "@arrhub/parser": "workspace:*"
+    "@arrhub/parser": "workspace:*",
+    "@rgrove/parse-xml": "^5.2.0",
+    "zod": "^4.6.7"
   }
 }
