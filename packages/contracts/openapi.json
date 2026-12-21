@@ -9029,7 +9029,8 @@
           "indexer_failing",
           "disk_space_low",
           "library_mismatch",
-          "media_folder_missing"
+          "media_folder_missing",
+          "hard_links_unavailable"
         ]
       },
       "BackupInfo": {

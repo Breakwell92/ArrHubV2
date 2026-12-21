@@ -339,6 +339,7 @@ describe('the mock', () => {
         'disk_space_low',
         'library_mismatch',
         'media_folder_missing',
+        'hard_links_unavailable',
       ]),
     );
     const of = (kind: string) => open.items.find((item) => item.kind === kind);
@@ -481,7 +482,7 @@ describe('the mock', () => {
     stop();
     for (const event of events) ServerEventSchema.parse(event);
     const added = events.find((event) => event.type === 'attention_added');
-    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 11 });
+    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 12 });
   });
 
   it('keeps the Plex token without sending it back, and tests it', async () => {

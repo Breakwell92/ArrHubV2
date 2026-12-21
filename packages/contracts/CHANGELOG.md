@@ -46,6 +46,9 @@ All notable changes to `@arrhub/contracts` are documented here.
   `dismiss`; clients link to the media folder settings. `library.add` answers with `AddedTitle`,
   whose optional `warning: 'no_media_folder'` says the title has no folder to import into yet.
   Additive (DEV-416).
+- `hard_links_unavailable`: a Needs attention item about the server, raised while a download folder
+  and a library folder are on different mounts, so imports are copied instead of hard-linked, and
+  resolved once they share one. It allows only `dismiss`. Additive (DEV-424).
 - `subtitles`: English subtitles from OpenSubtitles. `getTitle` and `getFile` list each file's
   subtitle files beside it (`SidecarSubtitle`), where English subtitles were found (`english`),
   whether the language preference wants them (`needed`) and the last search; `find` searches now

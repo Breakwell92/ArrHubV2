@@ -1016,6 +1016,17 @@ export const createSeed = (now: Date) => {
       resolved: false,
       ...stamps(25),
     },
+    {
+      // The library folder is its own mount, so downloads beside it can't be hard-linked.
+      id: id('attention', 12),
+      kind: 'hard_links_unavailable',
+      message:
+        'Downloads will be copied, not hard-linked: /srv/downloads and the film folder /srv/media/Movies are the same disk, but ArrHub sees them as separate mounts. Give the install one --media folder that holds both, such as --media /srv.',
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(26),
+    },
   ]);
 
   const history = z.array(HistoryEntrySchema).parse(

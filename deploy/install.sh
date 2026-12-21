@@ -71,7 +71,8 @@ for dir in "${protect[@]}"; do
 done
 home_media=no
 for dir in "${media[@]}"; do
-  [[ $dir == /* && $dir != *[[:space:]:]* ]] || die "--media needs an absolute path without spaces or colons: $dir"
+  [[ $dir == /* && $dir != *[:\\\"]* && $dir != *[[:cntrl:]]* ]] ||
+    die "--media needs an absolute path without colons, backslashes or double quotes: $dir"
   [[ -d $dir ]] || die "--media $dir is not a folder"
   for file in config.xml radarr.db sonarr.db prowlarr.db; do
     [[ ! -e $dir/$file ]] || die "--media $dir looks like an app's config folder ($file)"
@@ -114,7 +115,7 @@ for dir in "${media[@]}"; do
   else
     owner_group=$(stat -c %G "$dir")
     die "the user arrhub can't write to --media $dir, which already holds files, so it is left as it is.
-  Add --group $owner_group and give that group write access (sudo chmod g+w $dir),
+  Add --group $owner_group and give that group write access (sudo chmod g+w \"$dir\"),
   or change the folder's permissions yourself, then run install.sh again."
   fi
 done
@@ -150,6 +151,10 @@ mv "$app_dir.new" "$app_dir"
 rm -rf "$app_dir.old"
 
 media_roots=$(IFS=:; echo "${media[*]}")
+# systemd splits these settings on spaces, unless a word is in double quotes, and reads % as a specifier.
+unit_quote() { local path=${1//%/%%}; printf '"%s"' "$path"; }
+read_write=$(unit_quote "$data_dir")
+for dir in "${media[@]}"; do read_write+=" $(unit_quote "$dir")"; done
 inaccessible=$(printf -- '-%s ' "${protect[@]}")
 cat >"$unit_file" <<EOF
 # Written by $app_dir/install.sh. Run it again to change this file.
@@ -167,7 +172,7 @@ ${group:+SupplementaryGroups=$group}
 WorkingDirectory=$data_dir
 Environment=ARRHUB_DATA_DIR=$data_dir
 Environment=ARRHUB_PORT=$port
-Environment=ARRHUB_MEDIA_ROOTS=$media_roots
+Environment=$(unit_quote "ARRHUB_MEDIA_ROOTS=$media_roots")
 EnvironmentFile=$env_file
 ExecStart=$app_dir/node/bin/node $app_dir/server.js
 Restart=on-failure
@@ -179,7 +184,7 @@ TimeoutStopSec=15
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=$([[ $home_media == yes ]] && echo read-only || echo true)
-ReadWritePaths=$data_dir ${media[*]}
+ReadWritePaths=$read_write
 InaccessiblePaths=${inaccessible% }
 PrivateTmp=true
 PrivateDevices=true
