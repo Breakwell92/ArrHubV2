@@ -3,6 +3,7 @@ export type {
   PostCheckDecision,
   PostCheckInput,
   PostCheckOutcome,
+  AttentionRaiser,
   PostCheckStore,
   PostDownloadCheckDeps,
 } from './check.js';

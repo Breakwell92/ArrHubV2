@@ -7,6 +7,7 @@ import type {
   SystemStatus,
 } from '@arrhub/contracts';
 import type { Database } from '@arrhub/db';
+import type { AttentionList } from '@arrhub/search';
 import type { VpnCheck } from '@arrhub/download-qbittorrent';
 import type { FastifyBaseLogger } from 'fastify';
 import type { EventBus } from '../../events/event-bus.js';
@@ -45,6 +46,8 @@ interface Dependencies {
   events: EventBus;
   log: FastifyBaseLogger;
   connect: Connect;
+  /** Needs attention, which de-duplicates and announces the VPN item. */
+  attention: () => Pick<AttentionList, 'raise' | 'resolve'>;
 }
 
 /**
@@ -116,32 +119,18 @@ export class DownloadClientChecks {
   }
 
   #record(result: VpnCheck): void {
-    const { database, events, log } = this.deps;
+    const { database, log } = this.deps;
+    const attention = this.deps.attention();
     this.#status.vpn = { ok: result.ok, message: result.message };
     const open = database.attention.listOpen().filter(isServerVpnItem);
     if (result.ok) {
-      for (const item of open) {
-        database.attention.resolve(item.id);
-        events.publish({
-          type: 'attention_resolved',
-          attentionItemId: item.id,
-          openCount: database.attention.countOpen(),
-        });
-      }
+      for (const item of open) attention.resolve(item.id);
       return;
     }
     log.warn({ problem: result.problem }, result.message);
     const message = `${result.message}. ArrHub won't send qBittorrent anything until this is fixed`;
-    const [current] = open;
-    if (current) {
-      if (current.message !== message) database.attention.update(current.id, { message });
-      return;
-    }
-    const item = database.attention.create({ kind: 'vpn_check_failed', message, offers: [] });
-    events.publish({
-      type: 'attention_added',
-      item: { ...item, releases: [] },
-      openCount: database.attention.countOpen(),
-    });
+    // A check that fails the same way again changes nothing, so it isn't announced again.
+    if (open.some((item) => item.message === message)) return;
+    attention.raise({ kind: 'vpn_check_failed', message, offers: [] });
   }
 }

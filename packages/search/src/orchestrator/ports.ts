@@ -1,8 +1,6 @@
 // What the orchestrator needs from the server. Each is a part of the database, the registry or the
 // download client checks, so the server can pass its own objects as they are.
 import type {
-  AttentionItem,
-  AttentionItemId,
   BlocklistEntry,
   CallOptions,
   CheckResult,
@@ -32,19 +30,15 @@ import type {
   SearchScope,
   ServerEvent,
   Shortlist,
-  ShortlistEntry,
-  ShortlistId,
   Title,
   TitleId,
 } from '@arrhub/contracts';
+import type { AttentionStore } from '../attention/list.js';
 import type { ShortlistRelease } from '../filters/filters.js';
 import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import type { PickStep } from './pick.js';
 
-export type NewAttention = Omit<
-  AttentionItem,
-  'id' | 'resolved' | 'resolvedAt' | 'createdAt' | 'updatedAt'
->;
+export type { NewAttention } from '../attention/list.js';
 
 /** The repositories it uses. `Database` from `@arrhub/db` fits. */
 export interface OrchestratorStore {
@@ -61,7 +55,10 @@ export interface OrchestratorStore {
   };
   indexers: { get(id: IndexerId): Indexer | undefined };
   blocklist: { list(): BlocklistEntry[] };
-  releases: { record(seen: Omit<Release, 'id' | 'createdAt'>): Release };
+  releases: {
+    record(seen: Omit<Release, 'id' | 'createdAt'>): Release;
+    get(id: ReleaseId): Release | undefined;
+  };
   shortlists: { create(input: Omit<Shortlist, 'id' | 'createdAt'>): Shortlist };
   picks: { create(input: Omit<ReleasePick, 'id' | 'createdAt'>): ReleasePick };
   grabs: {
@@ -73,15 +70,8 @@ export interface OrchestratorStore {
     list(filter?: { titleId?: TitleId }): Grab[];
   };
   downloads: { list(filter?: { grabId?: GrabId }): DownloadItem[] };
-  attention: {
-    create(input: NewAttention): AttentionItem;
-    update(
-      id: AttentionItemId,
-      patch: { message: string; offers: ShortlistEntry[]; shortlistId: ShortlistId },
-    ): AttentionItem | undefined;
-    listOpen(titleId?: TitleId): AttentionItem[];
-    countOpen(): number;
-  };
+  /** Needs attention, through `AttentionList`. */
+  attention: AttentionStore;
 }
 
 /** How one indexer's part of a search ended, as `searchAll` in `@arrhub/indexers` reports it. */
