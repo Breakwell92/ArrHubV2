@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   LanguagePreferenceSchema,
   LanguageSettingsSchema,
+  LanguageVerdictSchema,
+  ReleaseIdSchema,
   ReputationSchema,
   TitleIdSchema,
 } from '../domain/index.js';
@@ -46,6 +48,17 @@ export const languageRoutes = {
     params,
     responses: { 202: null },
     errors: [404],
+  }),
+  rejudgeRelease: defineRoute({
+    method: 'POST',
+    path: '/api/language/releases/:releaseId/rejudge',
+    // Only a verdict with aiPending changes: the AI judge is asked again, and no other stage runs.
+    // Any other verdict is final and comes back as it is. 404 when the release has no verdict.
+    summary: 'Ask the AI judge again about a release whose verdict waits on it',
+    auth: 'device',
+    params: z.strictObject({ releaseId: ReleaseIdSchema }),
+    responses: { 200: LanguageVerdictSchema },
+    errors: [404, 409],
   }),
   reputation: defineRoute({
     method: 'GET',

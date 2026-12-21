@@ -197,15 +197,18 @@ describe('LanguagePipeline', () => {
 
   it('treats a failing stage as silent and does not cache until the AI has answered', async () => {
     const name = stage('release_name', ['ja'], 0.5);
-    const ai = stage('ai_judge', ['ja'], 0.9);
-    ai.fail('evaluate', new PluginError('unreachable', 'No answer'));
-    const engine = pipeline([name, ai]);
+    const indexer = stage('indexer_metadata', ['ja'], 0.5);
+    indexer.fail('evaluate', new PluginError('unreachable', 'No answer'));
+    // Says nothing, as when no AI is set up.
+    const ai = new FakeLanguageStage({ id: 'ai_judge', costTier: 3 });
+    const engine = pipeline([name, indexer, ai]);
     expect(await engine.judge(release, context)).toMatchObject({ decidingStage: 'release_name' });
     expect(store.verdicts.size).toBe(0);
 
-    ai.recover('evaluate');
-    expect(await engine.judge(release, context)).toMatchObject({ decidingStage: 'ai_judge' });
+    indexer.recover('evaluate');
+    expect((await engine.judge(release, context))?.signals).toHaveLength(2);
     expect(store.verdicts.size).toBe(1);
+    expect(ran(name, indexer, ai)).toEqual([2, 2, 2]);
   });
 
   it('caches an AI answer even when another stage failed', async () => {
@@ -216,6 +219,134 @@ describe('LanguagePipeline', () => {
     await engine.judge(release, context);
     await engine.judge(release, context);
     expect(ran(ai)).toEqual([1]);
+  });
+
+  describe('when the AI judge could not answer', () => {
+    const unreachable = () => new PluginError('unreachable', 'The AI judge got no answer');
+    const files = () =>
+      new FakeLanguageStage({
+        id: 'file_list',
+        costTier: 2,
+        result: {
+          signal: signal('file_list', ['ja'], 0.4),
+          findings: { files: [{ index: 0, path: 'Eng Dub/01.mkv', sizeBytes: 1, wanted: true }] },
+        },
+      });
+
+    it('caches the verdict as pending', async () => {
+      const name = stage('release_name', ['ja'], 0.5);
+      const ai = stage('ai_judge', ['ja', 'en'], 0.9);
+      ai.fail('evaluate', unreachable());
+      const verdict = await pipeline([name, ai]).judge(release, context);
+      expect(verdict).toMatchObject({ decidingStage: 'release_name', aiPending: true });
+      expect(store.getVerdict(release.id)).toEqual(verdict);
+    });
+
+    it('runs only the judge next time, with what the earlier stages found', async () => {
+      const name = stage('release_name', ['ja'], 0.3);
+      const list = files();
+      const ai = stage('ai_judge', ['ja', 'en'], 0.9);
+      ai.fail('evaluate', unreachable());
+      const engine = pipeline([name, list, ai]);
+      await engine.judge(release, context);
+
+      // Still out of reach: nothing else runs, and the verdict stays as it was.
+      const still = await engine.judge(release, context);
+      expect(ran(name, list, ai)).toEqual([1, 1, 2]);
+      expect(still?.aiPending).toBe(true);
+
+      ai.recover('evaluate');
+      const verdict = await engine.judge(release, context);
+      expect(ran(name, list, ai)).toEqual([1, 1, 3]);
+      expect(verdict).toMatchObject({ decidingStage: 'ai_judge' });
+      expect(verdict?.aiPending).toBeUndefined();
+      expect(verdict?.signals.map((found) => found.stage)).toEqual([
+        'release_name',
+        'file_list',
+        'ai_judge',
+      ]);
+      const aiContext = ai.calls[2]?.args[1] as LanguageStageContext;
+      expect(aiContext.findings.files).toHaveLength(1);
+      expect(aiContext.signals.map((found) => found.stage)).toEqual(['release_name', 'file_list']);
+
+      await engine.judge(release, context);
+      expect(ran(name, list, ai)).toEqual([1, 1, 3]);
+      expect(store.getVerdict(release.id)?.aiPending).toBeUndefined();
+    });
+
+    it('asks the judge again from a pipeline that did not make the verdict', async () => {
+      const ai = stage('ai_judge', ['ja', 'en'], 0.9);
+      ai.fail('evaluate', unreachable());
+      await pipeline([stage('release_name', ['ja'], 0.3), ai]).judge(release, context);
+
+      ai.recover('evaluate');
+      const name = stage('release_name', ['ja'], 0.3);
+      const verdict = await pipeline([name, ai]).judge(release, context);
+      expect(ran(name, ai)).toEqual([0, 2]);
+      expect(verdict?.decidingStage).toBe('ai_judge');
+      // Its findings were in the other pipeline's memory, so the judge goes without.
+      expect((ai.calls[1]?.args[1] as LanguageStageContext).findings).toEqual({});
+    });
+
+    it('makes the verdict final when the judge says nothing, as once no AI is set up', async () => {
+      const name = stage('release_name', ['ja'], 0.3);
+      const ai = stage('ai_judge', ['ja'], 0.9);
+      ai.fail('evaluate', unreachable());
+      const engine = pipeline([name, ai]);
+      await engine.judge(release, context);
+
+      ai.recover('evaluate');
+      ai.result = undefined;
+      const verdict = await engine.judge(release, context);
+      expect(verdict).toMatchObject({ decidingStage: 'release_name' });
+      expect(verdict?.aiPending).toBeUndefined();
+      expect(store.getVerdict(release.id)?.aiPending).toBeUndefined();
+      await engine.judge(release, context);
+      expect(ran(name, ai)).toEqual([1, 2]);
+    });
+
+    it('keeps a verdict pending in a pipeline without the judge', async () => {
+      const ai = stage('ai_judge', ['ja'], 0.9);
+      ai.fail('evaluate', unreachable());
+      const name = stage('release_name', ['ja'], 0.3);
+      await pipeline([name, ai]).judge(release, context);
+      const verdict = await pipeline([name]).judge(release, context);
+      expect(verdict?.aiPending).toBe(true);
+      expect(ran(name)).toEqual([1]);
+    });
+
+    it('drops the mark once the post-download check makes the verdict sure', async () => {
+      const ai = stage('ai_judge', ['ja'], 0.9);
+      ai.fail('evaluate', unreachable());
+      await pipeline([stage('release_name', ['ja'], 0.3), ai]).judge(release, context);
+      const check = stage('downloaded_file_check', ['ja'], 0.95);
+      const downloaded = { ...context, downloadedFiles: ['/downloads/Frieren/01.mkv'] };
+      const verdict = await pipeline([check]).judge(release, downloaded);
+      expect(verdict).toMatchObject({ decidingStage: 'downloaded_file_check' });
+      expect(verdict?.aiPending).toBeUndefined();
+    });
+
+    it('no longer asks the judge once a lower threshold makes the verdict sure', async () => {
+      const name = stage('release_name', ['ja'], 0.6);
+      const ai = stage('ai_judge', ['ja'], 0.9);
+      ai.fail('evaluate', unreachable());
+      await pipeline([name, ai]).judge(release, context);
+      ai.recover('evaluate');
+      const verdict = await pipeline([name, ai], 0.5).judge(release, context);
+      expect(ran(name, ai)).toEqual([1, 1]);
+      expect(verdict?.aiPending).toBeUndefined();
+    });
+
+    it('does not cache when another stage failed too', async () => {
+      const name = stage('release_name', ['ja'], 0.3);
+      const indexer = stage('indexer_metadata', ['ja'], 0.5);
+      indexer.fail('evaluate', unreachable());
+      const ai = stage('ai_judge', ['ja'], 0.9);
+      ai.fail('evaluate', unreachable());
+      const verdict = await pipeline([name, indexer, ai]).judge(release, context);
+      expect(verdict?.aiPending).toBe(true);
+      expect(store.verdicts.size).toBe(0);
+    });
   });
 
   it('lets other errors through', async () => {

@@ -1,5 +1,5 @@
 import { aiPrompt } from '@arrhub/ai';
-import { LanguageSignalSchema } from '@arrhub/contracts';
+import { LanguageSignalSchema, PluginError } from '@arrhub/contracts';
 import type {
   AiClient,
   CallOptions,
@@ -15,6 +15,12 @@ import { AnswerSchema, promptVersion, systemPrompt, taskFor, type Answer } from 
 
 export interface AiJudgeStageOptions {
   ai: AiClient;
+  /**
+   * Whether an AI is set up at all, read on each judgement. When one is and it gives no answer, the
+   * stage throws `PluginError` so the pipeline marks the verdict `aiPending` and asks again later.
+   * When none is, the stage says nothing and the verdict is final. Left out, none is assumed.
+   */
+  configured?: () => boolean;
   now?: () => Date;
 }
 
@@ -63,16 +69,20 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, maxR
 /**
  * Stage 4: asks the AI when the cheaper stages are unsure or disagree. The pipeline decides when
  * that is, and caches the verdict with the release, so the model is asked once per release. It uses
- * the client's fallback. With no model in reach it says nothing.
+ * the client's fallback. With no AI set up it says nothing. With one set up but out of reach, such
+ * as a busy GPU or an outage, it throws `PluginError` of kind `unreachable`, so the pipeline keeps
+ * the verdict pending and asks again once the AI is back.
  */
 export class AiJudgeStage implements LanguageStagePlugin {
   readonly id = 'ai_judge' as const;
   readonly costTier = 3;
   readonly #ai: AiClient;
+  readonly #configured: () => boolean;
   readonly #now: () => Date;
 
   constructor(options: AiJudgeStageOptions) {
     this.#ai = options.ai;
+    this.#configured = options.configured ?? (() => false);
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -85,7 +95,10 @@ export class AiJudgeStage implements LanguageStagePlugin {
       { system: systemPrompt, prompt: judgePrompt(release, context), schema: AnswerSchema },
       options,
     );
-    if (!answer.reachable) return undefined;
+    if (!answer.reachable) {
+      if (!this.#configured()) return undefined;
+      throw new PluginError('unreachable', `The AI judge got no answer: ${answer.reason}`);
+    }
     const signal = this.#signal(answer.value, answer.model);
     return signal && { signal };
   }

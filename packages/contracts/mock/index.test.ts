@@ -231,6 +231,51 @@ describe('the mock', () => {
     );
   });
 
+  it('has one open item of each kind to show, with the offers each needs', async () => {
+    const open = await client.attention.list({ query: { resolved: false } });
+    expect(new Set(open.items.map((item) => item.kind))).toEqual(
+      new Set([
+        'nothing_meets_requirements',
+        'ai_unreachable',
+        'low_confidence',
+        'approval_required',
+        'failed_check',
+        'vpn_check_failed',
+        'indexer_failing',
+        'disk_space_low',
+      ]),
+    );
+    const of = (kind: string) => open.items.find((item) => item.kind === kind);
+    expect(of('nothing_meets_requirements')?.offers).toHaveLength(2);
+    expect(of('nothing_meets_requirements')?.message).toMatch(/The nearest are offered\. .+\.$/);
+    const unreachable = of('ai_unreachable');
+    expect(unreachable?.offers).toHaveLength(10);
+    for (const offer of unreachable?.offers ?? []) {
+      expect(unreachable?.releases.map((release) => release.id)).toContain(offer.releaseId);
+    }
+  });
+
+  it('answers an action with the item resolved, and keeps it open when the action fails', async () => {
+    const failedCheck = { attentionItemId: id('attention', 7) };
+    const kept = await problemOf(
+      client.attention.act({ params: failedCheck, body: { action: 'keep_anyway' } }),
+    );
+    expect(kept.status).toBe(409);
+    const notOffered = await problemOf(
+      client.attention.act({
+        params: { attentionItemId: id('attention', 6) },
+        body: { action: 'grab', releaseId: id('release', 1) },
+      }),
+    );
+    expect(notOffered.status).toBe(404);
+    const again = await client.attention.act({
+      params: failedCheck,
+      body: { action: 'search_again' },
+    });
+    expect(again.resolved).toBe(true);
+    expect(again.resolvedAt).toBeDefined();
+  });
+
   it('pairs with the right code only', async () => {
     const claim = (code: string) =>
       client.pairing.claim({ body: { method: 'code', code, name: 'Phone' } });
@@ -308,7 +353,7 @@ describe('the mock', () => {
     stop();
     for (const event of events) ServerEventSchema.parse(event);
     const added = events.find((event) => event.type === 'attention_added');
-    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 5 });
+    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 9 });
   });
 
   it('replays missed events, or asks for a resync when it cannot', async () => {

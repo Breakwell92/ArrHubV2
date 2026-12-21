@@ -45,6 +45,10 @@ export interface LanguageExplanation {
 }
 
 const postDownloadStage: LanguageStage = 'downloaded_file_check';
+const judgeStage: LanguageStage = 'ai_judge';
+
+/** How many pending releases keep what the earlier stages found, for the judge's next try. */
+const maxPendingFindings = 500;
 
 /**
  * Runs the language stages cheapest first and merges what they say into one cached verdict.
@@ -53,8 +57,11 @@ const postDownloadStage: LanguageStage = 'downloaded_file_check';
  *   disagree. So the AI judge, at its cost tier, runs only when the cheaper stages are unsure.
  * - A cached verdict is final: no stage that ran before runs again. The post-download check is the
  *   one exception, as it runs once the files are there, whatever the confidence.
- * - A stage that throws `PluginError` says nothing. If one did and the AI judge gave no answer, the
- *   verdict is returned but not cached, so the next judgement tries again.
+ * - The AI judge throws `PluginError` when an AI is set up but gave no answer. The verdict is then
+ *   cached with `aiPending`, and the next judgement runs only the judge, while it is still unsure.
+ *   What the earlier stages found, such as the file list, is kept in memory for that next try.
+ * - Any other stage that throws `PluginError` says nothing. If one did and the AI judge gave no
+ *   answer, the verdict is returned but not cached, so the next judgement tries again.
  */
 export class LanguagePipeline {
   readonly #stages: readonly LanguageStagePlugin[];
@@ -62,6 +69,8 @@ export class LanguagePipeline {
   readonly #threshold: () => number | undefined;
   readonly #now: () => Date;
   readonly #running = new Map<ReleaseId, Promise<LanguageVerdict | undefined>>();
+  /** What the stages found for each release whose verdict waits on the judge. Oldest first. */
+  readonly #pendingFindings = new Map<ReleaseId, LanguageFindings>();
 
   constructor(options: LanguagePipelineOptions) {
     const ids = options.stages.map((stage) => stage.id);
@@ -106,15 +115,21 @@ export class LanguagePipeline {
   ): Promise<LanguageVerdict | undefined> {
     const cached = this.#store.getVerdict(release.id);
     const signals: LanguageSignal[] = [...(cached?.signals ?? [])];
-    const findings: LanguageFindings = {};
+    const findings: LanguageFindings = {
+      ...(cached?.aiPending && this.#pendingFindings.get(release.id)),
+    };
     const threshold = this.#threshold() ?? defaultConfidenceThreshold;
     let failed = false;
+    // The judge was asked, and answered or said nothing. Either way it is no longer pending.
+    let judged = false;
+    let judgeUnreachable = false;
 
     for (const stage of this.#stages) {
       if (signals.some((signal) => signal.stage === stage.id)) continue;
+      const retryJudge = stage.id === judgeStage && cached?.aiPending === true;
       if (stage.id === postDownloadStage) {
         if (!context.downloadedFiles?.length) continue;
-      } else if (cached || this.#settled(signals, threshold)) {
+      } else if ((cached && !retryJudge) || this.#settled(signals, threshold)) {
         continue;
       }
       options?.signal?.throwIfAborted();
@@ -127,19 +142,43 @@ export class LanguagePipeline {
         );
       } catch (error) {
         if (!(error instanceof PluginError)) throw error;
-        failed = true;
+        if (stage.id === judgeStage) judgeUnreachable = true;
+        else failed = true;
         continue;
       }
+      if (stage.id === judgeStage) judged = true;
       if (result?.findings) Object.assign(findings, result.findings);
       if (result?.signal) signals.push(this.#check(stage, result.signal));
     }
 
-    if (cached && signals.length === cached.signals.length) return cached;
-    const verdict = mergeSignals(signals, this.#now().toISOString());
-    if (!verdict) return undefined;
-    const aiAnswered = signals.some((signal) => signal.stage === 'ai_judge');
-    if (!failed || aiAnswered) this.#store.saveVerdict(release.id, verdict);
+    // Still pending when the judge could not answer, or when this pipeline didn't ask it and the
+    // verdict is still unsure, as in the search pipeline, which has no judge.
+    const pending =
+      judgeUnreachable ||
+      (cached?.aiPending === true && !judged && !this.#settled(signals, threshold));
+    if (cached && signals.length === cached.signals.length && pending === !!cached.aiPending) {
+      return cached;
+    }
+    const merged = mergeSignals(signals, this.#now().toISOString());
+    if (!merged) return undefined;
+    const verdict: LanguageVerdict = pending ? { ...merged, aiPending: true } : merged;
+    const aiAnswered = signals.some((signal) => signal.stage === judgeStage);
+    if (!failed || aiAnswered) {
+      this.#store.saveVerdict(release.id, verdict);
+      this.#keepFindings(release.id, pending ? findings : undefined);
+    }
     return verdict;
+  }
+
+  /** Keeps what the stages found while the verdict waits on the judge, and forgets it after. */
+  #keepFindings(id: ReleaseId, findings: LanguageFindings | undefined): void {
+    this.#pendingFindings.delete(id);
+    if (!findings || Object.keys(findings).length === 0) return;
+    this.#pendingFindings.set(id, findings);
+    if (this.#pendingFindings.size > maxPendingFindings) {
+      const [oldest] = this.#pendingFindings.keys();
+      if (oldest !== undefined) this.#pendingFindings.delete(oldest);
+    }
   }
 
   #settled(signals: readonly LanguageSignal[], threshold: number): boolean {

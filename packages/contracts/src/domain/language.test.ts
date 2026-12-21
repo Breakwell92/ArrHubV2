@@ -112,4 +112,8 @@ describe('LanguageVerdictSchema', () => {
       LanguageVerdictSchema.safeParse({ ...verdict, subtitleLanguages: ['en', 'en'] }).success,
     ).toBe(false);
   });
+  it('marks a verdict that waits on the AI judge with aiPending: true only', () => {
+    expect(LanguageVerdictSchema.safeParse({ ...verdict, aiPending: true }).success).toBe(true);
+    expect(LanguageVerdictSchema.safeParse({ ...verdict, aiPending: false }).success).toBe(false);
+  });
 });
