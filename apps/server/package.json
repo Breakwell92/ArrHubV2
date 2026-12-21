@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@arrhub/access": "workspace:*",
+    "@arrhub/ai": "workspace:*",
     "@arrhub/contracts": "workspace:*",
     "@arrhub/db": "workspace:*",
     "@arrhub/download-qbittorrent": "workspace:*",
