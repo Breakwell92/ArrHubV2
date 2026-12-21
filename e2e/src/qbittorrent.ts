@@ -24,7 +24,11 @@ export class WebUi {
       try {
         const body = new URLSearchParams({ username: this.username, password: this.password });
         const response = await fetch(`${this.url}/api/v2/auth/login`, { method: 'POST', body });
-        const cookie = /SID=[^;]+/.exec(response.headers.get('set-cookie') ?? '')?.[0];
+        // `SID` up to 5.1, and `QBT_SID_<port>` after.
+        const cookie = response.headers
+          .getSetCookie()
+          .map((line) => line.split(';', 1)[0] ?? '')
+          .find((pair) => /^(?:QBT_)?SID\w*=./.test(pair));
         if (response.ok && cookie) {
           this.#cookie = cookie;
           return;
