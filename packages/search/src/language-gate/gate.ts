@@ -44,6 +44,16 @@ export interface LanguageGateOptions {
   settings?: () => LanguageSettings | undefined;
   /** "Grab when confident", the default, or "Always ask". Read at each pick. */
   autoGrab?: () => AutoGrab | undefined;
+  /**
+   * Keeps the torrent the file list stage adds for an unsure pick, so the grab can start it.
+   * `TorrentFileListStage` from `@arrhub/language` fits. The grab takes it through `DownloadPort`.
+   */
+  held?: HeldTorrents;
+}
+
+export interface HeldTorrents {
+  hold(releaseId: ReleaseId): void;
+  drop(releaseId: ReleaseId): Promise<void>;
 }
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
@@ -234,8 +244,15 @@ export class LanguageSearch implements LanguageCheck {
     let known = this.decision(releaseId);
     if (known.action === 'hold' && release) {
       const grab = this.#options.grab ?? this.#options.search;
-      this.#verdicts.set(releaseId, await this.#judge(grab, release, options));
-      known = this.decision(releaseId);
+      const { held } = this.#options;
+      held?.hold(releaseId);
+      try {
+        this.#verdicts.set(releaseId, await this.#judge(grab, release, options));
+        known = this.decision(releaseId);
+      } finally {
+        // Kept only for a grab, which takes it.
+        if (known.action !== 'grab') await held?.drop(releaseId);
+      }
     }
     const { action, verdict } = known;
     if (action === 'skip') return 'wrong_language';

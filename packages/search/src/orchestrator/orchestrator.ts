@@ -2,11 +2,14 @@
 // download client together. Nothing here knows one media type from another.
 import { randomUUID } from 'node:crypto';
 import { PluginError, ReleasePickIdSchema, ShortlistIdSchema } from '@arrhub/contracts';
+import { fileListTag } from '@arrhub/language';
 import type {
   Grab,
   GrabId,
   GrabSummary,
+  DownloadClient,
   IndexerId,
+  InfoHash,
   IndexerProvider,
   IndexerResult,
   IndexerSearch,
@@ -506,6 +509,7 @@ export class SearchOrchestrator {
     const check = await downloads.beforeGrab(options);
     if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
 
+    const held = downloads.takeHeld?.(release.id);
     const pick = makePick();
     const link = release.downloadUrl.startsWith('magnet:')
       ? { magnetUri: release.downloadUrl }
@@ -518,14 +522,23 @@ export class SearchOrchestrator {
       status: 'pending',
     });
     try {
-      const source = await provider.fetchTorrent(release.downloadUrl, options);
       const category = downloads.category(title.mediaType);
-      const added = await client.add(
-        { source, mode: 'start', ...(category && { category }), tags: [grabTag(grab.id)] },
-        options,
-      );
-      grab = store.grabs.update(grab.id, { status: 'sent', infoHash: added.infoHash }) ?? grab;
+      const tags = [grabTag(grab.id)];
+      let infoHash: InfoHash;
+      if (held) {
+        ({ infoHash } = held);
+        await adopt(client, infoHash, { tags, ...(category && { category }) }, options);
+      } else {
+        const source = await provider.fetchTorrent(release.downloadUrl, options);
+        const added = await client.add(
+          { source, mode: 'start', ...(category && { category }), tags },
+          options,
+        );
+        ({ infoHash } = added);
+      }
+      grab = store.grabs.update(grab.id, { status: 'sent', infoHash }) ?? grab;
     } catch (error) {
+      if (held) await client.remove(held.infoHash, { deleteData: true }).catch(() => undefined);
       grab = store.grabs.update(grab.id, { status: 'failed', error: messageOf(error) }) ?? grab;
       events.publish({ type: 'grab', grab: summaryOf(grab) });
       throw new OrchestratorError('unreachable', messageOf(error));
@@ -708,6 +721,19 @@ export class SearchOrchestrator {
       return items.some(({ status }) => status !== 'imported' && status !== 'error');
     });
   }
+}
+
+/** Starts a torrent the language check left stopped, as the grab's own. */
+async function adopt(
+  client: DownloadClient,
+  infoHash: InfoHash,
+  { category, tags }: { category?: string; tags: string[] },
+  options: { signal?: AbortSignal },
+): Promise<void> {
+  await client.removeTags(infoHash, [fileListTag], options);
+  if (category) await client.setCategory(infoHash, category, options);
+  await client.addTags(infoHash, tags, options);
+  await client.start(infoHash, options);
 }
 
 function fail(kind: OrchestratorError['kind'], message: string): never {

@@ -25,6 +25,7 @@ import type {
   QualityProfile,
   QualityProfileId,
   Release,
+  ReleaseId,
   ReleasePick,
   Season,
   SeasonId,
@@ -103,6 +104,11 @@ export interface DownloadPort {
   beforeGrab(options?: CallOptions): Promise<CheckResult>;
   /** The client's category for a media type. */
   category(mediaType: MediaType): string | undefined;
+  /**
+   * The torrent the language check left stopped in the client for this release, now the grab's.
+   * `TorrentFileListStage.take` fits.
+   */
+  takeHeld?(releaseId: ReleaseId): { infoHash: InfoHash } | undefined;
 }
 
 /** The language check of one search. */

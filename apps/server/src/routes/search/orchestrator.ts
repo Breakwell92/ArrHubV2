@@ -1,6 +1,6 @@
 import { problemTypes } from '@arrhub/contracts';
 import { searchAll } from '@arrhub/indexers';
-import { IndexerMetadataStage, ReleaseNameStage } from '@arrhub/language';
+import { IndexerMetadataStage, ReleaseNameStage, TorrentFileListStage } from '@arrhub/language';
 import { preferAnimeIndexers } from '@arrhub/media-anime';
 import {
   LanguageGate,
@@ -28,12 +28,21 @@ export const orchestratorOf = (
   const existing = instances.get(registry);
   if (existing) return existing;
   const settings = () => readLanguageSettings(database);
+  const fileList = new TorrentFileListStage({
+    client: () => registry.downloadClient,
+    torrent: async (release, options) => {
+      const url = database.releases.get(release.id)?.downloadUrl;
+      const provider = registry.indexers.get(release.indexerId);
+      return url && provider ? provider.fetchTorrent(url, options) : undefined;
+    },
+  });
   const pipelines = languagePipelines({
     stages: [
       new ReleaseNameStage(),
       new IndexerMetadataStage({ provider: (indexerId) => registry.indexers.get(indexerId) }),
-      // Stage 3, the file list, and stage 4, the AI judge, go here. Their cost tiers keep them for
-      // the grab, where they check only an unsure pick.
+      // Its cost tier keeps it for the grab, where it checks only an unsure pick.
+      fileList,
+      // Stage 4, the AI judge, goes here.
     ],
     store: database.releases,
     threshold: () => settings().confidenceThreshold,
@@ -54,12 +63,14 @@ export const orchestratorOf = (
           : { ok: false, message: 'No download client is set up' },
       category: (mediaType) =>
         database.downloadClient.get()?.categories[mediaType] ?? defaultCategories[mediaType],
+      takeHeld: (releaseId) => fileList.take(releaseId),
     },
     pick: pick ?? rulePick({ autoPickClosest: () => database.ai.get()?.autoPickClosest ?? true }),
     language: new LanguageGate({
       ...pipelines,
       settings,
       autoGrab: () => database.ai.get()?.autoGrab,
+      held: fileList,
     }),
     events,
     log: log.child({ part: 'search' }),

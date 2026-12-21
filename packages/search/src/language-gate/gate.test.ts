@@ -131,6 +131,7 @@ const setUp = (
     item?: LibraryItem;
   } = {},
 ) => {
+  const held: string[] = [];
   const name = stage('release_name', 0, nameSays);
   const files = stage('file_list', 2, options.fileList ?? {});
   const pipelines = languagePipelines({
@@ -140,10 +141,14 @@ const setUp = (
   const gate = new LanguageGate({
     ...pipelines,
     ...(options.autoGrab && { autoGrab: () => options.autoGrab }),
+    held: {
+      hold: (id) => held.push(`hold ${id}`),
+      drop: (id) => Promise.resolve(void held.push(`drop ${id}`)),
+    },
   });
   const item = options.item ?? itemOf('anime');
   const search = gate.forSearch(item, { kind: 'title' });
-  return { name, files, search, context: contextOf(item) };
+  return { name, files, search, held, context: contextOf(item) };
 };
 
 const pickInput = (all: Found[], evaluation: Evaluation): PickInput => ({
@@ -243,20 +248,24 @@ describe('the confidence policy', () => {
   });
 
   it('runs the file list on an unsure pick only, and grabs when it makes it sure', async () => {
-    const { search, context, files } = setUp({ fileList: { Unsure: [['en'], [], 0.95] } });
+    const { search, context, files, held } = setUp({ fileList: { Unsure: [['en'], [], 0.95] } });
     const all = found(release('Unsure', 10));
     const evaluation = await search.evaluate(all, context);
     expect(files.read).toEqual([]);
     const decision = await search.guard(rulePick()).pick(pickInput(all, evaluation));
     expect(files.read).toEqual(['Unsure']);
+    // Its torrent is kept for the grab to take.
+    expect(held).toEqual([`hold ${String(all[0]?.release.id)}`]);
     expect(decision).toMatchObject({ action: 'grab', verdict: { decidingStage: 'file_list' } });
   });
 
   it('holds a pick that stays unsure for Needs attention', async () => {
-    const { search, context } = setUp();
+    const { search, context, held } = setUp();
     const all = found(release('Unsure', 10));
     const evaluation = await search.evaluate(all, context);
     const decision = await search.guard(rulePick()).pick(pickInput(all, evaluation));
+    const id = String(all[0]?.release.id);
+    expect(held).toEqual([`hold ${id}`, `drop ${id}`]);
     expect(decision).toMatchObject({
       action: 'ask',
       kind: 'low_confidence',

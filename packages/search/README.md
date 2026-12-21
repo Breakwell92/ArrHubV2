@@ -138,6 +138,9 @@ its type's default (anime: English preferred). Under "any language" nothing is j
   judged again with every stage, including the file list (tier 2) and the AI judge (tier 3), before
   anything is sent. Sure then, it is grabbed; still unsure, it goes to Needs attention as
   `low_confidence`; the wrong language, the pick step chooses again without it.
+- **Held torrent.** The file list stage keeps the torrent it added for an unsure pick stopped in the
+  client (`held`). If the pick is grabbed, `downloads.takeHeld` hands it over and the grab starts it
+  with its own category and tag instead of adding it again; otherwise it is removed.
 
 ### The pick step
 

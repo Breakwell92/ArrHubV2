@@ -10,6 +10,8 @@ afterEach(async () => {
 
 const raw = '[Ohys-Raws] Frieren - 01 (1080p)';
 const dual = '[Arid] Frieren - 01 (1080p) [Dual-Audio]';
+const dualHash = Buffer.from(dual).toString('hex').slice(0, 40);
+const gb = 1024 ** 3;
 
 /** A server with one anime, Frieren, and an indexer that finds a raw and a dual audio release. */
 const start = async () => {
@@ -71,14 +73,38 @@ describe('the language filter in a search', () => {
     });
   });
 
-  it('holds the dual audio release for Needs attention, as its language is unsure', async () => {
-    const { send, database, adds, anime, episode } = await start();
+  it('looks inside an unsure pick before grabbing it, and starts the same torrent', async () => {
+    const { send, database, client, adds, anime, episode } = await start();
+    client.setFiles(dualHash, [
+      { path: 'Frieren - 01.mkv', sizeBytes: gb },
+      { path: 'Frieren - 01.jpn.mka', sizeBytes: 1 },
+      { path: 'Frieren - 01.eng.mka', sizeBytes: 1 },
+    ]);
+    await send('POST', '/api/searches/automatic', { titleId: anime.id, episodeId: episode.id });
+    await vi.waitFor(() => {
+      expect(database.grabs.list({ titleId: anime.id })).toEqual([
+        expect.objectContaining({ status: 'sent', infoHash: dualHash }),
+      ]);
+    });
+    // Added once, stopped, for its file list; then started as the grab's, not added again.
+    expect(adds()).toEqual([expect.objectContaining({ mode: 'metadata_only' })]);
+    const calls = client.calls.map(({ method, args }) => [method, args[1]]);
+    expect(calls).toContainEqual(['removeTags', ['arrhub-file-list']]);
+    expect(calls.map(([method]) => method)).toContain('start');
+    expect(database.attention.listOpen(anime.id)).toEqual([]);
+  });
+
+  it('holds the dual audio release for Needs attention while it stays unsure', async () => {
+    const { send, database, client, anime, episode } = await start();
+    client.setFiles(dualHash, [{ path: 'Frieren - 01.mkv', sizeBytes: gb }]);
     await send('POST', '/api/searches/automatic', { titleId: anime.id, episodeId: episode.id });
     await vi.waitFor(() => {
       expect(database.attention.listOpen(anime.id)).toEqual([
         expect.objectContaining({ kind: 'low_confidence', confidence: 0.7 }),
       ]);
     });
-    expect(adds()).toEqual([]);
+    expect(database.grabs.list({ titleId: anime.id })).toEqual([]);
+    // The torrent added for the look is gone again.
+    expect(client.calls.map(({ method }) => method)).toContain('remove');
   });
 });
