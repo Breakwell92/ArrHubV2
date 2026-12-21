@@ -779,6 +779,7 @@ export class SearchOrchestrator {
       minSeeders: (id) => store.indexers.get(id)?.minSeeders ?? defaultMinSeeders,
       blocklist: store.blocklist.list(),
       indexerRank: this.#providersFor(item.title.mediaType).rank,
+      ...(this.#deps.reputation && { reputation: this.#deps.reputation }),
       now: this.#now,
     };
   }
