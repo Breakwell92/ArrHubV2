@@ -275,5 +275,37 @@ describe('the language check at import', () => {
         confidence: 0.85,
       });
     });
+
+    it('uses the address saved in AI settings over the server config', async () => {
+      const asked: string[] = [];
+      server = createServer((request, response) => {
+        asked.push(request.url ?? '');
+        request.resume();
+        request.on('end', () => {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ language: 'english', text: '...' }));
+        });
+      });
+      const port = await listenOnTestPort(server);
+      const { probe } = probing(info([undefined]));
+      const sampler = () =>
+        Promise.resolve({
+          bytes: new Uint8Array([1]),
+          fileName: 'sample.wav',
+          mimeType: 'audio/wav',
+        });
+      const { app, database, finish, title } = await start({
+        languageCheck: { probe, sampler },
+        // Nothing listens here: only the saved address may be asked.
+        config: { speechUrl: 'http://127.0.0.1:9' },
+      });
+      database.settings.set('ai.speechCheck', { url: `http://127.0.0.1:${String(port)}` });
+      finish();
+      await app.importer.poll();
+      expect(asked).toEqual(['/v1/audio/transcriptions']);
+      expect(database.files.listByTitle(title.id)[0]?.verdict).toMatchObject({
+        audioLanguages: ['en'],
+      });
+    });
   });
 });
