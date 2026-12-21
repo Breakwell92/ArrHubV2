@@ -631,6 +631,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         startedAt: new Date(Date.now() - 86_400_000).toISOString(),
         downloadClient: { ok: true },
         vpn: { ok: true, message: 'Bound to wg0, which is up' },
+        ...(state.settings.addresses.tailscale !== undefined && { tailscale: { ok: true } }),
         ai: { inUse: 'local' },
         disks: state.disks,
         tools: { ffmpeg: { ok: true }, ffprobe: { ok: true } },

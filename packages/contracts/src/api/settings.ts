@@ -111,6 +111,8 @@ export const SystemStatusSchema = z.strictObject({
   downloadClient: CheckResultSchema.optional(),
   // Absent when no VPN interface is required.
   vpn: CheckResultSchema.optional(),
+  // Whether the saved Tailscale address answers. Absent when there is none.
+  tailscale: CheckResultSchema.optional(),
   ai: z.strictObject({
     inUse: z.enum(['local', 'frontier', 'none']),
     // Why, when it isn't the local model.

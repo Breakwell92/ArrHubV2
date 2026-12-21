@@ -54,3 +54,5 @@ All notable changes to `@arrhub/contracts` are documented here.
   The request carries each app's address and API key, optional folder mappings and whether to
   record existing files. A dry run lists what would be added, updated or skipped and why. The keys
   are never stored or returned (DEV-331).
+- `SystemStatus.tailscale`: whether the saved Tailscale address answers, absent when there is none
+  (DEV-328).

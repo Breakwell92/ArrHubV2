@@ -233,6 +233,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@arrhub/access':
+        specifier: workspace:*
+        version: link:../../packages/access
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
