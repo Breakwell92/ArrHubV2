@@ -23,8 +23,9 @@ jobs:
       COMPOSE_FILE: e2e/compose.yaml
       # The newest version the qbittorrent job in ci.yml tests.
       QBITTORRENT_IMAGE: qbittorrentofficial/qbittorrent-nox:5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
-      E2E_DIR: ${{ runner.temp }}/arrhub-e2e
     steps:
+      # The runner context isn't available in a job's env, so the folder is set here.
+      - run: echo "E2E_DIR=$RUNNER_TEMP/arrhub-e2e" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
