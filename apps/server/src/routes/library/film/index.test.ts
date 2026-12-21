@@ -3,13 +3,19 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LanguageCodeSchema, PluginError } from '@arrhub/contracts';
-import type { LibraryTitle, LibraryTitleDetail, MetadataTitle, Problem } from '@arrhub/contracts';
+import type {
+  LibraryTitle,
+  LibraryTitleDetail,
+  MetadataTitle,
+  Problem,
+  SearchTarget,
+} from '@arrhub/contracts';
 import { FakeMetadataProvider } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Feature } from '../../../app/feature.js';
 import type { Registry } from '../../../registry/registry.js';
 import { asAdmin, createTestApp } from '../../../testing/app.js';
-import library from '../index.js';
+import { createLibraryFeature } from '../index.js';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -38,8 +44,9 @@ const heat: MetadataTitle = {
 const start = async ({ tmdb = true, mediaRoots = [] as string[] } = {}) => {
   const metadata = new FakeMetadataProvider({ entries: [{ title: matrix }, { title: heat }] });
   let registry: Registry | undefined;
+  const searches: SearchTarget[] = [];
   const features: Record<string, Feature> = {
-    library,
+    library: createLibraryFeature({ search: (target) => searches.push(target) }),
     probe: (context) => {
       registry = context.registry;
     },
@@ -66,12 +73,35 @@ const start = async ({ tmdb = true, mediaRoots = [] as string[] } = {}) => {
     };
   };
   const add = async (payload: object) => send('POST', '/api/library', payload);
-  return { ...server, registry, metadata, send, add };
+  return { ...server, registry, metadata, searches, send, add };
 };
 
 const problem = ({ body }: { body: unknown }) => body as Problem;
 
 describe('adding a film', () => {
+  it('searches for it at once with searchNow, and only then', async () => {
+    const { add, searches } = await start();
+    const heatAdded = await add({ mediaType: 'film', externalIds: { tmdb: '949' } });
+    expect(heatAdded.status).toBe(201);
+    expect(searches).toEqual([]);
+
+    const added = await add({ mediaType: 'film', externalIds: { tmdb: '603' }, searchNow: true });
+    expect(added.status).toBe(201);
+    expect(searches).toEqual([{ titleId: (added.body as LibraryTitleDetail).id }]);
+  });
+
+  it("doesn't search for an unmonitored film, even with searchNow", async () => {
+    const { add, searches } = await start();
+    const added = await add({
+      mediaType: 'film',
+      externalIds: { tmdb: '603' },
+      monitored: false,
+      searchNow: true,
+    });
+    expect(added.status).toBe(201);
+    expect(searches).toEqual([]);
+  });
+
   it('adds it from TMDB, with images served from here', async () => {
     const { add, database } = await start();
     database.settings.setLanguage({

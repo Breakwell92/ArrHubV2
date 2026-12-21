@@ -73,14 +73,24 @@ it('filters by media type and status through the address', async () => {
   await waitFor(() => titlesIn(wrapper).length > 0);
   const all = titlesIn(wrapper).length;
 
-  await wrapper.get('[aria-label="Media type"] [value="anime"]').trigger('click');
+  await wrapper.get('[role="group"][aria-label="Media type"] [value="anime"]').trigger('click');
   await waitFor(() => router.currentRoute.value.query['type'] === 'anime');
   await waitFor(() => titlesIn(wrapper).length < all);
   expect(titlesIn(wrapper).every((text) => text.includes('Anime'))).toBe(true);
 
-  await wrapper.get('[aria-label="Status"] [value="downloaded"]').trigger('click');
+  await wrapper.get('[role="group"][aria-label="Status"] [value="downloaded"]').trigger('click');
   await waitFor(() => router.currentRoute.value.query['status'] === 'downloaded');
   await waitFor(() => titlesIn(wrapper).every((text) => text.includes('Downloaded')));
+});
+
+it('has a dropdown for each filter on phones, showing the choice from the address', async () => {
+  const { wrapper } = await openApp('/library?type=series&status=downloaded');
+  const dropdown = (label: string) => wrapper.get(`[role="combobox"][aria-label="${label}"]`);
+  expect(dropdown('Media type').text()).toBe('Series');
+  expect(dropdown('Status').text()).toBe('Downloaded');
+  // Pills from md up, the dropdowns below it.
+  expect(dropdown('Media type').classes()).toContain('md:hidden');
+  expect(wrapper.get('[role="group"][aria-label="Status"]').classes()).toContain('hidden');
 });
 
 it('searches, and says when nothing matches', async () => {

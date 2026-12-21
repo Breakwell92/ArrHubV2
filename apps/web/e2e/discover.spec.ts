@@ -41,10 +41,18 @@ test('adds with options from the detail view, and filters by media type', async 
   await page.goBack();
   await expect(sinners).toContainText('Added');
 
-  await page
-    .getByRole('group', { name: 'Media type' })
-    .getByRole('button', { name: 'Anime' })
-    .click();
+  if (isPhone()) {
+    const dropdown = page.getByRole('combobox', { name: 'Media type' });
+    await expect(dropdown).toHaveText('All types');
+    await dropdown.click();
+    await page.getByRole('option', { name: 'Anime', exact: true }).click();
+    await expect(dropdown).toHaveText('Anime');
+  } else {
+    await page
+      .getByRole('group', { name: 'Media type' })
+      .getByRole('button', { name: 'Anime' })
+      .click();
+  }
   await expect(page).toHaveURL(/type=anime/);
   const details = await page.locator('[data-card]').allTextContents();
   expect(details.length).toBeGreaterThan(0);

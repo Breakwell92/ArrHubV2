@@ -3,6 +3,8 @@ import type { DiscoverSection } from '@arrhub/contracts';
 import { CompassIcon, RotateCwIcon, SearchIcon } from '@lucide/vue';
 import { computed } from 'vue';
 import { type LocationQuery, RouterLink, useRoute, useRouter } from 'vue-router';
+import FilterChoice from '@/components/FilterChoice.vue';
+import type { FilterOption } from '@/components/filter-choice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,7 +16,6 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { type LibraryMediaType, libraryMediaTypes } from '@/features/library/format';
 import { useLibraryOptionsStore } from '@/features/library/options-store';
 import ScreenPage from '@/layouts/ScreenPage.vue';
@@ -46,8 +47,10 @@ const typeLabels: Record<LibraryMediaType, string> = {
   series: 'Series',
   anime: 'Anime',
 };
-const chipClass =
-  'h-9 rounded-full px-3.5 text-muted-foreground data-[state=on]:border-brand/50 data-[state=on]:bg-primary/14 data-[state=on]:text-brand';
+const typeOptions: FilterOption<LibraryMediaType>[] = libraryMediaTypes.map((type) => ({
+  value: type,
+  label: typeLabels[type],
+}));
 
 const headings: Record<Exclude<DiscoverSection['kind'], 'because_you_have'>, string> = {
   trending: 'Trending',
@@ -91,23 +94,14 @@ const explained = computed(() => mediaType.value !== undefined && notice.value.l
       </Button>
     </template>
 
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      :spacing="2"
-      aria-label="Media type"
+    <FilterChoice
+      label="Media type"
+      all-label="All types"
+      :options="typeOptions"
       :model-value="mediaType"
+      class="max-md:w-44"
       @update:model-value="choose"
-    >
-      <ToggleGroupItem
-        v-for="type in libraryMediaTypes"
-        :key="type"
-        :value="type"
-        :class="chipClass"
-      >
-        {{ typeLabels[type] }}
-      </ToggleGroupItem>
-    </ToggleGroup>
+    />
 
     <TmdbNotice v-if="notice.length > 0" :unavailable="notice" />
 
