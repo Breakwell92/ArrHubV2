@@ -9,6 +9,7 @@ import type { Config } from '../config/config.js';
 import { EventBus } from '../events/event-bus.js';
 import { JobScheduler } from '../jobs/jobs.js';
 import { Registry } from '../registry/registry.js';
+import { withSavedMediaFolders } from '../routes/settings/general.js';
 import { loadFeatures } from './feature.js';
 import type { Feature } from './feature.js';
 import { fail, problemFrom, sendProblem } from './problem.js';
@@ -87,6 +88,8 @@ export const createApp = async ({
   await serveWeb(app, config.webDir);
 
   const loaded = features ?? (await loadFeatures(join(import.meta.dirname, '../routes')));
+  // Features see the saved media folders as media roots too.
+  const live = withSavedMediaFolders(config, database);
   for (const [name, feature] of loaded) {
     await feature({
       route: (route) => ({
@@ -98,7 +101,7 @@ export const createApp = async ({
       events,
       registry,
       database,
-      config,
+      config: live,
       auth,
       log: log.child({ feature: name }),
       app,
