@@ -20,6 +20,7 @@ import type {
   TorrentStatus,
 } from '@arrhub/contracts';
 import { grabTag } from '@arrhub/search';
+import { targetOf } from './failures/failures.js';
 import { isOurs } from './failures/ports.js';
 import { continueImport } from './hook.js';
 import type {
@@ -625,16 +626,7 @@ export class Importer {
 
   /** The narrowest search that covers the release: its episode, its season, or the title. */
   #targetOf(item: DownloadItem, release: Release | undefined): SearchTarget {
-    const target: SearchTarget = { titleId: item.titleId };
-    if (!release) return target;
-    const { seasons, episodes } = release.parsed;
-    if (seasons.length === 1 && episodes.length === 1) {
-      const episode = this.#deps.store.episodes
-        .listByTitle(item.titleId)
-        .find((e) => e.seasonNumber === seasons[0] && e.episodeNumber === episodes[0]);
-      if (episode) return { ...target, episodeId: episode.id };
-    }
-    return release.seasonId ? { ...target, seasonId: release.seasonId } : target;
+    return targetOf(this.#deps.store, item, release);
   }
 }
 

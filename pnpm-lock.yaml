@@ -401,12 +401,27 @@ importers:
 
   e2e:
     devDependencies:
+      '@arrhub/ai':
+        specifier: workspace:*
+        version: link:../packages/ai
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
       '@arrhub/db':
         specifier: workspace:*
         version: link:../packages/db
+      '@arrhub/indexers':
+        specifier: workspace:*
+        version: link:../packages/indexers
+      '@arrhub/language':
+        specifier: workspace:*
+        version: link:../packages/language
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../packages/parser
+      '@modelcontextprotocol/client':
+        specifier: ^2.6.0
+        version: 2.6.0
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1

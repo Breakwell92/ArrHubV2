@@ -272,17 +272,23 @@ export const queueItem = (store: FailureStore, item: DownloadItem): QueueItem =>
 
 /** The narrowest search that covers the release: its episode, its season, or the title. */
 export const targetOf = (
-  store: FailureStore,
+  store: Pick<FailureStore, 'episodes'>,
   grab: Pick<Grab, 'titleId'>,
   release: Release | undefined,
 ): SearchTarget => {
   const target: SearchTarget = { titleId: grab.titleId };
   if (!release) return target;
-  const { seasons, episodes } = release.parsed;
+  const { seasons, episodes, absoluteEpisodes } = release.parsed;
+  const all = () => store.episodes.listByTitle(grab.titleId);
   if (seasons.length === 1 && episodes.length === 1) {
-    const episode = store.episodes
-      .listByTitle(grab.titleId)
-      .find((e) => e.seasonNumber === seasons[0] && e.episodeNumber === episodes[0]);
+    const episode = all().find(
+      (e) => e.seasonNumber === seasons[0] && e.episodeNumber === episodes[0],
+    );
+    if (episode) return { ...target, episodeId: episode.id };
+  }
+  // Anime is often named by its absolute number alone, such as "Title - 02".
+  if (seasons.length === 0 && episodes.length === 0 && absoluteEpisodes.length === 1) {
+    const episode = all().find((e) => e.absoluteNumber === absoluteEpisodes[0]);
     if (episode) return { ...target, episodeId: episode.id };
   }
   return release.seasonId ? { ...target, seasonId: release.seasonId } : target;

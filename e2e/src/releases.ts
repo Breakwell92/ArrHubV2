@@ -69,4 +69,5 @@ export const testReleases: Record<MediaType & ('film' | 'series' | 'anime'), Tes
   },
 };
 
-export const fileNameOf = (release: TestRelease): string => `${release.releaseName}.mkv`;
+export const fileNameOf = (release: Pick<TestRelease, 'releaseName'>): string =>
+  `${release.releaseName}.mkv`;
