@@ -183,6 +183,23 @@ describe('FakeDownloadClient', () => {
     ]);
   });
 
+  it('queues a torrent started when every download slot is taken', async () => {
+    const client = new FakeDownloadClient();
+    client.downloadSlots = 1;
+    const other = InfoHashSchema.parse('b'.repeat(40));
+    await client.add({ ...request, mode: 'start' });
+    client.setFiles(other, files);
+    await client.add({
+      ...request,
+      source: { kind: 'magnet', magnetUri: `magnet:?xt=urn:btih:${other}` },
+    });
+    await client.start(other);
+    expect((await client.listByTag('check')).map(({ status }) => status)).toEqual([
+      'downloading',
+      'queued',
+    ]);
+  });
+
   it('stops at once when the metadata is already known', async () => {
     const client = new FakeDownloadClient();
     client.setFiles(hash, files);

@@ -20,7 +20,10 @@ import type { FailureDeps, FailureStore } from './ports.js';
 
 /** How long a download may go wrong before it is given up on. */
 export interface FailureTimeouts {
-  /** A torrent with no file list yet, counted from the grab. */
+  /**
+   * A torrent with no file list yet, counted from the grab, or from when it was first seen out of
+   * qBittorrent's queue if that is later.
+   */
   noMetadataMs: number;
   /** A torrent that is downloading or stalled with no new bytes. */
   noProgressMs: number;
@@ -54,7 +57,10 @@ interface Problem {
 
 interface Watch {
   bytes: number;
+  /** When it last got new bytes, or last waited. */
   since: number;
+  /** When it was first seen out of the queue. Unset while queued. */
+  activeSince?: number;
   errorSince?: number;
 }
 
@@ -130,10 +136,22 @@ export class FailureHandler {
     const now = this.#now;
     const key = torrent.infoHash.toLowerCase();
     let watch = this.#watch.get(key);
-    if (watch?.bytes !== torrent.downloadedBytes) {
+    if (!watch) {
       watch = { bytes: torrent.downloadedBytes, since: now };
       this.#watch.set(key, watch);
+    } else if (watch.bytes !== torrent.downloadedBytes) {
+      watch.bytes = torrent.downloadedBytes;
+      watch.since = now;
+      delete watch.errorSince;
     }
+    // Waiting for a download slot is not stalling: both clocks wait with it.
+    if (torrent.status === 'queued') {
+      watch.since = now;
+      delete watch.activeSince;
+      delete watch.errorSince;
+      return undefined;
+    }
+    watch.activeSince ??= now;
     const { noMetadataMs, noProgressMs, errorMs } = this.#timeouts;
     if (torrent.status === 'error') {
       watch.errorSince ??= now;
@@ -149,7 +167,8 @@ export class FailureHandler {
     }
     // qBittorrent reports no size until the file list arrives.
     if (torrent.sizeBytes === 0) {
-      if (now - Date.parse(grab.createdAt) < noMetadataMs) return undefined;
+      const since = Math.max(Date.parse(grab.createdAt), watch.activeSince);
+      if (now - since < noMetadataMs) return undefined;
       const message = `No file list after ${describe(noMetadataMs)}`;
       return { reason: 'no_seeds', message, history: 'download_failed' };
     }

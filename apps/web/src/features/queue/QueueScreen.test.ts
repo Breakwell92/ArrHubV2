@@ -108,6 +108,19 @@ it('shows each download as a row with its title, episode, time left and speed', 
   expect(testId(header(2), 'eta')).toBe('');
 });
 
+it('marks a download waiting for a slot in qBittorrent as queued', async () => {
+  await open();
+  await emit({
+    type: 'queue_progress',
+    items: [queueItem(3, { status: 'queued', progress: 0, downloadedBytes: 0 })],
+    removed: [],
+  });
+  expect(testId(header(3), 'status')).toBe('Queued');
+  expect(testId(header(3), 'speed')).toBe('');
+  await toggle(3);
+  expect(testId(drawer(3), 'state')).toBe('Queued');
+});
+
 it('opens a drawer under the row with the rest, one at a time', async () => {
   await open();
   expect(isOpen(1)).toBe(false);

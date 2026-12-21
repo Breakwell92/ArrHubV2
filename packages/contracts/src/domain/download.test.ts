@@ -80,6 +80,7 @@ describe('GrabSchema', () => {
 describe('DownloadItemStatusSchema', () => {
   it('accepts all statuses', () => {
     for (const value of [
+      'queued',
       'downloading',
       'seeding',
       'paused',
@@ -93,7 +94,7 @@ describe('DownloadItemStatusSchema', () => {
     }
   });
   it('rejects unknown statuses', () => {
-    expect(DownloadItemStatusSchema.safeParse('queued').success).toBe(false);
+    expect(DownloadItemStatusSchema.safeParse('waiting').success).toBe(false);
   });
 });
 

@@ -19,6 +19,8 @@ const torrent: Torrent = {
   save_path: '/downloads',
   content_path: '/downloads/Example',
   inactive_seeding_time_limit: -2,
+  ratio: 0.5,
+  seeding_time: 0,
 };
 
 describe('toStatus', () => {
@@ -34,6 +36,8 @@ describe('toStatus', () => {
       progress: 0.25,
       downloadBytesPerSecond: 50,
       etaSeconds: 15,
+      ratio: 0.5,
+      seedingSeconds: 0,
       seeders: 7,
       leechers: 2,
       savePath: '/downloads',
@@ -43,7 +47,7 @@ describe('toStatus', () => {
 
   it.each([
     ['metaDL', 'downloading'],
-    ['queuedDL', 'downloading'],
+    ['queuedDL', 'queued'],
     ['stalledDL', 'stalled'],
     ['pausedDL', 'paused'],
     ['stoppedDL', 'paused'],
@@ -73,6 +77,8 @@ describe('toStatus', () => {
       num_complete: -1,
       num_incomplete: -1,
       content_path: '',
+      ratio: undefined,
+      seeding_time: undefined,
     });
     expect(status).toEqual({
       infoHash: torrent.hash,
@@ -85,6 +91,12 @@ describe('toStatus', () => {
       downloadBytesPerSecond: 50,
       savePath: '/downloads',
     });
+  });
+
+  it('reads how long a finished torrent has seeded, and its ratio', () => {
+    expect(
+      toStatus({ ...torrent, state: 'uploading', ratio: 1.25, seeding_time: 3600 }),
+    ).toMatchObject({ status: 'seeding', ratio: 1.25, seedingSeconds: 3600 });
   });
 
   it('has no ETA once finished, and explains an error', () => {

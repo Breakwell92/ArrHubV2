@@ -115,6 +115,7 @@ describe('FailureHandler.check', () => {
   it('fails a torrent with no file list after the timeout', async () => {
     await addTorrent();
     const handler = make();
+    await handler.check();
     clock += failureTimeouts.noMetadataMs - minute;
     await handler.check();
     expect(removed()).toEqual([]);
@@ -171,6 +172,67 @@ describe('FailureHandler.check', () => {
         removed: [],
       },
     ]);
+  });
+
+  it('waits for a queued torrent, and counts the file list from when it left the queue', async () => {
+    await addTorrent();
+    client.update(hash, { status: 'queued' });
+    const handler = make();
+    await handler.check();
+    clock += failureTimeouts.noMetadataMs * 3;
+    await handler.check();
+    expect(removed()).toEqual([]);
+
+    client.update(hash, { status: 'downloading' });
+    await handler.check();
+    clock += failureTimeouts.noMetadataMs - minute;
+    await handler.check();
+    expect(removed()).toEqual([]);
+    // Back in the queue, then out again: the clock starts over.
+    client.update(hash, { status: 'queued' });
+    await handler.check();
+    client.update(hash, { status: 'downloading' });
+    await handler.check();
+    clock += failureTimeouts.noMetadataMs - minute;
+    await handler.check();
+    expect(removed()).toEqual([]);
+
+    clock += minute;
+    await handler.check();
+    expect(removed()).toHaveLength(1);
+    expect(database.grabs.get(grab.id)?.error).toBe('No file list after 60 minutes');
+  });
+
+  it('does not count time in the queue as no progress', async () => {
+    await addTorrent();
+    client.setFiles(hash, [{ path: 'a.mkv', sizeBytes: 10 }]);
+    client.update(hash, { status: 'queued', downloadedBytes: 2 });
+    const handler = make();
+    await handler.check();
+    clock += failureTimeouts.noProgressMs * 2;
+    await handler.check();
+    client.update(hash, { status: 'stalled' });
+    await handler.check();
+    clock += failureTimeouts.noProgressMs - minute;
+    await handler.check();
+    expect(removed()).toEqual([]);
+
+    clock += minute;
+    await handler.check();
+    expect(database.grabs.get(grab.id)?.error).toBe('No progress for 6 hours');
+  });
+
+  it('after a restart, counts the file list from when it first sees the torrent', async () => {
+    await addTorrent();
+    clock += failureTimeouts.noMetadataMs * 5;
+    const handler = make();
+    await handler.check();
+    clock += failureTimeouts.noMetadataMs - minute;
+    await handler.check();
+    expect(removed()).toEqual([]);
+    clock += minute;
+    await handler.check();
+    expect(removed()).toHaveLength(1);
   });
 
   it('fails a torrent that stays in error, but not a paused one', async () => {

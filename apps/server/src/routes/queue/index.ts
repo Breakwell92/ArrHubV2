@@ -13,6 +13,7 @@ const removeTimeoutMs = 30_000;
 
 // The queue shows what is still on its way unless asked for imported downloads too.
 const unfinished: DownloadItemStatus[] = [
+  'queued',
   'downloading',
   'seeding',
   'paused',

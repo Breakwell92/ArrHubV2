@@ -544,6 +544,8 @@ export const createSeed = (now: Date) => {
       seeders: 530,
     }),
     download(3, 8, 9, 0.02, 'stalled', { seeders: 0 }),
+    // Waits for a download slot in qBittorrent.
+    download(4, 2, 6, 0, 'queued', { seeders: 41 }),
   ]);
 
   const attention = z.array(AttentionEntrySchema).parse([
