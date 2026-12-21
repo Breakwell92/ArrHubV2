@@ -18,6 +18,7 @@ import type {
   IndexerQuery,
   IndexerResult,
   InfoHash,
+  LibraryItem,
   MediaFile,
   MediaType,
   MediaTypeModule,
@@ -27,6 +28,7 @@ import type {
   ReleasePick,
   Season,
   SeasonId,
+  SearchScope,
   ServerEvent,
   Shortlist,
   ShortlistEntry,
@@ -34,6 +36,7 @@ import type {
   Title,
   TitleId,
 } from '@arrhub/contracts';
+import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import type { PickStep } from './pick.js';
 
 export type NewAttention = Omit<
@@ -102,6 +105,23 @@ export interface DownloadPort {
   category(mediaType: MediaType): string | undefined;
 }
 
+/** The language check of one search. */
+export interface LanguageCheck {
+  /** Judges what it needs to, then evaluates with the language filter. */
+  evaluate(
+    found: readonly Found[],
+    context: EvaluateContext,
+    options?: CallOptions,
+  ): Promise<Evaluation>;
+  /** The pick step, with the confidence policy on what it picks. */
+  guard(pick: PickStep): PickStep;
+}
+
+/** The language engine. `LanguageGate` from this package fits. */
+export interface LanguagePort {
+  forSearch(item: LibraryItem, scope: SearchScope): LanguageCheck;
+}
+
 export interface OrchestratorLog {
   warn(details: object, message: string): void;
   info(details: object, message: string): void;
@@ -124,6 +144,8 @@ export interface OrchestratorDeps {
   store: OrchestratorStore;
   downloads: DownloadPort;
   pick: PickStep;
+  /** Without it, every language passes and every pick is grabbed. */
+  language?: LanguagePort;
   events: { publish(event: ServerEvent): void };
   log?: OrchestratorLog;
   now?: () => Date;

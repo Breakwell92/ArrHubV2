@@ -22,6 +22,10 @@ export const LanguagePreferenceSchema = z.enum([
 ]);
 export type LanguagePreference = z.infer<typeof LanguagePreferenceSchema>;
 
+// How a release's languages meet the title's preference: in full, only as its fallback, or not.
+export const LanguageMatchSchema = z.enum(['match', 'fallback', 'no_match']);
+export type LanguageMatch = z.infer<typeof LanguageMatchSchema>;
+
 export const LanguageStageSchema = z.enum([
   'release_name',
   'indexer_metadata',

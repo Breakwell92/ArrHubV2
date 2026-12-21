@@ -58,3 +58,6 @@ All notable changes to `@arrhub/contracts` are documented here.
   (DEV-328).
 - `LanguageStageContext.title` notes that it can come from TMDB and must not reach a model
   (DEV-346). A comment only; the shape is unchanged.
+- `SearchRelease` gained `verdict` and `languageMatch` (`LanguageMatch`: `match`, `fallback` or
+  `no_match`), so a search shows each judged release's language and how it meets the title's
+  preference (DEV-357).

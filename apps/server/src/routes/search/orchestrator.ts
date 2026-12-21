@@ -1,11 +1,19 @@
 import { problemTypes } from '@arrhub/contracts';
 import { searchAll } from '@arrhub/indexers';
+import { IndexerMetadataStage, ReleaseNameStage } from '@arrhub/language';
 import { preferAnimeIndexers } from '@arrhub/media-anime';
-import { OrchestratorError, rulePick, SearchOrchestrator } from '@arrhub/search';
+import {
+  LanguageGate,
+  languagePipelines,
+  OrchestratorError,
+  rulePick,
+  SearchOrchestrator,
+} from '@arrhub/search';
 import type { PickStep } from '@arrhub/search';
 import type { FeatureContext } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { defaultCategories } from '../download-client/settings.js';
+import { readLanguageSettings } from '../language/settings.js';
 
 const instances = new WeakMap<FeatureContext['registry'], SearchOrchestrator>();
 
@@ -19,6 +27,17 @@ export const orchestratorOf = (
 ): SearchOrchestrator => {
   const existing = instances.get(registry);
   if (existing) return existing;
+  const settings = () => readLanguageSettings(database);
+  const pipelines = languagePipelines({
+    stages: [
+      new ReleaseNameStage(),
+      new IndexerMetadataStage({ provider: (indexerId) => registry.indexers.get(indexerId) }),
+      // Stage 3, the file list, and stage 4, the AI judge, go here. Their cost tiers keep them for
+      // the grab, where they check only an unsure pick.
+    ],
+    store: database.releases,
+    threshold: () => settings().confidenceThreshold,
+  });
   const orchestrator = new SearchOrchestrator({
     modules: registry.mediaTypes,
     indexers: registry.indexers,
@@ -37,6 +56,11 @@ export const orchestratorOf = (
         database.downloadClient.get()?.categories[mediaType] ?? defaultCategories[mediaType],
     },
     pick: pick ?? rulePick({ autoPickClosest: () => database.ai.get()?.autoPickClosest ?? true }),
+    language: new LanguageGate({
+      ...pipelines,
+      settings,
+      autoGrab: () => database.ai.get()?.autoGrab,
+    }),
     events,
     log: log.child({ part: 'search' }),
   });

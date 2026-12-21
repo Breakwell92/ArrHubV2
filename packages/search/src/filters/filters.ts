@@ -42,8 +42,12 @@ export interface Rejection {
 
 export type FilterResult = { ok: true } | ({ ok: false } & Rejection);
 
+/**
+ * A pass can carry a rank, lower first, which orders the shortlist before the score: a fallback
+ * language ranks below a full match. `note` is added to the entry's reasons.
+ */
 export type LanguageResult =
-  | { ok: true; verdict?: LanguageVerdict }
+  | { ok: true; verdict?: LanguageVerdict; rank?: number; note?: string }
   | { ok: false; reason: string; verdict?: LanguageVerdict };
 
 /** Whether a release's language meets the preference. The language engine fills it in phase 2. */
@@ -156,6 +160,9 @@ export interface ReleaseCheck {
   failures: Rejection[];
   size: SizeCheck;
   verdict?: LanguageVerdict;
+  /** From the language hook: 0 unless it ranks the release lower. */
+  languageRank: number;
+  languageNote?: string;
 }
 
 /** Runs every filter: quality, size, seeders, blocklist, then language. */
@@ -176,5 +183,11 @@ export const checkRelease = (
   const failures = results.flatMap((result) =>
     result.ok ? [] : [{ code: result.code, reason: result.reason }],
   );
-  return { failures, size, ...(language.verdict && { verdict: language.verdict }) };
+  return {
+    failures,
+    size,
+    ...(language.verdict && { verdict: language.verdict }),
+    languageRank: (language.ok && language.rank) || 0,
+    ...(language.ok && language.note && { languageNote: language.note }),
+  };
 };

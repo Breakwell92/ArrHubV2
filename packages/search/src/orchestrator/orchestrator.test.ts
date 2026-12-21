@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   AttentionItemSchema,
   EpisodeSchema,
+  LanguageCodeSchema,
   GrabSchema,
   IndexerIdSchema,
   IndexerSchema,
@@ -15,6 +16,8 @@ import type {
   AttentionItem,
   Grab,
   Indexer,
+  LanguageStagePlugin,
+  LanguageVerdict,
   IndexerResult,
   ParsedRelease,
   QualityProfile,
@@ -31,11 +34,13 @@ import {
   FakeReleaseParser,
 } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LanguageGate } from '../language-gate/gate.js';
+import { languagePipelines } from '../language-gate/pipelines.js';
 import { defaultProfiles } from '../quality/defaults.js';
 import { grabTag, SearchOrchestrator } from './orchestrator.js';
 import { rulePick } from './pick.js';
 import type { PickInput, PickStep } from './pick.js';
-import type { FanOut, OrchestratorStore } from './ports.js';
+import type { FanOut, LanguagePort, OrchestratorStore } from './ports.js';
 
 const now = () => new Date('2026-12-20T12:00:00.000Z');
 const stamp = () => now().toISOString();
@@ -225,7 +230,13 @@ afterEach(async () => {
 });
 
 const setUp = (
-  options: { results?: IndexerResult[]; pick?: PickStep; vpn?: boolean; failing?: boolean } = {},
+  options: {
+    results?: IndexerResult[];
+    pick?: PickStep;
+    vpn?: boolean;
+    failing?: boolean;
+    language?: LanguagePort;
+  } = {},
 ) => {
   const store = new MemoryStore();
   const client = new FakeDownloadClient();
@@ -260,6 +271,7 @@ const setUp = (
       category: (mediaType) => `arrhub-${mediaType}s`,
     },
     pick: options.pick ?? rulePick(),
+    ...(options.language && { language: options.language }),
     events: { publish: (event) => events.push(event) },
     now,
   });
@@ -595,6 +607,89 @@ describe('the indexer order', () => {
       'general Bluray-1080p',
       'general WEBDL-1080p',
       'nyaa WEBDL-1080p',
+    ]);
+  });
+});
+
+describe('the language hooks', () => {
+  /** A gate whose one stage reads the audio from the release name. */
+  const gateSaying = (says: Record<string, [string, number]>): LanguagePort => {
+    const verdicts = new Map<string, LanguageVerdict>();
+    const stage: LanguageStagePlugin = {
+      id: 'release_name',
+      costTier: 0,
+      evaluate: (release) => {
+        const said = says[release.releaseName];
+        if (!said) return Promise.resolve(undefined);
+        const [audio, confidence] = said;
+        const languages = [LanguageCodeSchema.parse(audio)];
+        return Promise.resolve({
+          signal: {
+            stage: 'release_name',
+            audioLanguages: languages,
+            subtitleLanguages: [],
+            confidence,
+            reasons: ['the name'],
+            checkedAt: stamp(),
+          },
+        });
+      },
+    };
+    const store = {
+      getVerdict: (id: string) => verdicts.get(id),
+      saveVerdict: (id: string, verdict: LanguageVerdict) => Boolean(verdicts.set(id, verdict)),
+    };
+    return new LanguageGate(languagePipelines({ stages: [stage], store, now }));
+  };
+
+  it('rejects the wrong language in an interactive search, with the reason', async () => {
+    const language = gateSaying({
+      'Heat.1995.1080p.BluRay-GRP': ['ja', 0.9],
+      'Heat.1995.1080p.WEB-DL-GRP': ['en', 0.9],
+    });
+    const { store, orchestrator } = setUp({ language });
+    const title = store.addFilm({ languagePreference: 'english_required' });
+    const { id } = orchestrator.startInteractive({ titleId: title.id });
+    const search = await settle(orchestrator, id);
+    const name = (releaseId: string) =>
+      store.releaseRows.find((r) => r.id === releaseId)?.releaseName;
+    expect(search?.entries.map((e) => name(e.releaseId))).toEqual(['Heat.1995.1080p.WEB-DL-GRP']);
+    expect(search?.rejected).toContainEqual(
+      expect.objectContaining({
+        code: 'language',
+        reason: 'Japanese audio and no subtitles known (90% sure): not English required',
+      }),
+    );
+    expect(search?.releases.find((r) => r.id === search.entries[0]?.releaseId)).toMatchObject({
+      languageMatch: 'match',
+    });
+  });
+
+  it('grabs a sure pick and records its verdict', async () => {
+    const language = gateSaying({ 'Heat.1995.1080p.BluRay-GRP': ['en', 0.9] });
+    const { store, client, orchestrator } = setUp({ language });
+    const title = store.addFilm({ languagePreference: 'english_required' });
+    const result = await orchestrator.automatic({ titleId: title.id });
+    expect(result.outcome).toBe('grabbed');
+    expect(adds(client)).toHaveLength(1);
+    expect(store.pickRows[0]?.verdict?.audioLanguages).toEqual(['en']);
+  });
+
+  it('holds an unsure pick for Needs attention', async () => {
+    const language = gateSaying({ 'Heat.1995.1080p.BluRay-GRP': ['en', 0.5] });
+    const { store, client, orchestrator } = setUp({ language });
+    const title = store.addFilm({ languagePreference: 'english_required' });
+    const result = await orchestrator.automatic({ titleId: title.id });
+    expect(result.outcome).toBe('needs_attention');
+    expect(adds(client)).toEqual([]);
+    const picked = store.releaseRows.find((r) => r.releaseName === 'Heat.1995.1080p.BluRay-GRP');
+    expect(store.attentionRows).toEqual([
+      expect.objectContaining({
+        kind: 'low_confidence',
+        confidence: 0.5,
+        releaseId: picked?.id,
+        verdict: expect.objectContaining({ confidence: 0.5 }) as LanguageVerdict,
+      }),
     ]);
   });
 });

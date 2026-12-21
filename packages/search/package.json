@@ -21,6 +21,7 @@
     "test": "vitest run --root ../.. --project @arrhub/search"
   },
   "dependencies": {
-    "@arrhub/contracts": "workspace:*"
+    "@arrhub/contracts": "workspace:*",
+    "@arrhub/language": "workspace:*"
   }
 }
