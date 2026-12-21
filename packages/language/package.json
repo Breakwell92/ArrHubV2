@@ -24,6 +24,7 @@
   "dependencies": {
     "@arrhub/ai": "workspace:*",
     "@arrhub/contracts": "workspace:*",
+    "@arrhub/media-files": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

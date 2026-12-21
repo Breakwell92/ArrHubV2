@@ -24,3 +24,4 @@ export type {
 export * from './stages/name/index.js';
 export * from './stages/ai/index.js';
 export * from './stages/filelist/index.js';
+export * from './stages/postcheck/index.js';

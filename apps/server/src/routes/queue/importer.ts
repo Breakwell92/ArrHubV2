@@ -6,10 +6,12 @@ import { OrchestratorError } from '@arrhub/search';
 import { z } from 'zod';
 import type { FeatureContext } from '../../app/feature.js';
 import { orchestratorOf } from '../search/orchestrator.js';
+import { createLanguageCheck } from './language-check.js';
+import type { LanguageCheckOptions } from './language-check.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    /** In phase 2 the language engine plugs its stage 5 in with `importer.useHook`. */
+    /** Runs the language engine's stage 5 on each import, before anything reaches the library. */
     importer: Importer;
   }
 }
@@ -25,10 +27,14 @@ const ImporterSettingsSchema = z.looseObject({
   mediaFolders: SettingsSchema.shape.mediaFolders.optional(),
 });
 
-/** The server's importer. `deps` is for tests. */
+/**
+ * The server's importer, with the language engine's post-download check as its hook. `deps` and
+ * `languageCheck` are for tests.
+ */
 export const createImporter = (
   context: FeatureContext,
   deps: Partial<ImporterDeps> = {},
+  languageCheck: LanguageCheckOptions = {},
 ): Importer => {
   const { database, registry, events, config, log } = context;
   const general = () => database.settings.get(generalSettingsKey, ImporterSettingsSchema) ?? {};
@@ -55,6 +61,7 @@ export const createImporter = (
       }
     },
     log: log.child({ part: 'importer' }),
+    hook: createLanguageCheck(context, languageCheck),
     ...deps,
   });
 };
