@@ -6,6 +6,7 @@ import { indexerRoutes } from './indexers.js';
 import { languageRoutes } from './language.js';
 import { calendarRoutes, libraryRoutes } from './library.js';
 import { metadataRoutes } from './metadata.js';
+import { migrateRoutes } from './migrate.js';
 import { deviceRoutes, pairingRoutes } from './pairing.js';
 import { qualityRoutes } from './quality.js';
 import { blocklistRoutes, historyRoutes, queueRoutes } from './queue.js';
@@ -33,5 +34,6 @@ export const routes = {
   settings: settingsRoutes,
   system: systemRoutes,
   events: eventRoutes,
+  migrate: migrateRoutes,
 };
 export type Routes = typeof routes;

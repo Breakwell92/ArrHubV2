@@ -68,6 +68,7 @@ const preview: ArrImportPreview = {
   indexers: [],
   qualityProfiles: [{ name: 'HD-1080p', action: 'add' }],
   mediaFolders: [{ name: '/media/films', mediaType: 'film', action: 'add' }],
+  files: [],
 };
 
 const fill = async (wrapper: Awaited<ReturnType<typeof openApp>>['wrapper']) => {
@@ -81,8 +82,11 @@ const fill = async (wrapper: Awaited<ReturnType<typeof openApp>>['wrapper']) => 
 
 it('does a dry run first, and imports only after showing what would come over', async () => {
   const dryRun = vi.spyOn(arrImportApi, 'dryRun').mockResolvedValue(preview);
+  const zero = { titles: 0, indexers: 0, qualityProfiles: 0, mediaFolders: 0, files: 0 };
   const run = vi.spyOn(arrImportApi, 'run').mockResolvedValue({
-    added: { titles: 1, indexers: 0, qualityProfiles: 1, mediaFolders: 1 },
+    added: { ...zero, titles: 1, qualityProfiles: 1, mediaFolders: 1 },
+    updated: zero,
+    failed: [{ name: 'Arrival', action: 'skip', reason: 'No such film' }],
   });
   const { wrapper } = await openApp('/settings/import');
   expect(wrapper.text()).toContain('never changes them');
@@ -90,10 +94,14 @@ it('does a dry run first, and imports only after showing what would come over', 
   await fill(wrapper);
   await wrapper.get('form').trigger('submit');
   await waitFor(() => wrapper.find('[data-testid="import-preview"]').exists());
-  expect(dryRun).toHaveBeenCalledWith([
-    { app: 'radarr', baseUrl: 'http://192.168.1.10:7878', apiKey: 'key' },
-    { app: 'sonarr', baseUrl: 'http://192.168.1.10:8989', apiKey: 'key' },
-  ]);
+  expect(dryRun).toHaveBeenCalledWith({
+    connections: [
+      { app: 'radarr', baseUrl: 'http://192.168.1.10:7878', apiKey: 'key' },
+      { app: 'sonarr', baseUrl: 'http://192.168.1.10:8989', apiKey: 'key' },
+    ],
+    folderMappings: [],
+    recordFiles: true,
+  });
   const shown = wrapper.get('[data-testid="import-preview"]').text();
   expect(shown).toContain('Dune: Part Two (2024)');
   expect(shown).toContain('Arrival (2016): Already in the library');
@@ -104,7 +112,8 @@ it('does a dry run first, and imports only after showing what would come over', 
     .find((button) => button.text() === 'Import 3 things');
   await importButton?.trigger('click');
   await waitFor(() => run.mock.calls.length > 0);
-  await waitFor(() => wrapper.text().includes('1 titles, 0 indexers'));
+  await waitFor(() => wrapper.text().includes('Added 1 titles, 0 indexers'));
+  expect(wrapper.get('[data-testid="import-failed"]').text()).toBe('Arrival: No such film');
 });
 
 it('forgets the dry run when an app changes', async () => {
@@ -117,11 +126,33 @@ it('forgets the dry run when an app changes', async () => {
   await waitFor(() => !wrapper.find('[data-testid="import-preview"]').exists());
 });
 
-it('says so while the server cannot import', async () => {
+it('sends the folder mappings and whether to record files', async () => {
+  const dryRun = vi.spyOn(arrImportApi, 'dryRun').mockResolvedValue(preview);
+  const { wrapper } = await openApp('/settings/import');
+  await fill(wrapper);
+  const add = wrapper.findAll('button').find((button) => button.text() === 'Add a path');
+  await add?.trigger('click');
+  await wrapper.get('[aria-label="Path in the apps 1"]').setValue('/data/media');
+  await wrapper.get('[aria-label="Path on this server 1"]').setValue(' /media ');
+  await wrapper.get('#import-files').trigger('click');
+  await wrapper.get('form').trigger('submit');
+  await waitFor(() => dryRun.mock.calls.length > 0);
+  expect(dryRun.mock.calls[0]?.[0]).toMatchObject({
+    folderMappings: [{ from: '/data/media', to: '/media' }],
+    recordFiles: false,
+  });
+});
+
+it('reads the mock server, and shows an app it could not read', async () => {
   const { wrapper } = await openApp('/settings/import');
   await wrapper.get('form').trigger('submit');
   expect(wrapper.text()).toContain('Give an http or https address');
   await fill(wrapper);
+  await wrapper.get('#import-sonarr-key').setValue('wrong');
   await wrapper.get('form').trigger('submit');
-  await waitFor(() => wrapper.text().includes("can't import from Radarr, Sonarr or Prowlarr yet"));
+  await waitFor(() => wrapper.find('[data-testid="import-preview"]').exists());
+  const shown = wrapper.get('[data-testid="import-preview"]').text();
+  expect(shown).toContain('Paddington in Peru (2024)');
+  expect(shown).toContain('Sonarr:The API key was refused');
+  expect(shown).toContain('Some apps could not be read');
 });

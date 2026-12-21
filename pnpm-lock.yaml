@@ -266,6 +266,9 @@ importers:
       '@arrhub/metadata-tmdb':
         specifier: workspace:*
         version: link:../../packages/metadata-tmdb
+      '@arrhub/migrate-arr':
+        specifier: workspace:*
+        version: link:../../packages/migrate-arr
       '@arrhub/search':
         specifier: workspace:*
         version: link:../../packages/search
@@ -528,6 +531,12 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@arrhub/search':
+        specifier: workspace:*
+        version: link:../search
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/parser:
     dependencies:
