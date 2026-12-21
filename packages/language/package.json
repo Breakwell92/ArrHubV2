@@ -22,5 +22,8 @@
   },
   "dependencies": {
     "@arrhub/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@arrhub/db": "workspace:*"
   }
 }

@@ -459,6 +459,10 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+    devDependencies:
+      '@arrhub/db':
+        specifier: workspace:*
+        version: link:../db
 
   packages/mcp:
     dependencies:

@@ -1,2 +1,17 @@
 // Language engine: five stages, verdicts and reputation.
-export {};
+export { defaultConfidenceThreshold, LanguagePipeline } from './pipeline/pipeline.js';
+export type {
+  JudgeContext,
+  LanguageExplanation,
+  LanguagePipelineOptions,
+  VerdictStore,
+} from './pipeline/pipeline.js';
+export { decide } from './preference-match/decision.js';
+export type {
+  DecisionOptions,
+  LanguageAction,
+  LanguageDecision,
+} from './preference-match/decision.js';
+export { matchesPreference } from './preference-match/preference-match.js';
+export type { PreferenceMatch, VerdictLanguages } from './preference-match/preference-match.js';
+export { disagreeingStages, mergeSignals } from './verdict/merge.js';
