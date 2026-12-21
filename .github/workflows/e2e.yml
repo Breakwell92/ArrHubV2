@@ -2,11 +2,10 @@
 # and the web UI at phone size. See e2e/compose.yaml.
 name: End to end
 
+# Run by hand from the Actions tab for now. It has never run on GitHub yet, and the account's
+# free Actions minutes are limited, so it doesn't run on every pull request until it has passed.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
