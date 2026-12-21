@@ -13,6 +13,11 @@ export const screenLinks = {
   }),
   play: (fileId: MediaFileId) => `/play/${fileId}`,
   download: (fileId: MediaFileId) => `/download/${fileId}`,
+  /** `name`, such as "Severance Season 2", heads the screen. */
+  downloadSeason: (seasonId: SeasonId, name: string) => ({
+    path: `/download/seasons/${seasonId}`,
+    query: { name },
+  }),
 };
 
 /**
