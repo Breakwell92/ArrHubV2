@@ -326,3 +326,39 @@ it.each([
 ])('gives numbers the contract allows for %s', (name) => {
   expect(ParsedReleaseSchema.safeParse(parse(name)).error).toBeUndefined();
 });
+
+it.each([
+  ['[Kawaiika-Raws] (2019) Shingeki no Kyojin S3, Part 2 [BDRip 1920x1080 HEVC FLAC]', 2],
+  ['[KaiDubs] Attack on Titan - S04 - The Final Season - Part 1 - [720p] [English Dub]', 1],
+  ['[Anime Time] Bleach: Thousand-Year Blood War (Cour 4) Episodes 41-50 [1080p] [Batch]', 4],
+  ['[Erai-raws] Yozakura-san Chi no Daisakusen 2nd Season Part 2 - 11 [720p]', 2],
+  ['[AL] Series.Title.S04E17-28.Part.2.German.DL.DTS.1080p.BluRay.x264-Pudding', 2],
+  ['[SubsPlease] Shingeki no Kyojin - The Final Season Part 2 - 05 (1080p)', 2],
+  ['[Group] Mushoku Tensei 2nd Cour - 03 [1080p]', 2],
+  ['[Group] Title Part II - 03 [1080p]', 2],
+])('reads the part of the season in %s', (name, part) => {
+  expect(parse(name).part).toBe(part);
+});
+
+it('reads no part from a note after the numbers, or from a name without one', () => {
+  const arc =
+    '[EMBER] Jujutsu Kaisen S03E11 [1080p] (Jujutsu Kaisen: Shimetsu Kaiyuu Zenpen | The Culling Game Part 1)';
+  expect(parse(arc).part).toBeUndefined();
+  expect(parse('[SubsPlease] Sousou no Frieren - 28 (1080p)').part).toBeUndefined();
+  expect(parse('[Group] Title Party - 03 [1080p]').part).toBeUndefined();
+});
+
+it('reads the episode after a cour, as after a part', () => {
+  expect(parse('[Group] Dr. Stone S3 Cour 2 - 05 [1080p]')).toMatchObject({
+    title: 'Dr. Stone',
+    seasons: [3],
+    absoluteEpisodes: [5],
+    complete: false,
+    part: 2,
+  });
+  expect(parse('[Group] Dr. Stone S3 Cour 2 [1080p]')).toMatchObject({
+    seasons: [3],
+    complete: false,
+    part: 2,
+  });
+});

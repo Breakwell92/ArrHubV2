@@ -14,7 +14,7 @@ export {
   placed,
 } from './library.js';
 export type { AnimeEpisodes, AnimeNumbering } from './library.js';
-export { animeNumbers, matchAnimeRelease, selectAnimeFiles } from './match.js';
+export { animeNumbers, matchAnimeRelease, selectAnimeFiles } from './matcher/match.js';
 export { defaultAnimeNaming } from './naming.js';
 export { buildAnimeQueries } from './queries.js';
 export {

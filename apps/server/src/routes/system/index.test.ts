@@ -2,11 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SystemStatusSchema } from '@arrhub/contracts';
-import type { SystemStatus } from '@arrhub/contracts';
+import type { AiStatus, CallOptions, SystemStatus } from '@arrhub/contracts';
+import { FakeAiClient } from '@arrhub/contracts/fakes';
+import type { Database } from '@arrhub/db';
 import { ProbeMissingError } from '@arrhub/media-files';
 import type { ProbeRunner } from '@arrhub/media-files';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Feature } from '../../app/feature.js';
+import type { Registry } from '../../registry/registry.js';
 import { asAdmin, createTestApp } from '../../testing/app.js';
 import settingsFeature from '../settings/index.js';
 import { createSystemFeature } from './index.js';
@@ -36,13 +39,54 @@ const fakeRun = () => {
 };
 
 const start = async (features: Record<string, Feature>, dataDir: string) => {
-  const server = await createTestApp({ config: { dataDir }, features });
+  let registry: Registry | undefined;
+  const server = await createTestApp({
+    config: { dataDir },
+    features: {
+      ...features,
+      system: (context) => {
+        registry = context.registry;
+        return features.system?.(context);
+      },
+    },
+  });
   cleanups.push(() => server.app.close());
+  if (!registry) throw new Error('the feature did not load');
   const get = async () => {
     const response = await server.app.inject({ url: '/api/system/status', headers: asAdmin });
     return { status: response.statusCode, body: response.json<SystemStatus>() };
   };
-  return { ...server, get };
+  return { ...server, registry, get };
+};
+
+/** Answers `getStatus` with one status, no matter what the answer would be. */
+class StatusAiClient extends FakeAiClient {
+  constructor(private readonly status: AiStatus) {
+    super();
+  }
+
+  override getStatus(options?: CallOptions): Promise<AiStatus> {
+    return this.respond('getStatus', [], options, () => this.status);
+  }
+}
+
+const statusCalls = (client: FakeAiClient) =>
+  client.calls.filter((call) => call.method === 'getStatus');
+
+/** Saves the general AI settings, with the endpoints given. */
+const saveAi = (database: Database, endpoints: object) =>
+  database.ai.save({
+    fallback: 'none',
+    timeoutSeconds: 30,
+    autoGrab: 'when_confident',
+    autoPickClosest: true,
+    ...endpoints,
+  });
+
+const localEndpoint = {
+  protocol: 'openai',
+  baseUrl: 'http://localhost:8000/v1',
+  model: 'local-model',
 };
 
 describe('system status', () => {
@@ -179,6 +223,132 @@ describe('the Tailscale check', () => {
       ok: false,
       message: 'https://media.example.ts.net answered 502',
     });
+  });
+});
+
+describe('AI status', () => {
+  const startSystem = async (options: Parameters<typeof createSystemFeature>[0] = {}) =>
+    start(
+      {
+        system: createSystemFeature({
+          version: '2.0.0',
+          tools: { run: fakeRun().run },
+          ...options,
+        }),
+      },
+      await tempFolder(),
+    );
+
+  it('says no model is set up when there is no AI client', async () => {
+    const { get } = await startSystem();
+    expect((await get()).body.ai).toEqual({ inUse: 'none', message: 'No model is set up' });
+  });
+
+  it('says the local model is in use when the client answers locally', async () => {
+    const { registry, get } = await startSystem();
+    registry.ai = new FakeAiClient(() => ({ ok: true }));
+    expect((await get()).body.ai).toEqual({ inUse: 'local' });
+  });
+
+  it('says the fallback is in use when the client answers from the frontier with a local model saved', async () => {
+    const { database, registry, get } = await startSystem();
+    saveAi(database, { local: localEndpoint });
+    registry.ai = new StatusAiClient({
+      reachable: true,
+      endpoint: 'frontier',
+      model: 'frontier-model',
+    });
+    expect((await get()).body.ai).toEqual({
+      inUse: 'frontier',
+      message: 'The local model did not answer, so the fallback model is in use',
+    });
+  });
+
+  it('says no local model is set up when the client answers from the frontier without one saved', async () => {
+    const { registry, get } = await startSystem();
+    registry.ai = new StatusAiClient({
+      reachable: true,
+      endpoint: 'frontier',
+      model: 'frontier-model',
+    });
+    expect((await get()).body.ai).toEqual({
+      inUse: 'frontier',
+      message: 'No local model is set up',
+    });
+  });
+
+  it('passes the reason through when the client is not reachable', async () => {
+    const { registry, get } = await startSystem();
+    registry.ai = new StatusAiClient({
+      reachable: false,
+      reason: 'the local model is not running',
+    });
+    expect((await get()).body.ai).toEqual({
+      inUse: 'none',
+      message: 'the local model is not running',
+    });
+  });
+
+  it('keeps one check for a minute, then checks again', async () => {
+    let now = 0;
+    const { registry, get } = await startSystem({ now: () => now });
+    const client = new FakeAiClient(() => ({ ok: true }));
+    registry.ai = client;
+    await get();
+    now = 59_999;
+    await get();
+    expect(statusCalls(client)).toHaveLength(1);
+    now = 60_000;
+    await get();
+    expect(statusCalls(client)).toHaveLength(2);
+  });
+
+  it('drops the cached check when the client is replaced', async () => {
+    const { registry, get } = await startSystem();
+    const first = new FakeAiClient(() => ({ ok: true }));
+    registry.ai = first;
+    await get();
+    const second = new FakeAiClient(() => ({ ok: true }));
+    registry.ai = second;
+    await get();
+    expect(statusCalls(first)).toHaveLength(1);
+    expect(statusCalls(second)).toHaveLength(1);
+  });
+
+  it('shares one check between requests that arrive together', async () => {
+    const { registry, get } = await startSystem();
+    let release: ((status: AiStatus) => void) | undefined;
+    const pending = new Promise<AiStatus>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    registry.ai = {
+      complete: () => Promise.reject(new Error('not used')),
+      getStatus: () => {
+        calls += 1;
+        return pending;
+      },
+    };
+    const requests = [get(), get(), get()];
+    // The check has started by the time the requests have gone through the app.
+    await expect.poll(() => calls).toBe(1);
+    release?.({ reachable: true, endpoint: 'local', model: 'local-model' });
+    for (const { body } of await Promise.all(requests)) expect(body.ai).toEqual({ inUse: 'local' });
+    expect(calls).toBe(1);
+  });
+
+  it('says the check did not finish when it fails, and tries again', async () => {
+    const { registry, get } = await startSystem();
+    const client = new FakeAiClient(() => ({ ok: true }));
+    client.fail('getStatus', new Error('connection refused'));
+    registry.ai = client;
+    expect((await get()).body.ai).toEqual({
+      inUse: 'none',
+      message: 'The AI check did not finish',
+    });
+    client.recover('getStatus');
+    expect((await get()).body.ai).toEqual({ inUse: 'local' });
+    expect(statusCalls(client)).toHaveLength(2);
   });
 });
 

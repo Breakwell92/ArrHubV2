@@ -8,8 +8,10 @@ import type {
 } from '@arrhub/contracts';
 import { findReleaseEpisodes, matchSeriesTitle, selectEpisodeFiles } from '@arrhub/media-series';
 import { animeReleaseParser } from '@arrhub/parser';
-import { placeEpisodes } from './mapping/mapping.js';
-import type { AnimeMapping, MappedAnime } from './mapping/mapping.js';
+import { placeEpisodes } from '../mapping/mapping.js';
+import type { AnimeMapping, MappedAnime } from '../mapping/mapping.js';
+import { courOf, isLaterEntry } from './cours.js';
+import { itemTitles, partNamed, releaseTitles, startsTitle, withoutPart } from './titles.js';
 
 type Numbers = Pick<
   ParsedRelease,
@@ -125,9 +127,8 @@ const ordinal = (number: number) => {
  */
 const withSeason = (release: ParsedRelease): ParsedRelease => {
   const [season] = release.seasons;
-  const titles = [release.title, ...release.alternativeTitles].filter((name) => name !== undefined);
   if (season === undefined || season < 2 || release.seasons.length > 1) return release;
-  const named = titles.flatMap((title) => [
+  const named = releaseTitles(release).flatMap((title) => [
     `${title} ${ordinal(season)} Season`,
     `${title} Season ${String(season)}`,
     `${title} S${String(season)}`,
@@ -141,8 +142,69 @@ const mappedFor = (item: LibraryItem, mapping: AnimeMapping | undefined) =>
   mapping?.forAniList(item.title.externalIds.anilist);
 
 /**
+ * Whether the anime comes after another entry of the same show, so that a release may name it by
+ * the show's title and a season or cour: by the mapping's TVDB places, else by the simple offset.
+ */
+const isLater = (item: LibraryItem, mapping?: AnimeMapping, mapped?: MappedAnime) =>
+  mapping && mapped
+    ? isLaterEntry(mapping, mapped)
+    : item.episodes.some(
+        (episode) =>
+          episode.seasonNumber >= 2 ||
+          (episode.absoluteNumber !== undefined && episode.absoluteNumber > episode.episodeNumber),
+      );
+
+/**
+ * What the release's part says about the anime: `false` when it names another part, else whether
+ * no other season of the show has a part with that number. Undefined when it names no part, or
+ * the anime is its season's only entry, which can hold several cours.
+ */
+function partFits(
+  part: number | undefined,
+  item: LibraryItem,
+  mapping?: AnimeMapping,
+  mapped?: MappedAnime,
+): { onlyOne: boolean } | false | undefined {
+  if (part === undefined) return undefined;
+  if (mapping && mapped) {
+    const place = courOf(mapping, mapped);
+    if (!place || place.cours < 2) return undefined;
+    return place.cour === part && { onlyOne: place.onlyCourWithNumber };
+  }
+  // Without the mapping, AniList's titles name every part after the first.
+  return part === (partNamed(itemTitles(item)) ?? 1) && { onlyOne: false };
+}
+
+/**
+ * A release that names the anime only by the start of its title, as "Attack on Titan - S04E05"
+ * names Attack on Titan's Final Season, must also say which of the show's entries it is for: a
+ * season the anime holds, a part only it has, or absolute numbers it holds.
+ */
+function placesEntry(
+  release: ParsedRelease,
+  item: LibraryItem,
+  part: { onlyOne: boolean } | false | undefined,
+): boolean {
+  const { seasons, absoluteEpisodes } = release;
+  const [season] = seasons;
+  if (season !== undefined && seasons.length === 1) {
+    return item.episodes.some((episode) => episode.seasonNumber === season);
+  }
+  if (part !== false && part?.onlyOne === true) return true;
+  return (
+    seasons.length === 0 &&
+    absoluteEpisodes.length > 0 &&
+    absoluteEpisodes.every((number) =>
+      item.episodes.some((episode) => episode.absoluteNumber === number),
+    )
+  );
+}
+
+/**
  * A release is for the anime when it names it, by any of its AniList titles, and holds episodes
- * the library knows, read with the community mapping when there is one. A batch matches each
+ * the library knows, read with the community mapping when there is one. A later entry of a show
+ * can also be named by the show's title, with a season, part or numbers that place it there. A
+ * release that names another part of the anime's season is turned down. A batch matches each
  * episode it holds. Reasons name only what the release says.
  */
 export function matchAnimeRelease(
@@ -150,15 +212,32 @@ export function matchAnimeRelease(
   item: LibraryItem,
   mapping?: AnimeMapping,
 ): ReleaseMatch {
-  if (matchSeriesTitle(withSeason(release), item) !== undefined) {
-    // The reason names the titles as the release gives them.
-    const reason = matchSeriesTitle(release, item) ?? 'a different title';
-    return { matches: false, reason };
-  }
+  const mapped = mappedFor(item, mapping);
+  const titles = releaseTitles(release);
+  // "The Final Season Part 2" is also tried as "The Final Season", which the part then checks.
+  const withoutParts = titles.flatMap((title) => withoutPart(title) ?? []);
+  const read = { ...release, alternativeTitles: [...release.alternativeTitles, ...withoutParts] };
+  const named = matchSeriesTitle(withSeason(read), item) === undefined;
+  const fromShow =
+    !named &&
+    isLater(item, mapping, mapped) &&
+    [...titles, ...withoutParts].some((title) =>
+      itemTitles(item).some((own) => startsTitle(title, own)),
+    );
+  // The reason names the titles as the release gives them.
+  const otherTitle = () => matchSeriesTitle(release, item) ?? 'a different title';
+  if (!named && !fromShow) return { matches: false, reason: otherTitle() };
   if (release.special === 'movie' && item.episodes.length > 1) {
     return { matches: false, reason: 'a film, not an episode' };
   }
-  const numbers = animeNumbers(release, item.episodes, mappedFor(item, mapping));
+  const part = partFits(release.part, item, mapping, mapped);
+  if (part === false) {
+    return { matches: false, reason: `a different part: ${String(release.part)}` };
+  }
+  if (fromShow && !placesEntry(release, item, part)) {
+    return { matches: false, reason: otherTitle() };
+  }
+  const numbers = animeNumbers(release, item.episodes, mapped);
   const lookup = findReleaseEpisodes(numbers, item.episodes);
   return lookup.found
     ? { matches: true, episodes: lookup.episodes }

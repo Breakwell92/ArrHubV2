@@ -33,6 +33,8 @@ export const ParsedReleaseSchema = z
     complete: z.boolean(),
     // Only for anime extras. Absent for normal episodes and films.
     special: z.enum(['ova', 'ona', 'special', 'movie']).optional(),
+    // The part or cour of a season the name says it holds, as in "S3 Part 2" or "Cour 4". Anime only.
+    part: z.number().int().min(1).optional(),
     // A corrected release of the same episode, such as 2 for v2.
     version: z.number().int().min(1).optional(),
     quality: z.string().min(1).optional(),

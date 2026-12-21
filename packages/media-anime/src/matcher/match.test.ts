@@ -2,9 +2,9 @@ import type { LibraryItem, ReleaseMatch } from '@arrhub/contracts';
 import { animeReleaseParser } from '@arrhub/parser';
 import { describe, expect, it } from 'vitest';
 import { animeNumbers, matchAnimeRelease, selectAnimeFiles } from './match.js';
-import { animeItem, episode, episodes } from './testing/anime.js';
-import type { AnimeMapping } from './mapping/mapping.js';
-import { fixtureMapping, libraryAnime } from './testing/mapping.js';
+import { animeItem, episode, episodes } from '../testing/anime.js';
+import type { AnimeMapping } from '../mapping/mapping.js';
+import { fixtureMapping, fixtureShows, libraryAnime, libraryEntry } from '../testing/mapping.js';
 
 const frieren = animeItem(
   {
@@ -180,5 +180,103 @@ describe('reading releases with the community mapping', () => {
       ),
     ).toEqual([[[3, 13, 50]], [[3, 14, 51]]]);
     expect(selectAnimeFiles(files, part)).toEqual([]);
+  });
+});
+
+describe('matching a release to the right entry of a show', () => {
+  const mapping = fixtureMapping();
+  const library = (ids: readonly string[], withMapping = true) =>
+    Promise.all(
+      ids.map(async (id) => ({
+        id,
+        item: await libraryEntry(id, withMapping ? mapping : undefined),
+      })),
+    );
+  const { attackOnTitan: aot, bleach, mushokuTensei: mushoku } = fixtureShows;
+
+  /** Each library entry the release matches, with the first and last episode it holds. */
+  const entriesFor = async (name: string, ids: readonly string[], withMapping = true) => {
+    const release = animeReleaseParser.parse(name);
+    const found = [];
+    for (const { id, item } of await library(ids, withMapping)) {
+      const result = matchAnimeRelease(release, item, withMapping ? mapping : undefined);
+      if (!result.matches) continue;
+      const codes = result.episodes.map(
+        (e) => `${String(e.seasonNumber)}x${String(e.episodeNumber)}`,
+      );
+      found.push([id, codes.at(0), codes.at(-1)]);
+    }
+    return found;
+  };
+
+  it("picks the entry the mapping puts at a season the show's title gives", async () => {
+    expect(await entriesFor('[Group] Attack on Titan - S04E05 [1080p]', aot)).toEqual([
+      ['110277', '4x5', '4x5'],
+    ]);
+    expect(await entriesFor('[Group] Shingeki no Kyojin - S04E20 [1080p]', aot)).toEqual([
+      ['131681', '4x20', '4x20'],
+    ]);
+    expect(await entriesFor('[MTBB] Mushoku Tensei S3 - 07 (WEB 1080p)', mushoku)).toEqual([
+      ['178789', '3x7', '3x7'],
+    ]);
+    expect(await entriesFor('[Sokudo] Bleach Thousand-Year Blood War S17E43', bleach)).toEqual([
+      ['185874', '17x43', '17x43'],
+    ]);
+    expect(await entriesFor('[Group] Bleach S17E05 [1080p]', bleach)).toEqual([
+      ['116674', '17x5', '17x5'],
+    ]);
+  });
+
+  it('picks the part a release names, and turns down the other parts', async () => {
+    const name = '[Kawaiika-Raws] (2019) Shingeki no Kyojin S3, Part 2 [BDRip 1920x1080 HEVC FLAC]';
+    expect(await entriesFor(name, aot)).toEqual([['104578', '3x13', '3x22']]);
+    const first =
+      '[KaiDubs] Attack on Titan - S04 - The Final Season - Part 1 - [720p] [English Dub]';
+    expect(await entriesFor(first, aot)).toEqual([['110277', '4x1', '4x16']]);
+    const own = '[SubsPlease] Shingeki no Kyojin - The Final Season Part 2 - 05 (1080p)';
+    expect(await entriesFor(own, aot)).toEqual([['131681', '4x21', '4x21']]);
+    const cour = '[Anime Time] Bleach: Thousand-Year Blood War (Cour 4) Episodes 41-50 [Batch]';
+    expect(await entriesFor(cour, bleach)).toEqual([['185874', '17x41', '17x50']]);
+    const second = '[Group] Mushoku Tensei 2nd Season Part 2 - 03 [1080p]';
+    expect(await entriesFor(second, mushoku)).toEqual([['166873', '2x15', '2x15']]);
+  });
+
+  it('says which part it turned down', async () => {
+    const item = await libraryEntry('99147', mapping);
+    const release = animeReleaseParser.parse('[Group] Shingeki no Kyojin S3, Part 2 [1080p]');
+    expect(held(matchAnimeRelease(release, item, mapping))).toBe('a different part: 2');
+  });
+
+  it('needs a season, a part only one entry has, or known absolute numbers', async () => {
+    // "Bleach - 05" is the first run's episode 5, not the fifth of a later cour.
+    expect(await entriesFor('[Group] Bleach - 05 [1080p]', bleach)).toEqual([
+      ['269', '1x5', '1x5'],
+    ]);
+    // Absolute numbers carry on from the 366 episodes before the Thousand-Year Blood War.
+    expect(await entriesFor('[Group] Bleach - 371 [1080p]', bleach)).toEqual([
+      ['116674', '17x5', '17x5'],
+    ]);
+    // Part 2 is the second cour of seasons 1 and 2, so it doesn't say which one.
+    expect(await entriesFor('[Group] Mushoku Tensei 2nd Cour - 03 [1080p]', mushoku)).toEqual([]);
+  });
+
+  it("doesn't read a separate show as a later cour", () => {
+    const naruto = animeItem(
+      { title: 'Naruto: Shippuuden', externalIds: { anilist: '1735' } },
+      episodes(12, 1),
+    );
+    const release = animeReleaseParser.parse('[Group] Naruto S01E05 [1080p]');
+    expect(held(matchAnimeRelease(release, naruto, mapping))).toBe('a different title: Naruto');
+  });
+
+  it('uses the titles and simple offset without the mapping', async () => {
+    // Numbered by its prequels, the Final Season is season 5, and Part 2 names its part.
+    expect(await entriesFor('[Group] Attack on Titan - S05E05 [1080p]', aot, false)).toEqual([
+      ['110277', '5x5', '5x5'],
+    ]);
+    const part = '[Group] Shingeki no Kyojin S3, Part 2 [1080p]';
+    expect(await entriesFor(part, aot, false)).toEqual([]);
+    const own = '[SubsPlease] Shingeki no Kyojin - The Final Season Part 2 - 05 (1080p)';
+    expect(await entriesFor(own, aot, false)).toEqual([['131681', '6x5', '6x5']]);
   });
 });
