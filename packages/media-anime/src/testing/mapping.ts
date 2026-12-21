@@ -108,3 +108,41 @@ export async function libraryAnime(
   );
   return item;
 }
+
+/** English titles in AniList's style for the entries above, beside their romaji titles. */
+const englishTitles: Record<string, string> = {
+  '16498': 'Attack on Titan',
+  '20958': 'Attack on Titan Season 2',
+  '99147': 'Attack on Titan Season 3',
+  '104578': 'Attack on Titan Season 3 Part 2',
+  '110277': 'Attack on Titan Final Season',
+  '131681': 'Attack on Titan Final Season Part 2',
+  '108465': 'Mushoku Tensei: Jobless Reincarnation',
+  '127720': 'Mushoku Tensei: Jobless Reincarnation Part 2',
+  '146065': 'Mushoku Tensei: Jobless Reincarnation Season 2',
+  '166873': 'Mushoku Tensei: Jobless Reincarnation Season 2 Part 2',
+  '178789': 'Mushoku Tensei: Jobless Reincarnation Season 3',
+  '269': 'Bleach',
+  '116674': 'BLEACH: Thousand-Year Blood War',
+  '159322': 'BLEACH: Thousand-Year Blood War - The Separation',
+  '169755': 'BLEACH: Thousand-Year Blood War - The Conflict',
+  '185874': 'BLEACH: Thousand-Year Blood War - The Calamity',
+  '154587': "Frieren: Beyond Journey's End",
+  '182255': "Frieren: Beyond Journey's End Season 2",
+};
+
+/** AniList ids of the fixture entries, each show's from first to last. */
+export const fixtureShows = {
+  attackOnTitan: ['16498', '20958', '99147', '104578', '110277', '131681'],
+  mushokuTensei: ['108465', '127720', '146065', '166873', '178789'],
+  bleach: ['269', '116674', '159322', '169755', '185874'],
+  onePiece: ['21'],
+  frieren: ['154587', '182255'],
+} as const;
+
+/** A fixture entry as the library stores it, with its romaji and English titles. */
+export const libraryEntry = (id: string, mapping: AnimeMapping | undefined): Promise<LibraryItem> =>
+  libraryAnime(id, mapping, {
+    title: aniListTitle(id).title,
+    alternativeTitles: englishTitles[id] === undefined ? [] : [englishTitles[id]],
+  });

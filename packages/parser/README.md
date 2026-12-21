@@ -35,6 +35,9 @@ animeReleaseParser.parse('[SubsPlease] Sousou no Frieren - 28v2 (1080p) [A1B2C3D
 - **Numbers** are tried from the clearest kind to the vaguest, wherever they are in the name:
   `S01E05`, `S2 - 03`, `S01`, `Episode 5`, `- 12`, `[12]`, then a bare `12`. A season pack, or
   `Batch` or `Complete` without episode numbers, sets `complete`. `12.5` and `00` are specials with no number of their own.
+- **Parts**: `Part 2`, `Cour 4`, `2nd Cour` and `Part II` give `part`, the part of a season the
+  name holds. A part in the notes after the numbers names something else, such as an arc, and is not
+  read. `findPart` reads one from any title.
 - **Titles** come from the text before the numbers, from `[Title]` in Chinese names, and from the
   notes after them: `(Other Title)`, `| Other Title`, and text after the last bracket. Titles in Latin
   letters come first.

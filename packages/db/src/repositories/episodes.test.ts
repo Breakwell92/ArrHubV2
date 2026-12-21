@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openMemoryDatabase } from '../database.js';
 import type { Database } from '../database.js';
+import { EpisodeIdSchema } from '@arrhub/contracts';
 import type { TitleId } from '@arrhub/contracts';
 import { episode, missingTitleId, series, without } from '../testing/fixtures.js';
+
+const missingEpisodeId = EpisodeIdSchema.parse('0b5c3a52-8d0c-4c4e-9f0e-3c6d3f2b1a09');
 
 let database: Database;
 let titleId: TitleId;
@@ -63,6 +66,41 @@ describe('EpisodeRepository', () => {
     const [again] = database.episodes.upsert(titleId, [{ ...episode(1), title: 'Pilot' }]);
     expect(again).toMatchObject({ id: first.id, monitored: false, title: 'Pilot' });
     expect(database.episodes.listByTitle(titleId)).toEqual([again, second]);
+  });
+
+  it('renumbers an episode, keeping its id, monitored flag and files', () => {
+    database.seasons.upsert(titleId, [season(1), season(2)]);
+    const [first] = database.episodes.upsert(titleId, [episode(13, 1)]);
+    if (!first) throw new Error('not added');
+    database.episodes.setMonitored([first.id], false);
+    const file = database.files.create({
+      titleId,
+      episodeIds: [first.id],
+      path: '/media/Show/Show - S01E13.mkv',
+      sizeBytes: 1,
+    });
+    const moved = database.episodes.renumber(first.id, { seasonNumber: 2, episodeNumber: 1 });
+    expect(moved).toMatchObject({
+      id: first.id,
+      seasonNumber: 2,
+      episodeNumber: 1,
+      monitored: false,
+    });
+    expect(moved?.seasonId).toBe(database.seasons.listByTitle(titleId)[1]?.id);
+    expect(database.files.get(file.id)?.episodeIds).toEqual([first.id]);
+    expect(database.episodes.listByTitle(titleId)).toEqual([moved]);
+  });
+
+  it('refuses numbers another episode has, and an episode that does not exist', () => {
+    const [first, second] = database.episodes.upsert(titleId, [episode(1), episode(2)]);
+    if (!first || !second) throw new Error('not added');
+    expect(() =>
+      database.episodes.renumber(first.id, { seasonNumber: 1, episodeNumber: 2 }),
+    ).toThrow();
+    expect(database.episodes.get(first.id)).toEqual(first);
+    expect(
+      database.episodes.renumber(missingEpisodeId, { seasonNumber: 1, episodeNumber: 3 }),
+    ).toBeUndefined();
   });
 
   it('lists by season and episode number', () => {

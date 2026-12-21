@@ -3,7 +3,7 @@ import { buildSeriesPath } from '@arrhub/media-series';
 import type { SeriesNaming } from '@arrhub/media-series';
 import { animeReleaseParser } from '@arrhub/parser';
 import type { AnimeMappingSource } from './mapping/store.js';
-import { matchAnimeRelease, selectAnimeFiles } from './match.js';
+import { matchAnimeRelease, selectAnimeFiles } from './matcher/match.js';
 import { defaultAnimeNaming } from './naming.js';
 import { buildAnimeQueries } from './queries.js';
 
