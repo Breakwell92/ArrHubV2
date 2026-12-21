@@ -27,7 +27,31 @@ const knownImages: readonly { host: string; path: RegExp }[] = [
     // Game covers and screenshots, in IGDB's named sizes.
     path: /^\/igdb\/image\/upload\/t_[a-z_0-9]+\/[\w-]+\.(?:jpe?g|png|webp)$/i,
   },
+  {
+    host: 'coverartarchive.org',
+    // Album covers, by release or release group: an image by its id, or the front cover, in the
+    // archive's sizes. The archive answers with a redirect to the Internet Archive.
+    path: /^\/release(?:-group)?\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\/(?:\d+(?:-(?:250|500|1200))?\.(?:jpe?g|png|webp)|front(?:-(?:250|500|1200))?)$/i,
+  },
 ];
+
+/** The Internet Archive, over https, where the Cover Art Archive keeps its images. */
+const isInternetArchive = (url: URL): boolean =>
+  url.protocol === 'https:' &&
+  !url.port &&
+  !url.username &&
+  !url.password &&
+  (url.hostname === 'archive.org' || url.hostname.endsWith('.archive.org'));
+
+/**
+ * Where a fetch of a known image may be redirected to, or undefined when it may not be. Only the
+ * Cover Art Archive redirects, and only to the Internet Archive. Host names only: an address such as
+ * `127.0.0.1` or `[::1]` never ends in `.archive.org`.
+ */
+export const redirectsOf = (url: URL): ((to: URL) => boolean) | undefined =>
+  url.protocol === 'https:' && url.hostname === 'coverartarchive.org'
+    ? isInternetArchive
+    : undefined;
 
 /**
  * A TMDB image under the configured address, such as `w500/abc.jpg` under

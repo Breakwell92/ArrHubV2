@@ -57,8 +57,30 @@ describe('imagePath', () => {
   });
 
   it.each([
+    'https://coverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433/front-500',
+    'https://coverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433/front',
+    'https://coverartarchive.org/release/30702389-5c67-4438-9ea0-2351c8de0f1d/30730533321-500.jpg',
+    'https://coverartarchive.org/release/30702389-5c67-4438-9ea0-2351c8de0f1d/43287476628.png',
+  ])('accepts the album cover %s', async (cover) => {
+    const { database } = await start();
+    expect(imagePath({ database, config: {} }, cover)).toMatch(/^\/api\/images\/[\w-]{32}$/);
+  });
+
+  it.each([
     undefined,
     'not a url',
+    'http://coverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433/front-500',
+    'https://coverartarchive.org.evil.example/release-group/b1392450-e666-3926-a536-22c65f834433/front',
+    'https://evilcoverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433/front',
+    'https://coverartarchive.org:8443/release-group/b1392450-e666-3926-a536-22c65f834433/front',
+    'https://coverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433/front?x=1',
+    'https://coverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433',
+    'https://coverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433/front-99',
+    'https://coverartarchive.org/release-group/not-an-id/front',
+    'https://coverartarchive.org/release/30702389-5c67-4438-9ea0-2351c8de0f1d/1.svg',
+    'https://coverartarchive.org/release/30702389-5c67-4438-9ea0-2351c8de0f1d/../../a.jpg',
+    'https://coverartarchive.org/artist/30702389-5c67-4438-9ea0-2351c8de0f1d/front',
+    'https://archive.org/download/mbid-30702389-5c67-4438-9ea0-2351c8de0f1d/a.jpg',
     'https://images.igdb.com/igdb/image/upload/t_cover_big/../a.jpg',
     'https://images.igdb.com/other/a.jpg',
     'http://image.tmdb.org/t/p/w500/a.jpg',
@@ -93,6 +115,33 @@ describe('GET /api/images/:imageId', () => {
     expect(fetch.mock.calls[0]?.[0].href).toBe(poster);
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error' });
     expect(stored()).toEqual([`${path.split('/').at(-1) ?? ''}.png`]);
+  });
+
+  it('serves an album cover through the Internet Archive redirects', async () => {
+    const group = 'b1392450-e666-3926-a536-22c65f834433';
+    const cover = `https://coverartarchive.org/release-group/${group}/front-500`;
+    const archive = `https://archive.org/download/mbid-${group}/index.png`;
+    const mirror = `https://ia800505.us.archive.org/3/items/mbid-${group}/index.png`;
+    const answers = [archive, mirror].map(
+      (location) => () => new Response(null, { status: 302, headers: { location } }),
+    );
+    const { database, fetch, get } = await start(() => (answers.shift() ?? (() => image(png)))());
+    const response = await get(imagePath({ database, config: {} }, cover) ?? '');
+    expect(response.statusCode).toBe(200);
+    expect(response.rawPayload.equals(png)).toBe(true);
+    expect(fetch.mock.calls.map(([url]) => url.href)).toEqual([cover, archive, mirror]);
+  });
+
+  it('refuses an album cover redirected anywhere else', async () => {
+    const cover =
+      'https://coverartarchive.org/release-group/b1392450-e666-3926-a536-22c65f834433/front-500';
+    const { database, fetch, get, stored } = await start(
+      () => new Response(null, { status: 302, headers: { location: 'https://127.0.0.1/a.png' } }),
+    );
+    const response = await get(imagePath({ database, config: {} }, cover) ?? '');
+    expect(response.statusCode).toBe(404);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(stored()).toEqual([]);
   });
 
   it('answers 404 for an id it never handed out, without fetching', async () => {
