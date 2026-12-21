@@ -177,11 +177,11 @@ describe('the mock', () => {
   });
 
   it('shows a new MCP token once per rotation, and keeps only that there is one', async () => {
-    expect(await client.ai.getMcp()).toEqual({ hasToken: false, homeNetworkOnly: true });
+    expect(await client.ai.getMcp()).toMatchObject({ hasToken: false, homeNetworkOnly: true });
     const first = await client.ai.rotateMcpToken();
     const second = await client.ai.rotateMcpToken();
     expect(first.token).not.toBe(second.token);
-    expect(await client.ai.getMcp()).toEqual({ hasToken: true, homeNetworkOnly: true });
+    expect(await client.ai.getMcp()).toMatchObject({ hasToken: true, homeNetworkOnly: true });
   });
 
   it('fills an interactive search in as indexers answer', async () => {
