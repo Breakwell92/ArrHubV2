@@ -65,3 +65,5 @@ All notable changes to `@arrhub/contracts` are documented here.
   library that fails its title's language preference, allowing `search_again`, `keep_anyway` and
   `dismiss`; `languageRoutes.scanLibrary` (`POST /api/language/library-scan`), which scans the
   whole library or one title; and `SystemStatus.libraryScan`, its progress (`LibraryScanStatus`).
+- `ParsedRelease.part` (DEV-410): the part or cour of a season an anime name says it holds, as in
+  "S3, Part 2" or "(Cour 4)", so a release is matched to the right AniList entry. Optional.

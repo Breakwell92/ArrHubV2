@@ -136,6 +136,24 @@ export class EpisodeRepository {
       .run();
   }
 
+  /**
+   * Gives an episode new numbers, keeping its id, so its files and monitored flag stay with it.
+   * Throws when another episode of the title has those numbers. Undefined when there is no such
+   * episode.
+   */
+  renumber(
+    id: EpisodeId,
+    numbers: Pick<Episode, 'seasonNumber' | 'episodeNumber'>,
+  ): Episode | undefined {
+    const { seasonNumber, episodeNumber } = numbers;
+    this.context.db
+      .update(episodes)
+      .set({ seasonNumber, episodeNumber, updatedAt: this.context.now() })
+      .where(eq(episodes.id, id))
+      .run();
+    return this.get(id);
+  }
+
   delete(id: EpisodeId): boolean {
     return this.context.db.delete(episodes).where(eq(episodes.id, id)).run().changes > 0;
   }

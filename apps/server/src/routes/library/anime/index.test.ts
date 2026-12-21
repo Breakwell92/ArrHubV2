@@ -10,12 +10,13 @@ import type {
   Problem,
 } from '@arrhub/contracts';
 import { FakeMetadataProvider } from '@arrhub/contracts/fakes';
+import { AnimeMapping, parseAnimeList, parseFribbList } from '@arrhub/media-anime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Feature, FeatureContext } from '../../../app/feature.js';
 import { asAdmin, createTestApp } from '../../../testing/app.js';
 import library from '../index.js';
 import { mappingJob } from './index.js';
-import { refreshAnime } from './refresh.js';
+import { refreshAnime, storeEpisodes } from './refresh.js';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -248,6 +249,129 @@ describe('refreshing episodes', () => {
     await vi.waitFor(() => {
       expect(database.episodes.listByTitle(anime.id)).toHaveLength(4);
     });
+  });
+});
+
+describe('renumbering episodes', () => {
+  // As below: Frieren's second season placed after episode 3 of season 1.
+  const mapping = AnimeMapping.join(
+    parseAnimeList(
+      '<anime-list><anime anidbid="18886" tvdbid="424536" defaulttvdbseason="1" episodeoffset="3"/></anime-list>',
+    ),
+    parseFribbList([{ anidb_id: 18886, anilist_id: 182255, tvdb_id: 424536 }]),
+  );
+  const stored = (database: Awaited<ReturnType<typeof start>>['database'], id: string) =>
+    database.episodes
+      .listByTitle(id as LibraryTitleDetail['id'])
+      .map((e) => [e.seasonNumber, e.episodeNumber, e.absoluteNumber]);
+  const withFile = async () => {
+    const server = await start();
+    // Added before there was a mapping, so numbered by its prequel: season 2.
+    const anime = await server.added({ externalIds: { anilist: '182255' } });
+    const [first] = anime.episodes;
+    if (!first) throw new Error('no episodes');
+    const file = server.database.files.create({
+      titleId: anime.id,
+      episodeIds: [first.id],
+      path: join(tmpdir(), 'Frieren', 'Season 02', 'Frieren - S02E01.mkv'),
+      sizeBytes: 1,
+    });
+    return { ...server, anime, first, file };
+  };
+
+  it("moves an episode with a file to the mapping's numbers, keeping the file", async () => {
+    const { database, metadata, anime, first, file } = await withFile();
+    await refreshAnime(database, metadata, anime, {}, mapping);
+    expect(stored(database, anime.id)).toEqual([
+      [1, 4, 4],
+      [1, 5, 5],
+    ]);
+    const [moved] = database.episodes.listByTitle(anime.id);
+    expect(moved?.id).toBe(first.id);
+    // The row moved, so the file is linked to the new numbers. It keeps its name on disk.
+    expect(database.files.get(file.id)).toMatchObject({
+      episodeIds: [first.id],
+      path: file.path,
+    });
+    expect(database.seasons.listByTitle(anime.id).map((s) => s.seasonNumber)).toEqual([1]);
+  });
+
+  it('merges the duplicates an earlier refresh left behind', async () => {
+    const { database, metadata, anime, file } = await withFile();
+    // As refreshes did before: new rows, with the old one kept for its file.
+    storeEpisodes(
+      database,
+      anime,
+      {
+        kind: 'episodes',
+        seasons: [{ seasonNumber: 1 }],
+        episodes: [
+          { seasonNumber: 1, episodeNumber: 4, absoluteNumber: 4 },
+          { seasonNumber: 1, episodeNumber: 5, absoluteNumber: 5 },
+        ],
+      },
+      { sameAbsolute: false },
+    );
+    expect(stored(database, anime.id)).toEqual([
+      [1, 4, 4],
+      [1, 5, 5],
+      [2, 1, 4],
+    ]);
+    await refreshAnime(database, metadata, anime, {}, mapping);
+    expect(stored(database, anime.id)).toEqual([
+      [1, 4, 4],
+      [1, 5, 5],
+    ]);
+    const [kept] = database.episodes.listByTitle(anime.id);
+    expect(database.files.get(file.id)?.episodeIds).toEqual([kept?.id]);
+  });
+
+  it('moves a run of episodes along by one, each with its own file', async () => {
+    const { database, added } = await start();
+    const anime = await added();
+    const ids = anime.episodes.map((e) => e.id);
+    for (const [index, id] of ids.entries()) {
+      database.files.create({
+        titleId: anime.id,
+        episodeIds: [id],
+        path: join(tmpdir(), `Frieren - ${String(index + 1)}.mkv`),
+        sizeBytes: 1,
+      });
+    }
+    const shifted = [1, 2, 3].map((n) => ({
+      seasonNumber: 1,
+      episodeNumber: n + 1,
+      absoluteNumber: n,
+    }));
+    storeEpisodes(database, anime, {
+      kind: 'episodes',
+      seasons: [{ seasonNumber: 1 }],
+      episodes: shifted,
+    });
+    expect(stored(database, anime.id)).toEqual([
+      [1, 2, 1],
+      [1, 3, 2],
+      [1, 4, 3],
+    ]);
+    expect(database.episodes.listByTitle(anime.id).map((e) => e.id)).toEqual(ids);
+  });
+
+  it('keeps the old episode beside the new when absolute numbers may name others', async () => {
+    const { database, anime } = await withFile();
+    storeEpisodes(
+      database,
+      anime,
+      {
+        kind: 'episodes',
+        seasons: [{ seasonNumber: 1 }],
+        episodes: [{ seasonNumber: 1, episodeNumber: 4, absoluteNumber: 4 }],
+      },
+      { sameAbsolute: false },
+    );
+    expect(stored(database, anime.id)).toEqual([
+      [1, 4, 4],
+      [2, 1, 4],
+    ]);
   });
 });
 

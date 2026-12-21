@@ -10,6 +10,7 @@ import { findTag, findTitleEnd } from '../common/tags.js';
 import { isYear } from '../common/title.js';
 import { parseAnimeLanguages } from './languages.js';
 import { findDashNumber, findNumbers, type AnimeNumbers } from './numbers.js';
+import { readPart } from './part.js';
 import { findNote, isNote, readNotes, readTitleRegion } from './titles.js';
 
 export const animeReleaseParser: ReleaseParser = {
@@ -50,6 +51,7 @@ export const animeReleaseParser: ReleaseParser = {
         : numbered.absoluteEpisodes;
     const special = readSpecial(name, numbered.seasons);
     const version = numbered.version ?? readVersion(body);
+    const part = readPart(body, rest);
 
     return {
       ...release,
@@ -61,6 +63,7 @@ export const animeReleaseParser: ReleaseParser = {
       ...(year !== undefined && { year }),
       ...(special !== undefined && { special }),
       ...(version !== undefined && { version }),
+      ...(part !== undefined && { part }),
       ...readQuality(words, numbers === undefined ? 'film' : 'series'),
       ...(releaseGroup !== undefined && { releaseGroup }),
       ...(edition !== undefined && { edition }),
