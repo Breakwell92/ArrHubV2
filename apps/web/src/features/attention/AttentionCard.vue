@@ -5,6 +5,7 @@ import {
   BotOffIcon,
   CircleHelpIcon,
   FileXIcon,
+  FolderXIcon,
   HardDriveIcon,
   SearchXIcon,
   ServerCrashIcon,
@@ -12,6 +13,7 @@ import {
   ThumbsUpIcon,
 } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
+import { RouterLink } from 'vue-router';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { formatAgo, formatDateTime } from '@/features/queue/format';
@@ -21,6 +23,7 @@ import {
   failureMessage,
   kindDetails,
   offerViews,
+  settingsLinkOf,
   splitComparison,
   type Tone,
 } from './items';
@@ -48,6 +51,7 @@ const icons = {
   indexer_failing: ServerCrashIcon,
   disk_space_low: HardDriveIcon,
   library_mismatch: FileXIcon,
+  media_folder_missing: FolderXIcon,
 } satisfies Record<AttentionKind, unknown>;
 
 const tones: Record<Tone, string> = {
@@ -59,6 +63,7 @@ const tones: Record<Tone, string> = {
 
 const details = computed(() => kindDetails[props.item.kind]);
 const actions = computed(() => cardActions(props.item));
+const settingsLink = computed(() => settingsLinkOf(props.item));
 const offers = computed(() => offerViews(props.item));
 const text = computed(() =>
   props.item.kind === 'nothing_meets_requirements'
@@ -153,6 +158,9 @@ const offerBusy = computed((): ReleaseId | boolean => {
     </p>
 
     <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" data-testid="actions">
+      <Button v-if="settingsLink" as-child class="h-11 md:h-9" data-action="settings">
+        <RouterLink :to="settingsLink.to">{{ settingsLink.label }}</RouterLink>
+      </Button>
       <Button
         v-for="one in actions"
         :key="one.name"

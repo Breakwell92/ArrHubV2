@@ -1,8 +1,9 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { problemTypes } from '@arrhub/contracts';
 import type { Problem } from '@arrhub/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Config } from '../../config/config.js';
 import { asAdmin, createTestApp } from '../../testing/app.js';
@@ -111,6 +112,11 @@ describe('general settings', () => {
 
   it('refuses a patch that is not valid, and saves none of it', async () => {
     const { send } = await start({ mediaRoots: [films] });
+    // The root is named for films, so it is the film folder from the start.
+    const saved = [{ mediaType: 'film', path: films }];
+    await vi.waitFor(async () => {
+      expect((await send('GET')).body).toMatchObject({ mediaFolders: saved });
+    });
     const refused = await send('PATCH', {
       mediaFolders: [
         { mediaType: 'film', path: join(films, 'hd') },
@@ -133,7 +139,7 @@ describe('general settings', () => {
     expect(errorPaths(badUrl.body)).toEqual(['body.flareSolverrUrl', 'body.seedMinutes']);
     expect((await send('PATCH', { surprise: true })).status).toBe(400);
 
-    expect((await send('GET')).body).toMatchObject({ mediaFolders: [] });
+    expect((await send('GET')).body).toMatchObject({ mediaFolders: saved });
   });
 
   it('counts saved media folders as media roots when none are configured', async () => {
@@ -158,5 +164,114 @@ describe('general settings', () => {
     expect(
       (await send('PATCH', { mediaFolders: [{ mediaType: 'film', path: anime }] })).status,
     ).toBe(200);
+  });
+});
+
+describe('library folders', () => {
+  /** A temporary media root holding these folders. */
+  const mediaRoot = async (...folders: string[]) => {
+    const root = await mkdtemp(join(tmpdir(), 'arrhub-media-root-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    for (const folder of folders) await mkdir(join(root, folder), { recursive: true });
+    return root;
+  };
+
+  const openItems = (server: Awaited<ReturnType<typeof start>>) =>
+    server.database.attention.listOpen().filter(({ kind }) => kind === 'media_folder_missing');
+
+  it('finds a folder for each type in the media roots on start, and asks for nothing', async () => {
+    const root = await mediaRoot('Movies', 'TV Shows', 'Anime', 'Downloads');
+    const server = await start({ mediaRoots: [root] });
+    await server.app.ready();
+    await vi.waitFor(async () => {
+      expect((await server.send('GET')).body).toMatchObject({
+        mediaFolders: [
+          { mediaType: 'film', path: join(root, 'Movies') },
+          { mediaType: 'series', path: join(root, 'TV Shows') },
+          { mediaType: 'anime', path: join(root, 'Anime') },
+        ],
+      });
+    });
+    expect(server.lines.join('\n')).toContain('as the film folder, from the media roots');
+    await vi.waitFor(() => {
+      expect(server.database.attention.listOpen()).toEqual([]);
+    });
+  });
+
+  it('asks in Needs attention for the types it could not find, until they are saved', async () => {
+    const root = await mediaRoot('Movies', 'Series', 'TV');
+    const server = await start({ mediaRoots: [root] });
+    await server.app.ready();
+    await vi.waitFor(() => {
+      expect(openItems(server)).toHaveLength(1);
+    });
+    const [item] = openItems(server);
+    if (!item) throw new Error('no item');
+    expect(item).toMatchObject({
+      kind: 'media_folder_missing',
+      message: expect.stringMatching(
+        /^Choose series and anime folders in Settings > Media folders/u,
+      ) as string,
+      offers: [],
+    });
+    expect(item.titleId).toBeUndefined();
+    expect(server.lines.join('\n')).toContain('Several folders could hold series');
+    const { mediaFolders } = (await server.send('GET')).body as { mediaFolders: object[] };
+    expect(mediaFolders).toEqual([{ mediaType: 'film', path: join(root, 'Movies') }]);
+
+    // One more type saved: the same item, now asking for the other.
+    await server.send('PATCH', {
+      mediaFolders: [...mediaFolders, { mediaType: 'series', path: join(root, 'TV') }],
+    });
+    expect(openItems(server)).toEqual([
+      expect.objectContaining({
+        id: item.id,
+        message: expect.stringMatching(/^Choose an anime folder/u) as string,
+      }),
+    ]);
+    const saved = await server.send('PATCH', {
+      mediaFolders: [
+        ...mediaFolders,
+        { mediaType: 'series', path: join(root, 'TV') },
+        { mediaType: 'anime', path: join(root, 'Anime') },
+      ],
+    });
+    expect(saved.status).toBe(200);
+    expect(openItems(server)).toEqual([]);
+    expect(server.database.attention.get(item.id)).toMatchObject({ resolved: true });
+
+    // Taken away again, it asks again.
+    await server.send('PATCH', { mediaFolders: [] });
+    expect(openItems(server)).toHaveLength(1);
+  });
+
+  it('leaves a saved folder alone, and asks for nothing when every type has one', async () => {
+    const root = await mediaRoot('Movies', 'TV', 'Anime');
+    const server = await start({ mediaRoots: [root] });
+    const own = [
+      { mediaType: 'film', path: join(root, 'Movies', 'HD') },
+      { mediaType: 'series', path: join(root, 'TV') },
+      { mediaType: 'anime', path: join(root, 'Anime') },
+    ];
+    server.database.settings.set('general', { mediaFolders: own });
+    await server.app.ready();
+    // Closing waits for what runs on start.
+    await server.app.close();
+    expect(
+      server.database.settings.get('general', z.object({ mediaFolders: z.unknown() })),
+    ).toEqual({
+      mediaFolders: own,
+    });
+    expect(openItems(server)).toEqual([]);
+    expect(server.lines.join('\n')).not.toContain('from the media roots');
+  });
+
+  it('asks for every type when there are no media roots and nothing is saved', async () => {
+    const server = await start();
+    await server.app.ready();
+    await vi.waitFor(() => {
+      expect(openItems(server)).toHaveLength(1);
+    });
+    expect(openItems(server)[0]?.message).toMatch(/^Choose film, series and anime folders/u);
   });
 });

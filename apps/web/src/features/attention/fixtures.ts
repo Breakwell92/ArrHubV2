@@ -156,3 +156,15 @@ export const indexerFailing: AttentionEntry = {
   createdAt: '2026-12-20T10:06:00.000Z',
   updatedAt: '2026-12-20T10:06:00.000Z',
 };
+
+export const mediaFolderMissing: AttentionEntry = {
+  id: itemId(10),
+  kind: 'media_folder_missing',
+  message:
+    'Choose a film folder in Settings > Media folders. Film downloads are not imported until there is one.',
+  offers: [],
+  releases: [],
+  resolved: false,
+  createdAt: '2026-12-20T10:07:00.000Z',
+  updatedAt: '2026-12-20T10:07:00.000Z',
+};

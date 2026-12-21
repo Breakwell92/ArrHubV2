@@ -2,7 +2,7 @@
 // from another: the media module chooses and names the files.
 import { randomUUID } from 'node:crypto';
 import { rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ImportResultIdSchema, PluginError } from '@arrhub/contracts';
 import type {
   CallOptions,
@@ -62,8 +62,23 @@ export class QueueError extends Error {
   }
 }
 
+/** A file system error from Node, which names the path it was about. */
+type FsError = Error & { code?: unknown; syscall?: unknown; path?: unknown; dest?: unknown };
+
+/** Permission denied, as "ArrHub can't write to <folder>", rather than Node's own words. */
+const deniedMessage = (error: FsError): string | undefined => {
+  if (error.code !== 'EACCES' && error.code !== 'EPERM') return undefined;
+  const path = typeof error.dest === 'string' ? error.dest : error.path;
+  if (typeof path !== 'string') return undefined;
+  // A folder it couldn't make is named itself; a file, by the folder it goes in.
+  const folder = error.syscall === 'mkdir' ? path : dirname(path);
+  return `ArrHub can't write to ${folder}. Give the user ArrHub runs as write access to the media folder.`;
+};
+
 const messageOf = (error: unknown): string =>
-  error instanceof Error && error.message ? error.message : 'Something went wrong';
+  error instanceof Error && error.message
+    ? (deniedMessage(error) ?? error.message)
+    : 'Something went wrong';
 
 // qBittorrent reports both as finished: `complete` has also stopped seeding.
 const isFinished = ({ status }: TorrentStatus) => status === 'seeding' || status === 'complete';

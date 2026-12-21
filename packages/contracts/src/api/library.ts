@@ -52,6 +52,15 @@ export const AddTitleSchema = TitleSchema.pick({
   searchNow: z.boolean().optional(),
 });
 
+/**
+ * The added title. `warning` is `no_media_folder` when it has no root folder and its media type has
+ * no media folder in the settings, so its downloads can't be imported until one is chosen.
+ */
+export const AddedTitleSchema = LibraryTitleDetailSchema.extend({
+  warning: z.enum(['no_media_folder']).optional(),
+});
+export type AddedTitle = z.infer<typeof AddedTitleSchema>;
+
 /** The language preference has its own route, see `language.setTitlePreference`. */
 export const UpdateTitleSchema = TitleSchema.pick({
   monitored: true,
@@ -90,7 +99,7 @@ export const libraryRoutes = {
     summary: 'Add a title',
     auth: 'device',
     body: AddTitleSchema,
-    responses: { 201: LibraryTitleDetailSchema },
+    responses: { 201: AddedTitleSchema },
     errors: [404, 409],
   }),
   update: defineRoute({

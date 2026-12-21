@@ -87,7 +87,7 @@ describe('AttentionItemSchema', () => {
   it('needs a title unless it is about the server', () => {
     const untitled = { ...item, titleId: undefined };
     expect(AttentionItemSchema.safeParse(untitled).success).toBe(false);
-    for (const kind of ['vpn_check_failed', 'disk_space_low']) {
+    for (const kind of ['vpn_check_failed', 'disk_space_low', 'media_folder_missing']) {
       expect(AttentionItemSchema.safeParse({ ...untitled, kind }).success).toBe(true);
     }
     const failing = { ...untitled, kind: 'indexer_failing' };

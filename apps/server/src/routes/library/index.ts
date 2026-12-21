@@ -112,8 +112,11 @@ export const createLibraryFeature = (
     // Without a profile, the media type's default from the settings, if it still exists. With
     // searchNow, a monitored title is searched for at once, in the background. A search that can't
     // start doesn't undo the add: the wanted search tries again later.
+    // Without a root folder or a media folder for its type, the title is still added, with a
+    // warning, as nothing can be imported for it until a folder is chosen.
     route(libraryRoutes.add).handle(async ({ body }) => {
-      const fallback = readSettings(database).defaultQualityProfiles[body.mediaType];
+      const settings = readSettings(database);
+      const fallback = settings.defaultQualityProfiles[body.mediaType];
       const qualityProfileId =
         body.qualityProfileId ??
         (fallback && database.qualityProfiles.get(fallback) ? fallback : undefined);
@@ -129,7 +132,10 @@ export const createLibraryFeature = (
           context.log.warn({ err: error, titleId: added.id }, 'could not search for the new title');
         }
       }
-      return added;
+      const noFolder =
+        added.rootFolder === undefined &&
+        !settings.mediaFolders.some(({ mediaType }) => mediaType === body.mediaType);
+      return noFolder ? { ...added, warning: 'no_media_folder' as const } : added;
     });
 
     route(libraryRoutes.update).handle(({ params, body }) => {

@@ -94,6 +94,31 @@ if ! id -u arrhub >/dev/null 2>&1; then
 fi
 install -d -m 0700 -o arrhub -g arrhub "$data_dir"
 
+# The service user must be able to write in each media folder, with the groups the service gets.
+can_write() {
+  local groups
+  groups=$(id -g arrhub)${group:+,$(getent group "$group" | cut -d: -f3)}
+  if command -v setpriv >/dev/null; then
+    setpriv --reuid=arrhub --regid="$(id -g arrhub)" --groups="$groups" test -w "$1"
+  else
+    sudo -u arrhub ${group:+-g "$group"} test -w "$1"
+  fi
+}
+# An empty folder is given to the service user, that folder only. One that holds anything is never
+# changed: it may be another app's library.
+for dir in "${media[@]}"; do
+  can_write "$dir" && continue
+  if [[ -z $(find "$dir" -mindepth 1 -maxdepth 1 ! -name lost+found -print -quit) ]]; then
+    chown arrhub:arrhub "$dir"
+    echo "Gave the empty folder $dir to the user arrhub"
+  else
+    owner_group=$(stat -c %G "$dir")
+    die "the user arrhub can't write to --media $dir, which already holds files, so it is left as it is.
+  Add --group $owner_group and give that group write access (sudo chmod g+w $dir),
+  or change the folder's permissions yourself, then run install.sh again."
+  fi
+done
+
 # Read by systemd as root before it starts the service. Never replaced, so a token stays the same.
 install -d -m 0700 -o root -g root "$etc_dir"
 if [[ ! -e $env_file ]]; then

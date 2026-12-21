@@ -174,6 +174,32 @@ describe('adding a film', () => {
     expect(added.body).toMatchObject({ languagePreference: 'any' });
   });
 
+  it('adds a film with nowhere to import it, and says so', async () => {
+    const { add, send, database } = await start({ mediaRoots: [tmpdir()] });
+    database.settings.set('general', {
+      mediaFolders: [{ mediaType: 'series', path: join(tmpdir(), 'series') }],
+    });
+    const homeless = await add({ mediaType: 'film', externalIds: { tmdb: '603' } });
+    expect(homeless).toMatchObject({ status: 201, body: { warning: 'no_media_folder' } });
+
+    // Its own root folder, or a film folder in the settings, is somewhere to import it.
+    const own = await add({
+      mediaType: 'film',
+      externalIds: { tmdb: '949' },
+      rootFolder: join(tmpdir(), 'films'),
+    });
+    expect(own.status).toBe(201);
+    expect(own.body).not.toHaveProperty('warning');
+    database.settings.set('general', {
+      mediaFolders: [{ mediaType: 'film', path: join(tmpdir(), 'films') }],
+    });
+    const { id } = homeless.body as LibraryTitleDetail;
+    expect((await send('DELETE', `/api/library/${id}`)).status).toBe(204);
+    const housed = await add({ mediaType: 'film', externalIds: { tmdb: '603' } });
+    expect(housed.status).toBe(201);
+    expect(housed.body).not.toHaveProperty('warning');
+  });
+
   it("uses the film's default quality profile from the settings when none is given", async () => {
     const { add, database } = await start();
     const profile = (name: string) =>

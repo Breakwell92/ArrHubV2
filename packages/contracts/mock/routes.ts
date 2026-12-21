@@ -396,7 +396,10 @@ export const createRouteHandlers = (
           updatedAt: now,
         });
         state.titles.push(title);
-        return detail(title.id);
+        // Like the server: the title is added, but there is nowhere to import it yet.
+        return title.rootFolder === undefined
+          ? { ...detail(title.id), warning: 'no_media_folder' as const }
+          : detail(title.id);
       },
       update: ({ params, body }) => {
         Object.assign(find(state.titles, params.titleId), body, { updatedAt: simulation.now() });
@@ -945,6 +948,15 @@ export const createRouteHandlers = (
       get: () => state.settings,
       update: ({ body }) => {
         state.settings = SettingsSchema.parse(mergePatch(state.settings, body));
+        // Like the server: once film, series and anime each have a folder, nothing is missing.
+        const types = new Set(state.settings.mediaFolders.map(({ mediaType }) => mediaType));
+        if ((['film', 'series', 'anime'] as const).every((type) => types.has(type))) {
+          for (const item of state.attention) {
+            if (item.kind === 'media_folder_missing' && !item.resolved) {
+              simulation.resolveAttention(item);
+            }
+          }
+        }
         return state.settings;
       },
     },
