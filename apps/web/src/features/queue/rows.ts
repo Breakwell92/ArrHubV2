@@ -1,4 +1,4 @@
-import type { QueueItem } from '@arrhub/contracts';
+import type { LanguageMatch, LanguageVerdict, QueueItem } from '@arrhub/contracts';
 import {
   describeVerdict,
   downloadStatusDetails,
@@ -40,6 +40,10 @@ export interface QueueRow {
   quality: string | undefined;
   importResult: Labelled | undefined;
   languageCheck: Labelled | undefined;
+  /** The check's verdict, for its badge and its signals. */
+  verdict: LanguageVerdict | undefined;
+  /** A check that passed met the title's preference, and one that failed didn't. */
+  languageMatch: LanguageMatch | undefined;
   error: string | undefined;
 }
 
@@ -67,6 +71,8 @@ export const toRow = (item: QueueItem, check: LanguageCheck | undefined): QueueR
   const downloading = item.status === 'downloading';
   const facts = releaseFacts(item.torrentName);
   const result = item.importResult;
+  const verdict = check?.verdict ?? result?.verdict;
+  const passed = check ? check.passed : result?.status !== 'rejected';
   return {
     item,
     status,
@@ -88,6 +94,8 @@ export const toRow = (item: QueueItem, check: LanguageCheck | undefined): QueueR
     quality: facts.quality,
     importResult: result && { ...importStatusDetails[result.status] },
     languageCheck: languageCheckOf(item, check),
+    verdict,
+    languageMatch: verdict && (passed ? 'match' : 'no_match'),
     error: item.error ?? result?.error,
   };
 };

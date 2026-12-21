@@ -31,7 +31,7 @@ const emit = defineEmits<{ grab: [row: ReleaseRow] }>();
         <TableHead class="w-28">Indexer</TableHead>
         <TableHead class="w-24">Group</TableHead>
         <TableHead class="w-16 text-right">Age</TableHead>
-        <TableHead class="w-22">Language</TableHead>
+        <TableHead class="w-32">Language</TableHead>
         <TableHead class="w-26"><span class="sr-only">Grab</span></TableHead>
       </TableRow>
     </TableHeader>
@@ -69,7 +69,7 @@ const emit = defineEmits<{ grab: [row: ReleaseRow] }>();
         <TableCell class="truncate">{{ row.indexerName }}</TableCell>
         <TableCell class="truncate">{{ row.group ?? '—' }}</TableCell>
         <TableCell class="text-right tabular-nums">{{ formatAge(row.publishDate) }}</TableCell>
-        <TableCell><LanguageVerdict :row /></TableCell>
+        <TableCell><LanguageVerdict :row compact /></TableCell>
         <TableCell class="text-right">
           <Button
             size="sm"

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const isPhone = () => test.info().project.name === 'phone';
 
@@ -37,6 +37,52 @@ test('shows the shortlist, the failed indexer and the rejected releases', async 
   await expect(rejected.locator('[data-release]')).toHaveCount(1);
   await expect(rejected).toContainText('over 20 GB limit');
   expect(problems).toEqual([]);
+});
+
+test('shows a language badge on each release, and why in a drawer', async ({ page }) => {
+  await openFrieren(page);
+  const kinds = (within: Locator) =>
+    within
+      .getByTestId('language-badge')
+      .evaluateAll((badges) =>
+        badges.map((badge) => [badge.getAttribute('data-kind'), badge.getAttribute('data-match')]),
+      );
+  const shortlist = page.getByRole('region', { name: 'Shortlist' });
+  await expect(shortlist.getByTestId('language-badge')).toHaveCount(3);
+  expect(await kinds(shortlist)).toEqual([
+    ['dual', 'match'],
+    ['english', 'match'],
+    ['unsure', 'no_match'],
+  ]);
+  await expect(shortlist.getByTestId('language-badge').first()).toContainText('94%');
+
+  const rejected = page.getByRole('region', { name: 'Rejected' });
+  await rejected.getByRole('button', { name: /^Wrong language/ }).click();
+  await expect(rejected.getByTestId('language-badge')).toHaveCount(2);
+  expect(await kinds(rejected)).toEqual([
+    ['subtitles', 'no_match'],
+    ['original', 'no_match'],
+  ]);
+
+  // The pick's drawer says why V2 picked it, and which stage decided its language.
+  await shortlist.getByRole('button', { name: /^Language: Dual audio, 94% sure/ }).click();
+  const drawer = page.getByRole('dialog', { name: 'Why this language' });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText('[Judas] Frieren - S01E06');
+  await expect(drawer.getByTestId('pick-reason')).toContainText('Picked by the AI model');
+  await expect(drawer.getByTestId('pick-reason')).toContainText('41 times in 42');
+  await expect(drawer.locator('[data-stage]')).toHaveCount(5);
+  await expect(drawer.locator('[data-decided]')).toHaveAttribute('data-stage', 'indexer_metadata');
+  await expect(drawer.locator('[data-decided]')).toContainText('Decided');
+  await expect(drawer.locator('[data-stage="file_list"]')).toContainText('Not run');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+
+  // The unsure one shows each stage that tried, and the AI's verdict that decided.
+  await shortlist.getByRole('button', { name: /^Language: Unsure/ }).click();
+  await expect(drawer.getByTestId('signal')).toHaveCount(3);
+  await expect(drawer.locator('[data-decided]')).toHaveAttribute('data-stage', 'ai_judge');
+  await expect(drawer.getByTestId('pick-reason')).toHaveCount(0);
 });
 
 test('grabs a release that is not the pick, after asking', async ({ page }) => {
