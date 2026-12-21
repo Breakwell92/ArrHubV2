@@ -28,6 +28,8 @@ export class FakeDownloadClient
   implements DownloadClient
 {
   binding: NetworkBinding | undefined;
+  /** Like qBittorrent's queue: a torrent started when this many download waits as `queued`. */
+  downloadSlots: number | undefined;
   readonly #torrents = new Map<string, FakeTorrent>();
   readonly #files = new Map<string, TorrentFile[]>();
   readonly #fileHashes = new Map<string, InfoHash>();
@@ -141,9 +143,12 @@ export class FakeDownloadClient
 
   start(infoHash: InfoHash, options?: CallOptions): Promise<void> {
     return this.respond('start', [infoHash], options, () => {
+      const full = this.downloadSlots !== undefined && this.#downloading() >= this.downloadSlots;
       this.#change(infoHash, ({ status, progress }) => {
         if (status === 'complete') return { status: 'seeding' };
-        return status === 'paused' ? { status: progress === 1 ? 'seeding' : 'downloading' } : {};
+        if (status !== 'paused') return {};
+        if (progress === 1) return { status: 'seeding' };
+        return { status: full ? 'queued' : 'downloading' };
       });
     });
   }
@@ -168,6 +173,12 @@ export class FakeDownloadClient
 
   getNetworkBinding(options?: CallOptions): Promise<NetworkBinding | undefined> {
     return this.respond('getNetworkBinding', [], options, () => this.binding);
+  }
+
+  #downloading(): number {
+    return [...this.#torrents.values()].filter(({ status }) =>
+      ['downloading', 'stalled'].includes(status.status),
+    ).length;
   }
 
   #known(infoHash: InfoHash): FakeTorrent {

@@ -39,6 +39,7 @@ export const formatDateTime = (isoDateTime: string): string =>
 export type Tone = 'brand' | 'warning' | 'destructive' | 'muted';
 
 export const downloadStatusDetails: Record<DownloadItemStatus, { label: string; tone: Tone }> = {
+  queued: { label: 'Queued', tone: 'muted' },
   downloading: { label: 'Downloading', tone: 'brand' },
   seeding: { label: 'Seeding', tone: 'brand' },
   paused: { label: 'Paused', tone: 'muted' },
