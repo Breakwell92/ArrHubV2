@@ -11,7 +11,6 @@ import { keyOf } from './discover-store';
  * row comes near the screen, in a space already the right size, so nothing below it moves.
  */
 defineProps<{ heading: string; items: MetadataResult[] }>();
-const emit = defineEmits<{ open: [result: MetadataResult] }>();
 
 const headingId = useId();
 const section = useTemplateRef('section');
@@ -39,12 +38,7 @@ if (!isSupported.value) near.value = true;
       :aria-busy="!near || undefined"
     >
       <template v-if="near">
-        <DiscoverCard
-          v-for="result in items"
-          :key="keyOf(result)"
-          :result
-          @open="emit('open', $event)"
-        />
+        <DiscoverCard v-for="result in items" :key="keyOf(result)" :result />
       </template>
       <template v-else>
         <li

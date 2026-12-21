@@ -92,3 +92,68 @@ export const seasonBatchSchema = (seasonNumbers: readonly number[]) =>
       seasonNumbers.map((number) => [`season/${String(number)}`, SeasonSchema.nullish()]),
     ),
   );
+
+// The detail and person views. Display only.
+
+const genres = z.array(z.object({ name: z.string() }).nullable()).nullish();
+const score = z.number().nullish();
+
+/** Bad entries are dropped, and an empty list is fine. */
+const looseList = <T extends z.ZodType>(item: T) => z.array(item.nullable().catch(null));
+
+const castMember = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  profile_path: text,
+  character: text,
+  order: z.number().nullish(),
+});
+
+export const MovieDetailsPageSchema = MovieDetailsSchema.extend({
+  genres,
+  vote_average: score,
+  credits: z.object({ cast: looseList(castMember) }).nullish(),
+  recommendations: z.object({ results: looseList(movie) }).nullish(),
+});
+export type TmdbMovieDetailsPage = z.infer<typeof MovieDetailsPageSchema>;
+
+const aggregateCastMember = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  profile_path: text,
+  roles: z.array(z.object({ character: text, episode_count: z.number().nullish() })).nullish(),
+  total_episode_count: z.number().nullish(),
+  order: z.number().nullish(),
+});
+
+export const TvDetailsPageSchema = TvDetailsSchema.extend({
+  genres,
+  vote_average: score,
+  number_of_seasons: z.number().int().nullish(),
+  aggregate_credits: z.object({ cast: looseList(aggregateCastMember) }).nullish(),
+  recommendations: z.object({ results: looseList(tv) }).nullish(),
+});
+export type TmdbTvDetailsPage = z.infer<typeof TvDetailsPageSchema>;
+
+const creditFields = {
+  character: text,
+  job: text,
+  vote_count: z.number().nullish(),
+};
+
+const movieCredit = movie.extend({ media_type: z.literal('movie'), ...creditFields });
+const tvCredit = tv.extend({ media_type: z.literal('tv'), ...creditFields });
+export type TmdbCredit = z.infer<typeof movieCredit> | z.infer<typeof tvCredit>;
+
+const credit = z.discriminatedUnion('media_type', [movieCredit, tvCredit]);
+
+export const PersonSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  biography: text,
+  birthday: text,
+  profile_path: text,
+  known_for_department: text,
+  combined_credits: z.object({ cast: looseList(credit), crew: looseList(credit) }).nullish(),
+});
+export type TmdbPerson = z.infer<typeof PersonSchema>;

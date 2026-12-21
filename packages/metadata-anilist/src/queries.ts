@@ -91,3 +91,51 @@ query ($id: Int) {
 }
 ${browseFields}
 ${summary}`;
+
+// The detail and person views. Display only, though AniList's data may reach a model.
+
+const person = `id name { full native } image { large }`;
+
+export const viewQuery = `
+query ($id: Int) {
+  Media(id: $id, type: ANIME) {
+    ...summary
+    genres averageScore
+    characters(sort: [ROLE, RELEVANCE, ID], perPage: 20) {
+      edges {
+        role
+        node { id name { full } image { large } }
+        japanese: voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) { ${person} }
+        english: voiceActors(language: ENGLISH, sort: [RELEVANCE, ID]) { ${person} }
+      }
+    }
+    recommendations(sort: RATING_DESC, perPage: 20) {
+      nodes { mediaRecommendation { ...summary } }
+    }
+  }
+}
+${summary}`;
+
+const credited = `
+fragment credited on Media {
+  ...summary
+  type popularity
+}`;
+
+export const staffQuery = `
+query ($id: Int) {
+  Staff(id: $id) {
+    ${person}
+    description(asHtml: false)
+    dateOfBirth { year month day }
+    primaryOccupations
+    characterMedia(sort: [POPULARITY_DESC], perPage: 50) {
+      edges { characterRole node { ...credited } characters { name { full } } }
+    }
+    staffMedia(type: ANIME, sort: [POPULARITY_DESC], perPage: 25) {
+      edges { staffRole node { ...credited } }
+    }
+  }
+}
+${credited}
+${summary}`;

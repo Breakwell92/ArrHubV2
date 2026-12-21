@@ -16,24 +16,29 @@ test('browses rows of titles and adds one in a tap', async ({ page }) => {
   await expect(arrival).toContainText('Added');
   await expect(arrival).not.toHaveAttribute('data-card', 'new');
 
-  // Now it opens the title.
+  // Its detail view now links to it in the library.
   await arrival.getByRole('link').click();
+  await expect(page).toHaveURL(/\/discover\/title\/tmdb\/film\/329865$/);
+  await page.getByRole('link', { name: 'Open in library' }).click();
   await expect(page).toHaveURL(/\/library\/[\w-]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Arrival');
   expect(problems).toEqual([]);
 });
 
-test('opens the add sheet from a card, and filters by media type', async ({ page }) => {
+test('adds with options from the detail view, and filters by media type', async ({ page }) => {
   await page.goto('/discover');
   const sinners = page
     .getByRole('list', { name: 'Trending' })
     .locator('[data-card]')
     .filter({ hasText: 'Sinners' });
-  await sinners.locator(':scope > button').first().click();
+  await sinners.getByRole('link').click();
+  await page.getByRole('button', { name: 'Add with options' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('Add Sinners');
   await sheet.getByRole('button', { name: 'Add to library' }).click();
   await expect(sheet).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Open in library' })).toBeVisible();
+  await page.goBack();
   await expect(sinners).toContainText('Added');
 
   if (isPhone()) {

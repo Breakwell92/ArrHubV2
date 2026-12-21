@@ -19,7 +19,8 @@ export interface ImageSources {
 const knownImages: readonly { host: string; path: RegExp }[] = [
   {
     host: 's4.anilist.co',
-    path: /^\/file\/anilistcdn\/media\/anime\/(?:cover\/(?:extraLarge|large|medium|small)|banner)\/[\w-]+\.(?:jpe?g|png|webp)$/i,
+    // Covers and banners, and the photos of characters and staff.
+    path: /^\/file\/anilistcdn\/(?:media\/anime\/(?:cover\/(?:extraLarge|large|medium|small)|banner)|(?:character|staff)\/(?:large|medium))\/[\w-]+\.(?:jpe?g|png|webp)$/i,
   },
 ];
 

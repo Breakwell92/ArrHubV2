@@ -44,6 +44,17 @@ export class Authenticator {
     return token;
   }
 
+  /**
+   * Whether the request comes with one of the server's own internal tokens, as MCP and chat tools
+   * do, whether or not sign-in is on. Routes for people only, never a model, refuse these.
+   */
+  isInternal(request: FastifyRequest): boolean {
+    const [, token] = /^Bearer +(\S+)$/i.exec(request.headers.authorization ?? '') ?? [];
+    if (!token) return false;
+    const sent = Buffer.from(hashToken(token));
+    return this.#internalHashes.some((hash) => timingSafeEqual(hash, sent));
+  }
+
   /** Until a feature calls this, every `signed` route refuses. */
   setSignedVerifier(verify: SignedVerifier): void {
     if (this.#verifySigned) throw new Error('There is already a verifier for signed URLs');

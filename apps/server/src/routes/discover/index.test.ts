@@ -243,15 +243,34 @@ describe('GET /api/discover', () => {
     expect(discoverCalls(anilistFake)).toBe(2);
   });
 
-  it('leaves out a provider without a key, and says so once', async () => {
-    const { rows, lines } = await start({ tmdb: false });
+  it('leaves out films and series without a TMDB key, and says why', async () => {
+    const { rows, send, lines } = await start({ tmdb: false });
     await rows();
     const found = await rows();
     expect(row(found, 'trending')?.items.map((result) => result.title)).toEqual(['Frieren']);
-    const warnings = lines.filter((line) => line.includes('Discover has no suggestions'));
-    // Once for films and once for series.
-    expect(warnings).toHaveLength(2);
-    expect(warnings.join('')).toContain('There is no TMDB key');
+    const { body } = await send('GET', '/api/discover');
+    expect(metadataRoutes.discover.responses[200].parse(body).unavailable).toEqual([
+      { mediaType: 'film', reason: 'tmdb_key_missing' },
+      { mediaType: 'series', reason: 'tmdb_key_missing' },
+    ]);
+    // It isn't asked, so nothing fails.
+    expect(lines.filter((line) => line.includes('Discover has no suggestions'))).toEqual([]);
+  });
+
+  it('says when TMDB refused the key', async () => {
+    const { send, tmdbFake } = await start();
+    tmdbFake.fail('discover', new PluginError('auth', 'TMDB refused the key'));
+    const { body } = await send('GET', '/api/discover');
+    expect(metadataRoutes.discover.responses[200].parse(body).unavailable).toEqual([
+      { mediaType: 'film', reason: 'tmdb_key_refused' },
+      { mediaType: 'series', reason: 'tmdb_key_refused' },
+    ]);
+  });
+
+  it('has nothing unavailable when every provider is set up', async () => {
+    const { send } = await start();
+    const { body } = await send('GET', '/api/discover');
+    expect(metadataRoutes.discover.responses[200].parse(body).unavailable).toEqual([]);
   });
 
   it('leaves out a provider that fails', async () => {
