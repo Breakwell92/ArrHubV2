@@ -29,6 +29,7 @@ export const kindDetails: Record<AttentionKind, { label: string; tone: Tone }> =
   disk_space_low: { label: 'Disk space is low', tone: 'warning' },
   library_mismatch: { label: 'A library file is the wrong language', tone: 'destructive' },
   media_folder_missing: { label: 'A library folder is missing', tone: 'warning' },
+  hard_links_unavailable: { label: 'Downloads are copied, not hard-linked', tone: 'warning' },
 };
 
 /** Where in the app an item is answered, for kinds the server can't answer with an action. */

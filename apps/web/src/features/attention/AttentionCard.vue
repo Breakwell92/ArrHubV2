@@ -7,6 +7,7 @@ import {
   FileXIcon,
   FolderXIcon,
   HardDriveIcon,
+  Link2OffIcon,
   SearchXIcon,
   ServerCrashIcon,
   ShieldAlertIcon,
@@ -52,6 +53,7 @@ const icons = {
   disk_space_low: HardDriveIcon,
   library_mismatch: FileXIcon,
   media_folder_missing: FolderXIcon,
+  hard_links_unavailable: Link2OffIcon,
 } satisfies Record<AttentionKind, unknown>;
 
 const tones: Record<Tone, string> = {

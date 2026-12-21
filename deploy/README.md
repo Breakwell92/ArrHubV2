@@ -39,6 +39,20 @@ The names it knows, in any case: `Films`, `Movies`, `Film` or `Movie` for film; 
 
 A type that still has no folder shows in **Needs attention** until you choose one in **Settings > Media folders**. Until then its titles can be added, but their downloads are not imported. A folder you save is never replaced, so change it there too.
 
+### Hard links
+
+ArrHub puts a finished download into the library as a hard link, so it takes no extra space and the torrent keeps seeding. A hard link only works inside one mount. The service mounts each `--media` folder on its own, so a library folder given as its own `--media` is a separate mount from the download folder even on the same disk, and every import becomes a full copy.
+
+When the download folder and the library folders are on one disk, give one `--media` folder that holds all of them. For downloads in `/mnt/Backups/Downloads` and the library in `/mnt/Backups/Movies` and `/mnt/Backups/TV Shows`:
+
+```sh
+sudo ./install.sh --media /mnt/Backups --group dan
+```
+
+The library folders are then found inside it, as above. The `arrhub` user needs write access to that folder (`sudo chmod g+w /mnt/Backups` with `--group dan`), and can write anywhere inside it, so keep other files out of it or protect them. Folders with spaces in their names are fine.
+
+ArrHub checks this on start and every 10 minutes. While a download folder and a library folder are on different mounts, **Needs attention** says so, with the folder to give, and the item goes once they share one.
+
 ## What goes where
 
 | Path                                 | What                                                          |

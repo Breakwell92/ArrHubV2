@@ -34,6 +34,7 @@ test('resolves each kind with one tap on its own action', async ({ page }) => {
     ['disk_space_low', 'Dismiss'],
     ['library_mismatch', 'Search for a replacement'],
     ['media_folder_missing', 'Dismiss'],
+    ['hard_links_unavailable', 'Dismiss'],
   ];
   for (const [kind, action] of answers) {
     const item = card(page, kind);
