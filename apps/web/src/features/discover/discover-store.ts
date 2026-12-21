@@ -1,5 +1,6 @@
 import {
   type DiscoverSection,
+  type DiscoverUnavailable,
   type LibraryTitleDetail,
   type MetadataResult,
   problemTypes,
@@ -35,8 +36,14 @@ const reasonOf = (error: unknown) => {
 
 /** The rows to browse, and titles added from them with the default settings. */
 export const useDiscoverStore = defineStore('discover', () => {
+  /** Media types with nothing to suggest because a provider isn't set up, as last loaded. */
+  const unavailable = shallowRef<DiscoverUnavailable[]>([]);
   const resource = useResource(
-    async (signal) => (await api.metadata.discover({ signal })).rows satisfies DiscoverSection[],
+    async (signal) => {
+      const answer = await api.metadata.discover({ signal });
+      unavailable.value = answer.unavailable ?? [];
+      return answer.rows satisfies DiscoverSection[];
+    },
     {
       // Adding or importing elsewhere changes what is owned.
       refetchOn: ['import_done'],
@@ -97,5 +104,5 @@ export const useDiscoverStore = defineStore('discover', () => {
     }
   };
 
-  return { ...resource, outcomes, libraryOf, markAdded, quickAdd };
+  return { ...resource, unavailable, outcomes, libraryOf, markAdded, quickAdd };
 });

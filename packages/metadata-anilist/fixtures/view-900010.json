@@ -1,0 +1,82 @@
+{
+  "data": {
+    "Media": {
+      "id": 900010,
+      "format": "TV",
+      "isAdult": false,
+      "countryOfOrigin": "JP",
+      "episodes": 12,
+      "duration": 24,
+      "synonyms": [],
+      "bannerImage": "https://s4.anilist.co/file/anilistcdn/media/anime/banner/900010-made.jpg",
+      "title": {
+        "romaji": "Kumo no Tabibito",
+        "english": "The Cloud Traveller",
+        "native": "雲の旅人"
+      },
+      "description": "A made-up anime for tests.<br>A girl walks above the clouds. ~!The ending is a spoiler.!~",
+      "startDate": { "year": 2024, "month": 4, "day": 6 },
+      "coverImage": {
+        "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/extraLarge/bx900010-made.jpg",
+        "large": null
+      },
+      "genres": ["Adventure", "Fantasy", null, "Adventure"],
+      "averageScore": 84,
+      "characters": {
+        "edges": [
+          {
+            "role": "MAIN",
+            "node": {
+              "id": 920001,
+              "name": { "full": "Sora Hanabi" },
+              "image": {
+                "large": "https://s4.anilist.co/file/anilistcdn/character/large/b920001-made.png"
+              }
+            },
+            "japanese": [
+              {
+                "id": 930001,
+                "name": { "full": "Mio Takarada", "native": null },
+                "image": {
+                  "large": "https://s4.anilist.co/file/anilistcdn/staff/large/n930001-made.png"
+                }
+              },
+              { "id": 930009, "name": { "full": "Second Voice", "native": null }, "image": null }
+            ],
+            "english": [
+              {
+                "id": 930002,
+                "name": { "full": "Jo Pennant", "native": null },
+                "image": { "large": "https://example.com/elsewhere.png" }
+              }
+            ]
+          },
+          {
+            "role": "SUPPORTING",
+            "node": { "id": 920002, "name": { "full": "Old Kite" }, "image": null },
+            "japanese": [],
+            "english": null
+          },
+          { "role": "MAIN", "node": { "id": 920003, "name": { "full": "  " } } }
+        ]
+      },
+      "recommendations": {
+        "nodes": [
+          {
+            "mediaRecommendation": {
+              "id": 900011,
+              "format": "MOVIE",
+              "isAdult": false,
+              "title": { "romaji": "Hoshi no Uta", "english": null, "native": null },
+              "startDate": { "year": 2021, "month": null, "day": null },
+              "coverImage": {
+                "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/extraLarge/bx900011-made.jpg"
+              }
+            }
+          },
+          { "mediaRecommendation": null }
+        ]
+      }
+    }
+  }
+}

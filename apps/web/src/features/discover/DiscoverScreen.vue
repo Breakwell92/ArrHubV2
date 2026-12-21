@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { DiscoverSection, LibraryTitleDetail, MetadataResult } from '@arrhub/contracts';
+import type { DiscoverSection } from '@arrhub/contracts';
 import { CompassIcon, RotateCwIcon, SearchIcon } from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
-import { computed, shallowRef } from 'vue';
+import { computed } from 'vue';
 import { type LocationQuery, RouterLink, useRoute, useRouter } from 'vue-router';
+import FilterChoice from '@/components/FilterChoice.vue';
+import type { FilterOption } from '@/components/filter-choice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Empty,
@@ -15,26 +15,13 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import AddTitleForm from '@/features/library/AddTitleForm.vue';
-import {
-  type LibraryMediaType,
-  libraryMediaTypes,
-  mediaTypeLabels,
-} from '@/features/library/format';
+import { type LibraryMediaType, libraryMediaTypes } from '@/features/library/format';
 import { useLibraryOptionsStore } from '@/features/library/options-store';
-import PosterImage from '@/features/library/PosterImage.vue';
 import ScreenPage from '@/layouts/ScreenPage.vue';
 import DiscoverRow from './DiscoverRow.vue';
 import { useDiscoverStore } from './discover-store';
+import TmdbNotice from './TmdbNotice.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -60,8 +47,10 @@ const typeLabels: Record<LibraryMediaType, string> = {
   series: 'Series',
   anime: 'Anime',
 };
-const chipClass =
-  'h-9 rounded-full px-3.5 text-muted-foreground data-[state=on]:border-brand/50 data-[state=on]:bg-primary/14 data-[state=on]:text-brand';
+const typeOptions: FilterOption<LibraryMediaType>[] = libraryMediaTypes.map((type) => ({
+  value: type,
+  label: typeLabels[type],
+}));
 
 const headings: Record<Exclude<DiscoverSection['kind'], 'because_you_have'>, string> = {
   trending: 'Trending',
@@ -86,19 +75,12 @@ const rows = computed(() =>
     .filter(({ items }) => items.length > 0),
 );
 
-const chosen = shallowRef<MetadataResult>();
-const sheetOpen = computed({
-  get: () => chosen.value !== undefined,
-  set: (open) => {
-    if (!open) chosen.value = undefined;
-  },
-});
-const wide = useMediaQuery('(min-width: 768px)');
-
-const onAdded = (result: MetadataResult, title: LibraryTitleDetail) => {
-  store.markAdded(result, title);
-  chosen.value = undefined;
-};
+/** The media types shown that have nothing because a provider isn't set up, such as TMDB. */
+const notice = computed(() =>
+  store.unavailable.filter((entry) => !mediaType.value || entry.mediaType === mediaType.value),
+);
+/** The chosen type is one of those, so the notice says why it is empty. */
+const explained = computed(() => mediaType.value !== undefined && notice.value.length > 0);
 </script>
 
 <template>
@@ -112,23 +94,16 @@ const onAdded = (result: MetadataResult, title: LibraryTitleDetail) => {
       </Button>
     </template>
 
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      :spacing="2"
-      aria-label="Media type"
+    <FilterChoice
+      label="Media type"
+      all-label="All types"
+      :options="typeOptions"
       :model-value="mediaType"
+      class="max-md:w-44"
       @update:model-value="choose"
-    >
-      <ToggleGroupItem
-        v-for="type in libraryMediaTypes"
-        :key="type"
-        :value="type"
-        :class="chipClass"
-      >
-        {{ typeLabels[type] }}
-      </ToggleGroupItem>
-    </ToggleGroup>
+    />
+
+    <TmdbNotice v-if="notice.length > 0" :unavailable="notice" />
 
     <div v-if="store.state === 'loading'" class="flex flex-col gap-6" aria-busy="true">
       <div v-for="row in 3" :key="row" class="flex flex-col gap-2.5 overflow-hidden">
@@ -153,7 +128,7 @@ const onAdded = (result: MetadataResult, title: LibraryTitleDetail) => {
       </AlertDescription>
     </Alert>
 
-    <Empty v-else-if="rows.length === 0">
+    <Empty v-else-if="rows.length === 0 && !explained">
       <EmptyHeader>
         <EmptyMedia variant="icon"><CompassIcon /></EmptyMedia>
         <EmptyTitle>Nothing to suggest</EmptyTitle>
@@ -170,14 +145,8 @@ const onAdded = (result: MetadataResult, title: LibraryTitleDetail) => {
       </EmptyContent>
     </Empty>
 
-    <div v-else class="flex flex-col gap-5 md:gap-6">
-      <DiscoverRow
-        v-for="{ row, key, heading, items } in rows"
-        :key
-        :heading
-        :items
-        @open="chosen = $event"
-      >
+    <div v-else-if="rows.length > 0" class="flex flex-col gap-5 md:gap-6">
+      <DiscoverRow v-for="{ row, key, heading, items } in rows" :key :heading :items>
         <template v-if="row.kind === 'because_you_have'" #heading>
           Because you have
           <RouterLink
@@ -189,31 +158,5 @@ const onAdded = (result: MetadataResult, title: LibraryTitleDetail) => {
         </template>
       </DiscoverRow>
     </div>
-
-    <Sheet v-model:open="sheetOpen">
-      <SheetContent
-        :side="wide ? 'right' : 'bottom'"
-        class="max-h-[92dvh] overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+1rem)] data-[side=bottom]:rounded-t-xl data-[side=right]:sm:max-w-md"
-      >
-        <template v-if="chosen">
-          <SheetHeader class="flex-row items-center gap-3 pr-12">
-            <PosterImage :src="chosen.posterUrl" class="w-12 shrink-0 rounded-sm" />
-            <div class="flex min-w-0 flex-col gap-1">
-              <SheetTitle class="truncate">Add {{ chosen.title }}</SheetTitle>
-              <SheetDescription class="flex items-center gap-2">
-                <Badge variant="secondary">{{ mediaTypeLabels[chosen.mediaType] }}</Badge>
-                <span v-if="chosen.year">{{ chosen.year }}</span>
-              </SheetDescription>
-            </div>
-          </SheetHeader>
-          <div class="flex flex-col gap-4 px-4">
-            <p v-if="chosen.overview" class="text-sm text-muted-foreground">
-              {{ chosen.overview }}
-            </p>
-            <AddTitleForm :result="chosen" @added="onAdded(chosen, $event)" />
-          </div>
-        </template>
-      </SheetContent>
-    </Sheet>
   </ScreenPage>
 </template>

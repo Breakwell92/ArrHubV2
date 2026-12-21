@@ -1236,6 +1236,12 @@
                       "items": {
                         "$ref": "#/components/schemas/DiscoverSection"
                       }
+                    },
+                    "unavailable": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DiscoverUnavailable"
+                      }
                     }
                   },
                   "required": [
@@ -1268,6 +1274,249 @@
           },
           "502": {
             "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discover/details/{provider}/{mediaType}/{id}": {
+      "get": {
+        "operationId": "metadata.details",
+        "tags": [
+          "metadata"
+        ],
+        "summary": "A title with its cast and titles like it. For people only, never a model",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DiscoverProvider"
+            }
+          },
+          {
+            "name": "mediaType",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "film",
+                "series",
+                "anime"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,9}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discover/people/{provider}/{id}": {
+      "get": {
+        "operationId": "metadata.person",
+        "tags": [
+          "metadata"
+        ],
+        "summary": "A person with their titles. For people only, never a model",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DiscoverProvider"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,9}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8365,6 +8614,84 @@
         "type": "string",
         "pattern": "^cand_[\\w-]{16,64}$"
       },
+      "CastMember": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,9}$"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "character": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "photoUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          }
+        },
+        "required": [
+          "personId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Character": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "main",
+              "supporting",
+              "background"
+            ]
+          },
+          "photoUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "voiceActors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "personId": {
+                  "type": "string",
+                  "pattern": "^[1-9]\\d{0,9}$"
+                },
+                "name": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "language": {
+                  "type": "string",
+                  "enum": [
+                    "japanese",
+                    "english"
+                  ]
+                },
+                "photoUrl": {
+                  "$ref": "#/components/schemas/ServerPath"
+                }
+              },
+              "required": [
+                "personId",
+                "name",
+                "language"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "voiceActors"
+        ],
+        "additionalProperties": false
+      },
       "ChatConfirm": {
         "type": "object",
         "properties": {
@@ -9246,6 +9573,13 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
+      "DiscoverProvider": {
+        "type": "string",
+        "enum": [
+          "tmdb",
+          "anilist"
+        ]
+      },
       "DiscoverSection": {
         "oneOf": [
           {
@@ -9301,6 +9635,26 @@
             "additionalProperties": false
           }
         ]
+      },
+      "DiscoverUnavailable": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "$ref": "#/components/schemas/MediaType"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "tmdb_key_missing",
+              "tmdb_key_refused"
+            ]
+          }
+        },
+        "required": [
+          "mediaType",
+          "reason"
+        ],
+        "additionalProperties": false
       },
       "DiskRole": {
         "type": "string",
@@ -11086,6 +11440,67 @@
         ],
         "additionalProperties": false
       },
+      "Person": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/DiscoverProvider"
+          },
+          "personId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,9}$"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "biography": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "photoUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "birthday": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "department": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonCredit"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "personId",
+          "name",
+          "credits"
+        ],
+        "additionalProperties": false
+      },
+      "PersonCredit": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/MetadataResult"
+          },
+          "role": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "knownFor": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item",
+          "knownFor"
+        ],
+        "additionalProperties": false
+      },
       "PickedBy": {
         "type": "string",
         "enum": [
@@ -12240,6 +12655,73 @@
           "ai",
           "disks",
           "tools"
+        ],
+        "additionalProperties": false
+      },
+      "TitleDetails": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/DiscoverProvider"
+          },
+          "item": {
+            "$ref": "#/components/schemas/MetadataResult"
+          },
+          "backdropUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "runtimeMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "seasonCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "episodeCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "cast": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CastMember"
+            }
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Character"
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataResult"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "item",
+          "genres",
+          "cast",
+          "characters",
+          "recommendations"
         ],
         "additionalProperties": false
       },

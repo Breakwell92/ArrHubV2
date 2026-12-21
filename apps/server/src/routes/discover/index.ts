@@ -1,5 +1,5 @@
 import { metadataRoutes, PluginError } from '@arrhub/contracts';
-import type { DiscoverRow, MediaType, Title } from '@arrhub/contracts';
+import type { DiscoverRow, DiscoverUnavailable, MediaType, Title } from '@arrhub/contracts';
 import { defineFeature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { resultMaker } from '../metadata-result.js';
@@ -8,6 +8,8 @@ import type { TypeRows } from './sections.js';
 
 /** The media types Discover suggests, in the order their titles come in a mixed row. */
 const mediaTypes = ['film', 'series', 'anime'] as const satisfies readonly MediaType[];
+/** The media types whose suggestions come from TMDB, which needs a key. */
+const fromTmdb: ReadonlySet<MediaType> = new Set(['film', 'series']);
 /** Library titles, most recently added first, that "Because you have" rows may be based on. */
 const seedsPerType = 3;
 // Kind to TMDB's rate limits. A failure is tried again sooner.
@@ -30,6 +32,8 @@ interface Cached {
 export default defineFeature(({ route, registry, database, config, log }) => {
   const cache = new Map<MediaType, Cached>();
   const failing = new Set<MediaType>();
+  /** Media types whose last answer was TMDB refusing the key. */
+  const refused = new Set<MediaType>();
 
   const fetchRows = async (mediaType: MediaType, seeds: readonly Title[]) => {
     const module = registry.mediaTypes.get(mediaType);
@@ -37,8 +41,12 @@ export default defineFeature(({ route, registry, database, config, log }) => {
     try {
       const rows = await module.metadata.discover({ mediaType, library: seeds });
       failing.delete(mediaType);
+      refused.delete(mediaType);
       return rows;
     } catch (error) {
+      if (error instanceof PluginError && error.kind === 'auth' && fromTmdb.has(mediaType)) {
+        refused.add(mediaType);
+      }
       if (!failing.has(mediaType)) {
         failing.add(mediaType);
         const reason = error instanceof PluginError ? error.message : String(error);
@@ -60,10 +68,24 @@ export default defineFeature(({ route, registry, database, config, log }) => {
     return entry.rows;
   };
 
+  /** Why a media type has no rows, when it is a provider that isn't set up. */
+  const unavailableOf = (mediaType: MediaType): DiscoverUnavailable | undefined => {
+    if (!fromTmdb.has(mediaType)) return undefined;
+    // The film and series modules are there without a key, but TMDB isn't.
+    if (!registry.metadata.get('tmdb')) return { mediaType, reason: 'tmdb_key_missing' };
+    if (refused.has(mediaType)) return { mediaType, reason: 'tmdb_key_refused' };
+    return undefined;
+  };
+
   route(metadataRoutes.discover).handle(async () => {
     const titles = database.titles.list();
+    const missing = new Set(
+      mediaTypes.filter((mediaType) => unavailableOf(mediaType)?.reason === 'tmdb_key_missing'),
+    );
     const answers = await Promise.all(
       mediaTypes.map(async (mediaType): Promise<TypeRows | undefined> => {
+        // Asking would only fail.
+        if (missing.has(mediaType)) return undefined;
         const seeds = titles
           .filter((title) => title.mediaType === mediaType)
           .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
@@ -76,6 +98,7 @@ export default defineFeature(({ route, registry, database, config, log }) => {
     if (found.length === 0) fail(502, 'No metadata provider could suggest anything');
 
     const toResult = resultMaker({ database, config });
-    return { rows: toSections(found, toResult) };
+    const unavailable = mediaTypes.flatMap((mediaType) => unavailableOf(mediaType) ?? []);
+    return { rows: toSections(found, toResult), unavailable };
   });
 });

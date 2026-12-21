@@ -27,9 +27,12 @@ it('shows the rows the server suggests, marking what is owned, wanted or new', a
   expect(cardNamed(wrapper, 'Trending', 'Arrival').attributes('data-card')).toBe('new');
   expect(cardNamed(wrapper, 'Popular', 'Dune: Part Two').attributes('data-card')).toBe('owned');
   expect(cardNamed(wrapper, 'Popular', 'Flow').attributes('data-card')).toBe('wanted');
-  // A title in the library opens it, and has nothing to add.
+  // Every card opens its detail view. One in the library has nothing to add.
+  expect(cardNamed(wrapper, 'Trending', 'Arrival').get('a').attributes('href')).toBe(
+    '/discover/title/tmdb/film/329865',
+  );
   const owned = cardNamed(wrapper, 'Popular', 'Dune: Part Two');
-  expect(owned.get('a').attributes('href')).toMatch(/^\/library\/[\w-]+$/);
+  expect(owned.get('a').attributes('href')).toMatch(/^\/discover\/title\/tmdb\/film\/\d+$/);
   expect(owned.find('[aria-label^="Add "]').exists()).toBe(false);
   // Posters come through the server's image route, and wait until they are near.
   expect(owned.get('img').attributes()).toMatchObject({
@@ -43,8 +46,12 @@ it('shows one media type at a time', async () => {
   await waitFor(() => wrapper.find('[data-card]').exists());
   const types = wrapper.findAll('[data-card]').map((card) => card.text());
   expect(types.every((text) => text.includes('Anime'))).toBe(true);
-  await wrapper.get('[aria-label="Media type"] button[aria-pressed="true"]').trigger('click');
+  expect(wrapper.get('[role="combobox"][aria-label="Media type"]').text()).toBe('Anime');
+  await wrapper
+    .get('[role="group"][aria-label="Media type"] button[aria-pressed="true"]')
+    .trigger('click');
   await waitFor(() => router.currentRoute.value.query['type'] === undefined);
+  expect(wrapper.get('[role="combobox"][aria-label="Media type"]').text()).toBe('All types');
 });
 
 it('adds a title in one tap with the default profile and folder', async () => {
@@ -66,10 +73,10 @@ it('adds a title in one tap with the default profile and folder', async () => {
       rootFolder: '/media/films',
     }) as unknown,
   });
-  // The card now opens the title, wherever else it is shown too.
+  // The card shows it is in the library, wherever else it is shown too.
   const card = cardNamed(wrapper, 'Trending', 'Arrival');
   expect(card.attributes('data-card')).not.toBe('new');
-  expect(card.get('a').attributes('href')).toMatch(/^\/library\/[\w-]+$/);
+  expect(card.find('[aria-label="Add Arrival"]').exists()).toBe(false);
 });
 
 it('says why a title could not be added', async () => {
@@ -96,13 +103,36 @@ it('says why a title could not be added', async () => {
   expect(cardNamed(wrapper, 'Trending', 'Sinners').attributes('data-card')).toBe('new');
 });
 
-it('opens the add sheet when a new card is tapped', async () => {
-  const { wrapper } = await open('/discover');
+it('opens the detail view when a card is tapped', async () => {
+  const { wrapper, router } = await open('/discover');
   await waitFor(() => wrapper.find('[data-card]').exists());
-  await cardNamed(wrapper, 'Trending', 'Arrival').get('button[type="button"]').trigger('click');
-  const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
-  expect(dialog.textContent).toContain('Add Arrival');
-  expect(dialog.querySelector('form')).not.toBeNull();
+  await cardNamed(wrapper, 'Trending', 'Arrival').get('a').trigger('click');
+  await waitFor(() => router.currentRoute.value.path === '/discover/title/tmdb/film/329865');
+  await waitFor(() => wrapper.find('h1').text() === 'Arrival');
+});
+
+it('says films and series need a TMDB key when the server has none', async () => {
+  server.use(
+    http.get('/api/discover', () =>
+      HttpResponse.json({
+        rows: [],
+        unavailable: [
+          { mediaType: 'film', reason: 'tmdb_key_missing' },
+          { mediaType: 'series', reason: 'tmdb_key_missing' },
+        ],
+      }),
+    ),
+  );
+  const { wrapper, router } = await open('/discover?type=film');
+  const notice = await waitFor(() => wrapper.find('[data-notice="tmdb"]').element);
+  expect(notice.textContent).toContain('Films and series need a TMDB key');
+  expect(notice.textContent).toContain('ARRHUB_SECRET_TMDB');
+  expect(notice.querySelector('a')?.getAttribute('href')).toBe('/settings/system');
+  // The notice explains the empty filter, so there is no "Nothing to suggest" as well.
+  expect(wrapper.text()).not.toContain('Nothing to suggest');
+
+  await router.replace('/discover?type=anime');
+  await waitFor(() => !wrapper.find('[data-notice="tmdb"]').exists());
 });
 
 it('says when the suggestions could not load', async () => {

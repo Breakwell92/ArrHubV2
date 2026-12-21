@@ -76,7 +76,7 @@ const onOpenChange = (open: boolean) => {
     <AlertDialogContent v-if="shown" class="max-w-[calc(100%-2rem)]! gap-4 sm:max-w-lg!">
       <AlertDialogHeader>
         <AlertDialogTitle>Grab this release?</AlertDialogTitle>
-        <AlertDialogDescription class="break-words">{{ shown.name }}</AlertDialogDescription>
+        <AlertDialogDescription class="wrap-anywhere">{{ shown.name }}</AlertDialogDescription>
       </AlertDialogHeader>
 
       <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">

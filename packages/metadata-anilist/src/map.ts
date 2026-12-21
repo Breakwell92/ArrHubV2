@@ -1,15 +1,33 @@
 import {
   IsoDateSchema,
   LanguageCodeSchema,
+  MetadataDetailsSchema,
   MetadataEpisodeSchema,
+  MetadataPersonSchema,
   MetadataTitleSchema,
 } from '@arrhub/contracts';
-import type { IsoDate, LanguageCode, MetadataEpisode, MetadataTitle } from '@arrhub/contracts';
-import type { AniListMedia, AniListSchedule, AniListSummary } from './schemas.js';
+import type {
+  IsoDate,
+  LanguageCode,
+  MetadataCharacter,
+  MetadataDetails,
+  MetadataEpisode,
+  MetadataPerson,
+  MetadataPersonCredit,
+  MetadataTitle,
+  VoiceLanguage,
+} from '@arrhub/contracts';
+import type {
+  AniListMedia,
+  AniListSchedule,
+  AniListStaff,
+  AniListSummary,
+  AniListView,
+} from './schemas.js';
 
 /** AniList's image addresses, which the server's image route also knows. */
 const imagePattern =
-  /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/anime\/(?:cover\/(?:extraLarge|large|medium|small)|banner)\/[\w-]+\.(?:jpe?g|png|webp)$/i;
+  /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/(?:media\/anime\/(?:cover\/(?:extraLarge|large|medium|small)|banner)|(?:character|staff)\/(?:large|medium))\/[\w-]+\.(?:jpe?g|png|webp)$/i;
 
 const imageUrl = (address: string | null | undefined) =>
   address && imagePattern.test(address) ? address : undefined;
@@ -153,5 +171,135 @@ export const episodesOf = (
         airDate: airDates.get(index + 1),
       }),
     ),
+  );
+};
+
+// The detail and person views.
+
+/** How many titles a person is best known for. */
+const knownForShown = 8;
+
+const roles: Record<string, MetadataCharacter['role']> = {
+  MAIN: 'main',
+  SUPPORTING: 'supporting',
+  BACKGROUND: 'background',
+};
+
+type VoiceActor = NonNullable<NonNullable<AniListView['characters']>['edges'][number]>['japanese'];
+
+const voicedBy = (actors: VoiceActor, language: VoiceLanguage) =>
+  (actors ?? []).flatMap((actor) => {
+    const name = nonEmpty(actor?.name?.full) ?? nonEmpty(actor?.name?.native);
+    if (!actor || !name) return [];
+    return [
+      defined({
+        personId: String(actor.id),
+        name,
+        language,
+        photoUrl: imageUrl(actor.image?.large),
+      }),
+    ];
+  });
+
+/** An anime with its genres, characters and their voices, and what AniList's users recommend. */
+export const viewDetails = (media: AniListView): MetadataDetails => {
+  const characters = (media.characters?.edges ?? []).flatMap((edge): MetadataCharacter[] => {
+    const name = nonEmpty(edge?.node?.name?.full);
+    if (!edge || !name) return [];
+    return [
+      defined({
+        name,
+        role: edge.role ? roles[edge.role] : undefined,
+        photoUrl: imageUrl(edge.node?.image?.large),
+        // The first of each language: AniList lists a character's every voice, by relevance.
+        voiceActors: [
+          ...voicedBy(edge.japanese, 'japanese').slice(0, 1),
+          ...voicedBy(edge.english, 'english').slice(0, 1),
+        ],
+      }),
+    ];
+  });
+  const score = media.averageScore;
+  return MetadataDetailsSchema.parse(
+    defined({
+      title: animeTitle(media),
+      genres: [
+        ...new Set((media.genres ?? []).flatMap((genre) => (genre?.trim() ? [genre.trim()] : []))),
+      ],
+      rating: score && score > 0 && score <= 100 ? score / 10 : undefined,
+      cast: [],
+      characters,
+      recommendations: titlesOf(
+        (media.recommendations?.nodes ?? []).map((node) => node?.mediaRecommendation ?? null),
+      ),
+    }),
+  );
+};
+
+/** Plain text from a staff page, which has Markdown links and spoilers. */
+const biographyOf = (value: string | null | undefined) =>
+  plainText(
+    value
+      ?.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1'),
+  );
+
+/**
+ * A voice actor or other staff member with their anime: those they are best known for first, as
+ * AniList's users rate them, then the rest newest first. Each anime once.
+ */
+export const staffPerson = (staff: AniListStaff): MetadataPerson => {
+  type Credited = AniListSummary & {
+    type?: string | null | undefined;
+    popularity?: number | null | undefined;
+  };
+  type Entry = { title: MetadataTitle; role?: string; popularity: number };
+  const seen = new Map<string, Entry>();
+  const entries: Entry[] = [];
+  const keep = (node: Credited | null | undefined, role: string | undefined) => {
+    if (!node || node.type !== 'ANIME' || node.isAdult || seen.has(String(node.id))) return;
+    const [title] = titlesOf([node]);
+    if (!title) return;
+    const entry: Entry = { title, ...(role && { role }), popularity: node.popularity ?? 0 };
+    seen.set(String(node.id), entry);
+    entries.push(entry);
+  };
+  for (const edge of staff.characterMedia?.edges ?? []) {
+    const character = (edge?.characters ?? [])
+      .flatMap((item) => (item?.name?.full?.trim() ? [item.name.full.trim()] : []))
+      .join(', ');
+    keep(edge?.node, nonEmpty(character));
+  }
+  for (const edge of staff.staffMedia?.edges ?? []) keep(edge?.node, nonEmpty(edge?.staffRole));
+
+  const known = new Set(
+    entries
+      .filter((entry) => entry.popularity > 0)
+      .sort((left, right) => right.popularity - left.popularity)
+      .slice(0, knownForShown),
+  );
+  const newestFirst = (left: Entry, right: Entry) =>
+    (right.title.releaseDate ?? String(right.title.year ?? '')).localeCompare(
+      left.title.releaseDate ?? String(left.title.year ?? ''),
+    );
+  const credits: MetadataPersonCredit[] = [
+    ...[...known].map(({ title, role }) => defined({ title, role, knownFor: true })),
+    ...entries
+      .filter((entry) => !known.has(entry))
+      .sort(newestFirst)
+      .map(({ title, role }) => defined({ title, role, knownFor: false })),
+  ];
+  const occupation = staff.primaryOccupations?.find((name) => name?.trim());
+  return MetadataPersonSchema.parse(
+    defined({
+      personId: String(staff.id),
+      name: nonEmpty(staff.name?.full) ?? nonEmpty(staff.name?.native),
+      biography: biographyOf(staff.description),
+      photoUrl: imageUrl(staff.image?.large),
+      birthday: dateOf(staff.dateOfBirth),
+      department: occupation?.trim(),
+      credits,
+    }),
   );
 };

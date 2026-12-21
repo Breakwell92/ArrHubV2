@@ -6,13 +6,16 @@ import type {
   DiscoverRow,
   MediaType,
   MetadataChildren,
+  MetadataDescriber,
+  MetadataDetails,
+  MetadataPerson,
   MetadataProvider,
   MetadataRef,
   MetadataTitle,
 } from '@arrhub/contracts';
 import { AniListClient } from './client.js';
 import type { AniListClientOptions } from './client.js';
-import { detailedTitle, episodesOf, titlesOf } from './map.js';
+import { detailedTitle, episodesOf, staffPerson, titlesOf, viewDetails } from './map.js';
 import {
   browseLikeQuery,
   browseQuery,
@@ -21,6 +24,8 @@ import {
   recommendationsQuery,
   scheduleQuery,
   searchQuery,
+  staffQuery,
+  viewQuery,
 } from './queries.js';
 import type { AniListBrowsed, AniListSchedule } from './schemas.js';
 import {
@@ -31,6 +36,8 @@ import {
   RecommendationsSchema,
   ScheduleSchema,
   SearchSchema,
+  StaffSchema,
+  ViewSchema,
 } from './schemas.js';
 
 const hour = 60 * 60;
@@ -42,6 +49,8 @@ export const cacheTtl = {
   lists: 6 * hour,
   recommendations: 24 * hour,
   browse: 6 * hour,
+  /** The detail and person views, as long as Discover's lists. */
+  views: 6 * hour,
 };
 
 /** The formats AniList browses by, as the contract names them. */
@@ -157,7 +166,7 @@ const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 export type AniListOptions = AniListClientOptions;
 
 /** Anime from AniList. It needs no key. */
-export class AniListMetadataProvider implements MetadataProvider {
+export class AniListMetadataProvider implements MetadataProvider, MetadataDescriber {
   readonly id = 'anilist';
   readonly #client: AniListClient;
 
@@ -347,6 +356,32 @@ export class AniListMetadataProvider implements MetadataProvider {
     const failure = settled.find((result) => result.status === 'rejected');
     if (found.length === 0 && failure) throw failure.reason;
     return found;
+  }
+
+  /** An anime for its detail view, with its characters, their voices and recommendations. */
+  async details(ref: MetadataRef, options?: CallOptions): Promise<MetadataDetails | undefined> {
+    const id = aniListId(ref);
+    if (id === undefined) return undefined;
+    const answer = await unlessMissing(
+      this.#client.query('view', viewQuery, { id }, ViewSchema, cacheTtl.views, options),
+    );
+    return answer?.Media ? viewDetails(answer.Media) : undefined;
+  }
+
+  /** A voice actor or other staff member, by AniList's staff id, with their anime. */
+  async person(personId: string, options?: CallOptions): Promise<MetadataPerson | undefined> {
+    if (!idPattern.test(personId)) return undefined;
+    const answer = await unlessMissing(
+      this.#client.query(
+        'staff',
+        staffQuery,
+        { id: Number(personId) },
+        StaffSchema,
+        cacheTtl.views,
+        options,
+      ),
+    );
+    return answer?.Staff ? staffPerson(answer.Staff) : undefined;
   }
 
   async #details(

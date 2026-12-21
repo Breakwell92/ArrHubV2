@@ -1,0 +1,85 @@
+{
+  "data": {
+    "Staff": {
+      "id": 930001,
+      "name": { "full": "Mio Takarada", "native": "宝田澪" },
+      "image": { "large": "https://s4.anilist.co/file/anilistcdn/staff/large/n930001-made.png" },
+      "description": "A made-up voice actor for tests. Known for [Sora Hanabi](https://anilist.co/character/920001). __Bold__ ~!secret!~",
+      "dateOfBirth": { "year": 1995, "month": 2, "day": 14 },
+      "primaryOccupations": ["Voice Actor", "Singer"],
+      "characterMedia": {
+        "edges": [
+          {
+            "characterRole": "MAIN",
+            "node": {
+              "id": 900010,
+              "type": "ANIME",
+              "popularity": 50000,
+              "format": "TV",
+              "title": { "romaji": "Kumo no Tabibito", "english": "The Cloud Traveller" },
+              "startDate": { "year": 2024, "month": 4, "day": 6 }
+            },
+            "characters": [{ "name": { "full": "Sora Hanabi" } }]
+          },
+          {
+            "characterRole": "SUPPORTING",
+            "node": {
+              "id": 900012,
+              "type": "MANGA",
+              "popularity": 90000,
+              "title": { "romaji": "A Manga" }
+            },
+            "characters": []
+          },
+          {
+            "characterRole": "BACKGROUND",
+            "node": {
+              "id": 900013,
+              "type": "ANIME",
+              "popularity": 0,
+              "format": "OVA",
+              "title": { "romaji": "Small Extra" },
+              "startDate": { "year": 2016, "month": 1, "day": 1 }
+            },
+            "characters": [{ "name": { "full": "Shop Girl" } }, { "name": { "full": "Crowd" } }]
+          },
+          {
+            "characterRole": "MAIN",
+            "node": {
+              "id": 900014,
+              "type": "ANIME",
+              "isAdult": true,
+              "popularity": 10,
+              "title": { "romaji": "Adult Entry" }
+            },
+            "characters": []
+          }
+        ]
+      },
+      "staffMedia": {
+        "edges": [
+          {
+            "staffRole": "Theme Song Performance (OP)",
+            "node": {
+              "id": 900015,
+              "type": "ANIME",
+              "popularity": 0,
+              "format": "TV",
+              "title": { "romaji": "Uta Machi" },
+              "startDate": { "year": 2022, "month": 7, "day": 2 }
+            }
+          },
+          {
+            "staffRole": "Insert Song",
+            "node": {
+              "id": 900010,
+              "type": "ANIME",
+              "popularity": 50000,
+              "title": { "romaji": "Kumo no Tabibito", "english": "The Cloud Traveller" }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -6,5 +6,9 @@ import { sampleVideoHandler } from './sample-video';
 export const startMockApi = async () => {
   // First, so the player gets a real video instead of the contract mock's placeholder bytes.
   const sample = await sampleVideoHandler();
-  await setupWorker(sample, ...createMockApi().handlers).start({ onUnhandledFrame: 'bypass' });
+  // An end-to-end test can play a server without a TMDB key by setting this before the page loads.
+  const tmdb = sessionStorage.getItem('arrhub.mock.tmdb') !== 'off';
+  await setupWorker(sample, ...createMockApi({ tmdb }).handlers).start({
+    onUnhandledFrame: 'bypass',
+  });
 };

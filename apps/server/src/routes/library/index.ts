@@ -1,9 +1,12 @@
 import { rm, rmdir } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { libraryRoutes, mergePatch, TitleSchema } from '@arrhub/contracts';
-import type { MediaType, Title } from '@arrhub/contracts';
+import type { MediaType, SearchTarget, Title } from '@arrhub/contracts';
+import { OrchestratorError } from '@arrhub/search';
 import { defineFeature } from '../../app/feature.js';
+import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { orchestratorOf } from '../search/orchestrator.js';
 import { readSettings } from '../settings/general.js';
 import { animeLibrary } from './anime/index.js';
 import { filmLibrary } from './film/index.js';
@@ -50,94 +53,117 @@ const deleteFiles = async (
  * The library of every media type behind one set of routes. Each route finds the title's kind
  * and lets it do what is particular to that type.
  */
-export default defineFeature((context) => {
-  const { route, database } = context;
-  const served = new Map<MediaType, LibraryKind>();
-  for (const [mediaType, factory] of Object.entries(kinds) as [MediaType, LibraryKindFactory][]) {
-    served.set(mediaType, factory(context));
-  }
-
-  const kindOf = (mediaType: MediaType) =>
-    served.get(mediaType) ?? fail(501, `The ${mediaType} library is not built yet`);
-  const titleOf = (titleId: Title['id']) =>
-    database.titles.get(titleId) ?? fail(404, 'No such title');
-
-  route(libraryRoutes.list).handle(({ query }) => {
-    const search = query.search?.toLowerCase();
-    const items = database.titles
-      .list()
-      .flatMap((title) => {
-        const kind = served.get(title.mediaType);
-        return kind ? [libraryTitle(context, title, kind.status(title))] : [];
-      })
-      .filter(
-        (title) =>
-          (query.mediaType === undefined || query.mediaType.includes(title.mediaType)) &&
-          (query.status === undefined || query.status.includes(title.status)) &&
-          (search === undefined ||
-            [title.title, title.originalTitle, ...title.alternativeTitles].some((name) =>
-              name?.toLowerCase().includes(search),
-            )),
-      );
-    const field = query.sort.replace(/^-/, '') as keyof typeof sortValue;
-    const direction = query.sort.startsWith('-') ? -1 : 1;
-    const sorted = items.toSorted((left, right) => {
-      const a = sortValue[field](left);
-      const b = sortValue[field](right);
-      return a === b ? 0 : (a < b ? -1 : 1) * direction;
-    });
-    const { page, pageSize } = query;
-    return { items: sorted.slice((page - 1) * pageSize, page * pageSize), total: items.length };
-  });
-
-  route(libraryRoutes.get).handle(({ params }) => {
-    const title = titleOf(params.titleId);
-    return kindOf(title.mediaType).detail(title);
-  });
-
-  // Without a profile, the media type's default from the settings, if it still exists. Without a
-  // root folder or a media folder for its type, the title is still added, with a warning, as
-  // nothing can be imported for it until a folder is chosen.
-  route(libraryRoutes.add).handle(async ({ body }) => {
-    const settings = readSettings(database);
-    const fallback = settings.defaultQualityProfiles[body.mediaType];
-    const qualityProfileId =
-      body.qualityProfileId ??
-      (fallback && database.qualityProfiles.get(fallback) ? fallback : undefined);
-    const added = await kindOf(body.mediaType).add({
-      ...body,
-      ...(qualityProfileId !== undefined && { qualityProfileId }),
-    });
-    const noFolder =
-      added.rootFolder === undefined &&
-      !settings.mediaFolders.some(({ mediaType }) => mediaType === body.mediaType);
-    return noFolder ? { ...added, warning: 'no_media_folder' as const } : added;
-  });
-
-  route(libraryRoutes.update).handle(({ params, body }) => {
-    const current = titleOf(params.titleId);
-    const kind = kindOf(current.mediaType);
-    const next = TitleSchema.parse(mergePatch(current, body));
-    if (
-      next.qualityProfileId !== undefined &&
-      !database.qualityProfiles.get(next.qualityProfileId)
-    ) {
-      invalid('body.qualityProfileId', 'no such quality profile');
+export const createLibraryFeature = (
+  options: {
+    /** Starts the search for a title added with searchNow. By default the automatic search. */
+    search?: (target: SearchTarget) => void;
+  } = {},
+): Feature =>
+  defineFeature((context) => {
+    const { route, database } = context;
+    const searchFor =
+      options.search ??
+      ((target: SearchTarget) => {
+        orchestratorOf(context).startAutomatic(target);
+      });
+    const served = new Map<MediaType, LibraryKind>();
+    for (const [mediaType, factory] of Object.entries(kinds) as [MediaType, LibraryKindFactory][]) {
+      served.set(mediaType, factory(context));
     }
-    const saved =
-      database.titles.update(current.id, {
-        monitored: next.monitored,
-        waitForMatch: next.waitForMatch,
-        qualityProfileId: next.qualityProfileId ?? null,
-      }) ?? fail(404, 'No such title');
-    return kind.detail(saved);
+
+    const kindOf = (mediaType: MediaType) =>
+      served.get(mediaType) ?? fail(501, `The ${mediaType} library is not built yet`);
+    const titleOf = (titleId: Title['id']) =>
+      database.titles.get(titleId) ?? fail(404, 'No such title');
+
+    route(libraryRoutes.list).handle(({ query }) => {
+      const search = query.search?.toLowerCase();
+      const items = database.titles
+        .list()
+        .flatMap((title) => {
+          const kind = served.get(title.mediaType);
+          return kind ? [libraryTitle(context, title, kind.status(title))] : [];
+        })
+        .filter(
+          (title) =>
+            (query.mediaType === undefined || query.mediaType.includes(title.mediaType)) &&
+            (query.status === undefined || query.status.includes(title.status)) &&
+            (search === undefined ||
+              [title.title, title.originalTitle, ...title.alternativeTitles].some((name) =>
+                name?.toLowerCase().includes(search),
+              )),
+        );
+      const field = query.sort.replace(/^-/, '') as keyof typeof sortValue;
+      const direction = query.sort.startsWith('-') ? -1 : 1;
+      const sorted = items.toSorted((left, right) => {
+        const a = sortValue[field](left);
+        const b = sortValue[field](right);
+        return a === b ? 0 : (a < b ? -1 : 1) * direction;
+      });
+      const { page, pageSize } = query;
+      return { items: sorted.slice((page - 1) * pageSize, page * pageSize), total: items.length };
+    });
+
+    route(libraryRoutes.get).handle(({ params }) => {
+      const title = titleOf(params.titleId);
+      return kindOf(title.mediaType).detail(title);
+    });
+
+    // Without a profile, the media type's default from the settings, if it still exists. With
+    // searchNow, a monitored title is searched for at once, in the background. A search that can't
+    // start doesn't undo the add: the wanted search tries again later.
+    // Without a root folder or a media folder for its type, the title is still added, with a
+    // warning, as nothing can be imported for it until a folder is chosen.
+    route(libraryRoutes.add).handle(async ({ body }) => {
+      const settings = readSettings(database);
+      const fallback = settings.defaultQualityProfiles[body.mediaType];
+      const qualityProfileId =
+        body.qualityProfileId ??
+        (fallback && database.qualityProfiles.get(fallback) ? fallback : undefined);
+      const added = await kindOf(body.mediaType).add({
+        ...body,
+        ...(qualityProfileId !== undefined && { qualityProfileId }),
+      });
+      if (body.searchNow === true && added.monitored) {
+        try {
+          searchFor({ titleId: added.id });
+        } catch (error) {
+          if (!(error instanceof OrchestratorError)) throw error;
+          context.log.warn({ err: error, titleId: added.id }, 'could not search for the new title');
+        }
+      }
+      const noFolder =
+        added.rootFolder === undefined &&
+        !settings.mediaFolders.some(({ mediaType }) => mediaType === body.mediaType);
+      return noFolder ? { ...added, warning: 'no_media_folder' as const } : added;
+    });
+
+    route(libraryRoutes.update).handle(({ params, body }) => {
+      const current = titleOf(params.titleId);
+      const kind = kindOf(current.mediaType);
+      const next = TitleSchema.parse(mergePatch(current, body));
+      if (
+        next.qualityProfileId !== undefined &&
+        !database.qualityProfiles.get(next.qualityProfileId)
+      ) {
+        invalid('body.qualityProfileId', 'no such quality profile');
+      }
+      const saved =
+        database.titles.update(current.id, {
+          monitored: next.monitored,
+          waitForMatch: next.waitForMatch,
+          qualityProfileId: next.qualityProfileId ?? null,
+        }) ?? fail(404, 'No such title');
+      return kind.detail(saved);
+    });
+
+    route(libraryRoutes.remove).handle(async ({ params, query }) => {
+      const title = titleOf(params.titleId);
+      const files = database.files.listByTitle(title.id).map(({ path }) => path);
+      if (!database.titles.delete(title.id)) fail(404, 'No such title');
+      if (query.deleteFiles === true)
+        await deleteFiles(files, title.rootFolder, context.config.mediaRoots);
+    });
   });
 
-  route(libraryRoutes.remove).handle(async ({ params, query }) => {
-    const title = titleOf(params.titleId);
-    const files = database.files.listByTitle(title.id).map(({ path }) => path);
-    if (!database.titles.delete(title.id)) fail(404, 'No such title');
-    if (query.deleteFiles === true)
-      await deleteFiles(files, title.rootFolder, context.config.mediaRoots);
-  });
-});
+export default createLibraryFeature();

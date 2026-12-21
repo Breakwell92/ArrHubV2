@@ -37,6 +37,7 @@ import type { z } from 'zod';
 import { mockArrPreview, mockArrResult } from './arr-import.js';
 import { createMockBackups } from './backup.js';
 import { createMockChat } from './chat.js';
+import { createMockPeople } from './people.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
 import type { Simulation } from './simulation.js';
@@ -192,7 +193,17 @@ const mockEndpoint = (
   return { ...next, hasApiKey: hasSecret(had, apiKey) };
 };
 
-export const createRouteHandlers = (state: MockState, simulation: Simulation): Handlers => {
+export interface MockRouteOptions {
+  /** Off, the mock acts as a server with no TMDB key: no films or series in Discover. */
+  tmdb?: boolean;
+}
+
+export const createRouteHandlers = (
+  state: MockState,
+  simulation: Simulation,
+  options: MockRouteOptions = {},
+): Handlers => {
+  const tmdb = options.tmdb ?? true;
   const libraryScanStatus = () => ({
     running: false,
     waitingTitles: 0,
@@ -217,6 +228,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
     );
     return [...others, ...owned];
   };
+  const people = createMockPeople(metadata, () => tmdb);
 
   // Candidate handles stand for films and series by id. The mock's never expire.
   const candidates = new Map<string, MetadataResult>();
@@ -456,7 +468,8 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         ),
       }),
       discover: () => {
-        const all = metadata();
+        // Without TMDB, only anime.
+        const all = metadata().filter((result) => tmdb || result.mediaType === 'anime');
         const rows: DiscoverSection[] = [
           { kind: 'trending', items: all.slice(0, 8) },
           { kind: 'popular', items: all.slice(3, 12) },
@@ -471,13 +484,23 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
             items: all.filter((result) => result.mediaType === 'anime' && !result.library),
           });
         }
-        return { rows };
+        const unavailable = tmdb
+          ? []
+          : (['film', 'series'] as const).map((mediaType) => ({
+              mediaType,
+              reason: 'tmdb_key_missing' as const,
+            }));
+        return { rows: rows.filter((row) => row.items.length > 0), unavailable };
       },
+      details: ({ params }) => people.details(params),
+      person: ({ params }) => people.person(params),
       image: ({ params }) => {
-        const { title } =
+        const title =
+          people.photoName(params.imageId) ??
           [...state.titles, ...state.catalogue].find(
             (entry) => entry.posterUrl === `/api/images/${params.imageId}`,
-          ) ?? fail(404, 'Not found');
+          )?.title ??
+          fail(404, 'Not found');
         return new HttpResponse(poster(title), { headers: { 'Content-Type': 'image/svg+xml' } });
       },
     },
