@@ -60,12 +60,16 @@ describe('loadConfig', () => {
       ARRHUB_TMDB_URL: 'http://127.0.0.1:5001/3',
       ARRHUB_TMDB_IMAGE_URL: 'http://127.0.0.1:5001/t/p/',
       ARRHUB_ANILIST_URL: 'http://127.0.0.1:5002/',
+      ARRHUB_SPEECH_URL: 'http://127.0.0.1:4362',
+      ARRHUB_SPEECH_MODEL: 'small',
       ARRHUB_DEFAULT_INDEXERS: 'false',
     });
     expect(config).toMatchObject({
       tmdbUrl: 'http://127.0.0.1:5001/3',
       tmdbImageUrl: 'http://127.0.0.1:5001/t/p/',
       anilistUrl: 'http://127.0.0.1:5002/',
+      speechUrl: 'http://127.0.0.1:4362',
+      speechModel: 'small',
       defaultIndexers: false,
       host: '::1',
       mediaRoots: roots,
@@ -123,6 +127,8 @@ describe('loadConfig', () => {
     const config = loadConfig({ ARRHUB_DATA_DIR: folder });
     expect(config).toMatchObject({ tmdbUrl: 'https://tmdb.example/3', defaultIndexers: false });
     expect(config.anilistUrl).toBeUndefined();
+    // The speech check is off unless asked for.
+    expect(config.speechUrl).toBeUndefined();
   });
 
   it('refuses a service address that is not http, and a flag that is not true or false', () => {

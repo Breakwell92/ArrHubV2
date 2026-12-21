@@ -6,18 +6,35 @@ import { IndexerIdSchema, InfoHashSchema } from '@arrhub/contracts';
 import type { SearchTarget, ServerEvent } from '@arrhub/contracts';
 import { FakeDownloadClient } from '@arrhub/contracts/fakes';
 import { grabTag } from '@arrhub/search';
+import type { Config } from '../../config/config.js';
 import { asAdmin, createTestApp } from '../../testing/app.js';
+import { createBlocklistFeature } from '../blocklist/index.js';
 import { createDownloadClientFeature } from '../download-client/index.js';
 import history from '../history/index.js';
 import library from '../library/index.js';
 import { generalSettingsKey } from './importer.js';
 import { createQueueFeature } from './index.js';
+import type { LanguageCheckOptions } from './language-check.js';
+
+export interface QueueServerOptions {
+  /** A fake ffprobe, ffmpeg or speech model for the language check. */
+  languageCheck?: LanguageCheckOptions;
+  /** Adds failure handling, which the language check fails a wrong release through. */
+  blocklist?: boolean;
+  config?: Partial<Config>;
+}
 
 export const hash = InfoHashSchema.parse('5d3f4a2b1c0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a');
 const releaseName = 'Heat.1995.1080p.BluRay.x264-GRP';
 
-/** Nothing here reaches the network: qBittorrent is a fake, and the folders are temporary. */
-export const startQueueServer = async (cleanups: (() => unknown)[]) => {
+/**
+ * Nothing here reaches the network: qBittorrent is a fake, and the folders are temporary. Without
+ * a fake ffprobe, the language check finds none and lets every import through.
+ */
+export const startQueueServer = async (
+  cleanups: (() => unknown)[],
+  options: QueueServerOptions = {},
+) => {
   const folder = await mkdtemp(join(tmpdir(), 'arrhub-queue-'));
   cleanups.push(() => rm(folder, { recursive: true, force: true }));
   const downloads = join(folder, 'downloads');
@@ -25,9 +42,11 @@ export const startQueueServer = async (cleanups: (() => unknown)[]) => {
   const client = new FakeDownloadClient();
   const searches: SearchTarget[] = [];
   const events: ServerEvent[] = [];
+  const searchAgain = (target: SearchTarget) => searches.push(target);
   const server = await createTestApp({
-    config: { mediaRoots: [library_] },
+    config: { mediaRoots: [library_], ...options.config },
     features: {
+      ...(options.blocklist && { blocklist: createBlocklistFeature({ searchAgain }) }),
       'download-client': createDownloadClientFeature(() => ({
         client,
         vpn: { check: () => Promise.resolve({ ok: true, message: 'Bound', checkedHere: true }) },
@@ -36,7 +55,9 @@ export const startQueueServer = async (cleanups: (() => unknown)[]) => {
       library,
       queue: (context) => {
         context.events.subscribe(({ event }) => events.push(event));
-        return createQueueFeature({ searchAgain: (target) => searches.push(target) })(context);
+        const probe =
+          options.languageCheck?.probe ?? (() => Promise.reject(new Error('no ffprobe')));
+        return createQueueFeature({ searchAgain }, { ...options.languageCheck, probe })(context);
       },
     },
   });
@@ -79,6 +100,7 @@ export const startQueueServer = async (cleanups: (() => unknown)[]) => {
       absoluteEpisodes: [],
       complete: false,
       quality: 'bluray-1080p',
+      releaseGroup: 'GRP',
       audioLanguages: [],
       subtitleLanguages: [],
       languageTokens: [],
@@ -128,5 +150,17 @@ export const startQueueServer = async (cleanups: (() => unknown)[]) => {
   const finish = () => {
     client.update(hash, { status: 'seeding', progress: 1, sizeBytes: 10, downloadedBytes: 10 });
   };
-  return { ...server, send, client, events, searches, title, grab, library: library_, finish };
+  return {
+    ...server,
+    send,
+    client,
+    events,
+    searches,
+    title,
+    release,
+    grab,
+    downloads,
+    library: library_,
+    finish,
+  };
 };
