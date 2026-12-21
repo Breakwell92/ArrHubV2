@@ -94,9 +94,16 @@ export const startQueueServer = async (cleanups: (() => unknown)[]) => {
     categories: [2000],
     attributes: {},
   });
+  const pick = database.picks.create({
+    titleId: title.id,
+    releaseId: release.id,
+    reason: '1080p BluRay, 10 GB, 40 seeders; the only one with English audio',
+    pickedBy: 'ai',
+  });
   const grab = database.grabs.create({
     titleId: title.id,
     releaseId: release.id,
+    releasePickId: pick.id,
     magnetUri: `magnet:?xt=urn:btih:${hash}`,
     infoHash: hash,
     status: 'sent',

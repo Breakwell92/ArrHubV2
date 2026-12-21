@@ -33,7 +33,7 @@ import { defaultProfiles } from '../quality/defaults.js';
 import { evaluate } from './evaluate.js';
 import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import { toPickRelease } from './pick.js';
-import type { PickCandidate } from './pick.js';
+import type { OfferCandidate, PickCandidate } from './pick.js';
 import { OrchestratorError } from './ports.js';
 import type { LanguageCheck, NewAttention, OrchestratorDeps } from './ports.js';
 import { wantedTargets } from './wanted.js';
@@ -381,12 +381,58 @@ export class SearchOrchestrator {
 
   #candidates(found: readonly Found[], evaluation: Evaluation): PickCandidate[] {
     const releases = new Map(found.map(({ release }) => [release.id, release]));
+    const limits = new Map(evaluation.releases.map(({ id, maxSizeBytes }) => [id, maxSizeBytes]));
     return evaluation.entries.flatMap((entry) => {
       const release = releases.get(entry.releaseId);
       if (!release) return [];
       const parts = evaluation.scores.get(entry.releaseId)?.parts;
-      return [{ release: toPickRelease(release), entry, ...(parts && { parts }) }];
+      const maxSizeBytes = limits.get(entry.releaseId);
+      return [
+        {
+          release: toPickRelease(release),
+          entry,
+          ...(parts && { parts }),
+          ...(maxSizeBytes !== undefined && { maxSizeBytes }),
+        },
+      ];
     });
+  }
+
+  /**
+   * The pick step's one line on the two nearest offers, when it has one. A failure only leaves it
+   * out, as the offers go to Needs attention either way.
+   */
+  async #compare(
+    mediaType: MediaType,
+    found: readonly Found[],
+    evaluation: Evaluation,
+    signal: AbortSignal | undefined,
+  ): Promise<string | undefined> {
+    const { pick } = this.#deps;
+    if (!pick.compare || evaluation.offers.length < 2) return undefined;
+    const releases = new Map(found.map(({ release }) => [release.id, release]));
+    const limits = new Map(evaluation.releases.map(({ id, maxSizeBytes }) => [id, maxSizeBytes]));
+    const offers = evaluation.offers.flatMap((offer): OfferCandidate[] => {
+      const release = releases.get(offer.entry.releaseId);
+      if (!release) return [];
+      const maxSizeBytes =
+        offer.kind === 'over_size' ? offer.maxBytes : limits.get(offer.entry.releaseId);
+      return [
+        {
+          release: toPickRelease(release),
+          entry: offer.entry,
+          kind: offer.kind,
+          ...(maxSizeBytes !== undefined && { maxSizeBytes: Math.round(maxSizeBytes) }),
+        },
+      ];
+    });
+    try {
+      return await pick.compare({ mediaType, offers }, signal ? { signal } : {});
+    } catch (error) {
+      signal?.throwIfAborted();
+      this.#deps.log?.warn({ err: error }, 'the offer comparison failed');
+      return undefined;
+    }
   }
 
   async #decide(
@@ -407,11 +453,13 @@ export class SearchOrchestrator {
     if (entries.length === 0) {
       const offers = evaluation.offers.map(({ entry }) => entry);
       const near = offers.length > 0 ? 'The nearest are offered' : 'Nothing comes close';
+      const comparison = await this.#compare(title.mediaType, found, evaluation, options.signal);
+      const message = `None of the ${String(found.length)} releases found meets the requirements. ${near}`;
       this.#attention(title, evaluation, {
         titleId: title.id,
         kind: 'nothing_meets_requirements',
         shortlistId: shortlist.id,
-        message: `None of the ${String(found.length)} releases found meets the requirements. ${near}`,
+        message: comparison ? `${message}. ${comparison}` : message,
         offers,
       });
       return { outcome: 'needs_attention' };

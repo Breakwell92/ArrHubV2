@@ -40,6 +40,18 @@ describe('the queue', () => {
     expect(titleDetail.body).toMatchObject({ status: 'downloaded' });
   });
 
+  it("shows who picked each download and why, as the poll's events do", async () => {
+    const { app, send, events } = await start();
+    await app.importer.poll();
+    const pick = {
+      pickedBy: 'ai',
+      reason: '1080p BluRay, 10 GB, 40 seeders; the only one with English audio',
+    };
+    expect((await send('GET', '/api/queue')).body).toMatchObject({ items: [{ pick }] });
+    const progress = events.find((event) => event.type === 'queue_progress');
+    expect(progress).toMatchObject({ items: [{ pick }] });
+  });
+
   it('removes a download with its data, blocklists it and searches again', async () => {
     const { app, send, client, database, searches, title } = await start();
     await app.importer.poll();

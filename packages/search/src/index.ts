@@ -54,6 +54,8 @@ export {
 export type { AutomaticOutcome } from './orchestrator/orchestrator.js';
 export { rulePick, toPickRelease } from './orchestrator/pick.js';
 export type {
+  CompareInput,
+  OfferCandidate,
   PickCandidate,
   PickDecision,
   PickInput,

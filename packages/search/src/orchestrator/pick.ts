@@ -32,6 +32,8 @@ export interface PickCandidate {
   entry: ShortlistEntry;
   /** The rule score by part, when it was scored. */
   parts?: ScoreParts;
+  /** The most the title's quality profile allows for this release, when there is a limit. */
+  maxSizeBytes?: number;
 }
 
 export interface PickInput {
@@ -59,9 +61,25 @@ export type PickDecision =
       verdict?: LanguageVerdict;
     };
 
+/** One of the nearest offers when nothing meets the requirements, and how it falls short. */
+export interface OfferCandidate extends PickCandidate {
+  kind: 'over_size' | 'lower_quality';
+}
+
+export interface CompareInput {
+  mediaType: MediaType;
+  /** The nearest offers, best first. Two of them. */
+  offers: readonly OfferCandidate[];
+}
+
 /** Chooses from a shortlist. The orchestrator calls it and does the rest. */
 export interface PickStep {
   pick(input: PickInput, options?: CallOptions): Promise<PickDecision>;
+  /**
+   * One line comparing the two nearest offers, for Needs attention when nothing meets the
+   * requirements. Undefined when it has nothing to say. Optional: the rule pick has none.
+   */
+  compare?(input: CompareInput, options?: CallOptions): Promise<string | undefined>;
 }
 
 /** Copies only the release fields the pick step may see, so nothing else can slip in. */
