@@ -98,10 +98,10 @@ const RULES: readonly Rule[] = [
     `${BEFORE}(?<season>\\d{1,2})x(?<episode>\\d{2,3})${AFTER}`,
     ({ season, episode }, text, end) => readEpisodes(Number(season), Number(episode), text, end),
   ),
-  // S2 - 03, S3 -  15, S03 - EP14, S2 [05], S21 1000, 2nd Season Part 2 - 11
+  // S2 - 03, S3 -  15, S03 - EP14, S2 [05], S21 1000, 2nd Season Part 2 - 11, S3 Cour 2 - 05
   rule(
     's\\d',
-    `(?:${BEFORE}${SEASON}(?<season>\\d{1,2})|${BEFORE}(?<nth>\\d{1,2})(?:st|nd|rd|th)[-_. ]Season)(?:[-_. ]{1,3}Part[-_. ]?\\d{1,2})?(?:\\s{1,3}-\\s{1,3}|\\s{1,3}|\\]?\\s?\\[)(?:EP?|Episode\\s?|#)?(?<first>\\d{1,4})(?:[-~](?<last>\\d{1,4}))?${VERSION}\\]?(?![\\p{L}\\d.])`,
+    `(?:${BEFORE}${SEASON}(?<season>\\d{1,2})|${BEFORE}(?<nth>\\d{1,2})(?:st|nd|rd|th)[-_. ]Season)(?:[-_. ]{1,3}(?:Part|Cour)[-_. ]?\\d{1,2})?(?:\\s{1,3}-\\s{1,3}|\\s{1,3}|\\]?\\s?\\[)(?:EP?|Episode\\s?|#)?(?<first>\\d{1,4})(?:[-~](?<last>\\d{1,4}))?${VERSION}\\]?(?![\\p{L}\\d.])`,
     ({ season, nth, first = '', last, version }) => {
       if (first.length === 4 && isYear(Number(first))) return undefined;
       const seasons = [Number(season ?? nth)];
@@ -245,7 +245,7 @@ const VERSION_AFTER = /[-_. ]{0,2}v(\d)(?![\p{L}\d])/iuy;
 const ABSOLUTE_AFTER = /[-_. (]{1,4}(\d{3})((?:-\d{3})*)\)?(?![\p{L}\d])/uy;
 // Words that make a season less than whole.
 const PART_OF_SEASON =
-  /^[\])]?[-_.,: ]{1,3}(?:(?:Part|Vol|P)[-_. ]?\d{1,2}(?!\d)|EXTRAS|SUBPACK|Specials?(?!\p{L}))/iu;
+  /^[\])]?[-_.,: ]{1,3}(?:(?:Part|Cour|Vol|P)[-_. ]?\d{1,2}(?!\d)|EXTRAS|SUBPACK|Specials?(?!\p{L}))/iu;
 
 function readEpisodes(season: number, first: number, text: string, start: number): Numbers {
   let end = start;
