@@ -36,6 +36,7 @@ import {
   librarySorts,
   useLibraryStore,
 } from './library-store';
+import RemovedNotice from './RemovedNotice.vue';
 import TitleCard from './TitleCard.vue';
 import TitleRow from './TitleRow.vue';
 
@@ -132,6 +133,8 @@ const countLabel = computed(
         </RouterLink>
       </Button>
     </template>
+
+    <RemovedNotice />
 
     <div class="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-4">
       <div class="relative md:w-72">
