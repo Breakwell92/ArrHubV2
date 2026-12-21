@@ -1063,7 +1063,7 @@ export const createSeed = (now: Date) => {
     animeDefault: 'english_preferred',
     confidenceThreshold: 0.8,
   };
-  const mcp: McpConfig = { hasToken: false, homeNetworkOnly: true };
+  const mcp: McpConfig = { hasToken: false, homeNetworkOnly: true, dailyGrabCap: 10 };
 
   return {
     titles,
