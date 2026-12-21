@@ -33,6 +33,8 @@ export interface EvaluateContext {
   /** Each indexer's own minimum. */
   minSeeders: (indexerId: IndexerId) => number;
   blocklist: readonly BlockedRelease[];
+  /** Each indexer's place in the media type's order. Ties in score go to the lower. */
+  indexerRank?: (indexerId: IndexerId) => number;
   now?: Date;
 }
 
@@ -134,14 +136,22 @@ export const evaluate = (found: readonly Found[], context: EvaluateContext): Eva
   // Seeders are checked above, against each indexer's own minimum.
   const options = { minSeeders: 0, blocklist, ...(context.now && { now: context.now }) };
   const shortlist = buildShortlist(kept, title, options);
+  const { indexerRank } = context;
+  const indexerOf = new Map(kept.map((release) => [release.id, release.indexerId]));
+  const rank = (entry: ShortlistEntry) => {
+    const indexerId = indexerOf.get(entry.releaseId);
+    return indexerRank && indexerId ? indexerRank(indexerId) : 0;
+  };
+  // Stable, so the shortlist's own order holds among equals.
+  const entries = shortlist.entries.toSorted((a, b) => b.score - a.score || rank(a) - rank(b));
   const releases = found
     .filter(({ release }, index) => found.findIndex((f) => f.release.id === release.id) === index)
     .map(({ release }) => toSearchRelease(release, title));
   return {
-    entries: shortlist.entries,
+    entries,
     rejected: [...rejected, ...shortlist.rejected],
     scores: shortlist.scores,
     releases,
-    offers: shortlist.entries.length === 0 ? nearestOffers(kept, title, options) : [],
+    offers: entries.length === 0 ? nearestOffers(kept, title, options) : [],
   };
 };
