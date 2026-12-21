@@ -10,7 +10,8 @@
     "dev": "tsx watch --conditions=@arrhub/source src/dev.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --project @arrhub/server"
+    "test": "vitest run --root ../.. --project @arrhub/server",
+    "eval:mcp": "tsx --conditions=@arrhub/source eval/mcp-usability.ts"
   },
   "dependencies": {
     "@arrhub/access": "workspace:*",
