@@ -428,3 +428,114 @@ describe('caching', () => {
     expect(entries.get([...entries.keys()][0] ?? '')).not.toHaveProperty('budget');
   });
 });
+
+// Made-up titles and people, in TMDB's shape. No real names or images.
+describe('details', () => {
+  it('reads a film with its cast and titles like it, in one request', async () => {
+    const { provider, requests, paths } = fakeTmdb({
+      '/movie/900001?credits,recommendations': fixture('movie-900001-details'),
+    });
+    const details = await provider.details({ mediaType: 'film', source: 'tmdb', id: '900001' });
+    expect(paths()).toEqual(['/movie/900001']);
+    expect(requests[0]?.searchParams.get('append_to_response')).toBe('credits,recommendations');
+    expect(details).toMatchObject({
+      title: {
+        mediaType: 'film',
+        title: 'The Lantern Keeper',
+        year: 2021,
+        runtimeMinutes: 118,
+        externalIds: { tmdb: '900001', imdb: 'tt9900001' },
+        posterUrl: 'https://image.tmdb.org/t/p/w500/lanternPoster1.jpg',
+        backdropUrl: 'https://image.tmdb.org/t/p/w1280/lanternBackdrop1.jpg',
+      },
+      genres: ['Drama', 'Mystery'],
+      rating: 7.5,
+      characters: [],
+    });
+    // Billing order, bad entries left out, photos at w185.
+    expect(details?.cast).toEqual([
+      {
+        personId: '910001',
+        name: 'Ada Fernwood',
+        character: 'Mara Quill',
+        photoUrl: 'https://image.tmdb.org/t/p/w185/adaFernwood.jpg',
+      },
+      { personId: '910002', name: 'Bram Oakley', character: 'The Ferryman' },
+    ]);
+    // The adult title is left out.
+    expect(details?.recommendations.map(({ title }) => title)).toEqual(['Salt and Signal']);
+  });
+
+  it("reads a series' cast across every season, with the part they played most", async () => {
+    const { provider, requests } = fakeTmdb({
+      '/tv/900002?aggregate_credits,recommendations,external_ids': fixture('tv-900002-details'),
+    });
+    const details = await provider.details({ mediaType: 'series', source: 'tmdb', id: '900002' });
+    expect(requests).toHaveLength(1);
+    expect(details).toMatchObject({
+      title: { mediaType: 'series', title: 'Harbour Lights', externalIds: { tvdb: '990002' } },
+      seasonCount: 2,
+      rating: 8.1,
+      cast: [{ personId: '910001', name: 'Ada Fernwood', character: 'Nell Harper' }],
+      recommendations: [{ title: 'Tidewater', mediaType: 'series' }],
+    });
+  });
+
+  it('caches the answer, and is nothing for anime or a title TMDB lacks', async () => {
+    const stored = new Map<string, object>();
+    const cache: ResponseCache = {
+      get: (key) => stored.get(key),
+      set: (key, value) => stored.set(key, value),
+    };
+    const fetch = vi.fn(() => Promise.resolve(Response.json(fixture('movie-900001-details'))));
+    const provider = new TmdbMetadataProvider({
+      credential: token,
+      cache,
+      fetch,
+    });
+    const ref = { mediaType: 'film', source: 'tmdb', id: '900001' } as const;
+    await provider.details(ref);
+    await provider.details(ref);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    const { provider: empty } = fakeTmdb({});
+    expect(await empty.details({ mediaType: 'film', source: 'tmdb', id: '1' })).toBeUndefined();
+    expect(await empty.details({ mediaType: 'anime', source: 'anilist', id: '1' })).toBeUndefined();
+  });
+});
+
+describe('person', () => {
+  it('lists what they are known for first, then the rest newest first, each title once', async () => {
+    const { provider, requests, paths } = fakeTmdb({
+      '/person/910001?combined_credits': fixture('person-910001'),
+    });
+    const person = await provider.person('910001');
+    expect(paths()).toEqual(['/person/910001']);
+    expect(requests[0]?.searchParams.get('append_to_response')).toBe('combined_credits');
+    expect(person).toMatchObject({
+      personId: '910001',
+      name: 'Ada Fernwood',
+      biography: 'A made-up actor for tests, born by the sea.',
+      birthday: '1984-06-30',
+      department: 'Acting',
+      photoUrl: 'https://image.tmdb.org/t/p/w185/adaFernwood.jpg',
+    });
+    expect(
+      person?.credits.map(({ title, role, knownFor }) => [title.title, role, knownFor]),
+    ).toEqual([
+      ['Harbour Lights', 'Nell Harper', true],
+      ['The Lantern Keeper', 'Mara Quill', true],
+      ['Her Own Short', 'Director', false],
+      ['Early Small Part', 'Girl on the bus', false],
+      ['Coming Next', 'Lead', false],
+    ]);
+    expect(person?.credits[0]?.title.mediaType).toBe('series');
+  });
+
+  it('is nothing for an id that is not one, or a person TMDB lacks', async () => {
+    const { provider, requests } = fakeTmdb({});
+    expect(await provider.person('../movie/1')).toBeUndefined();
+    expect(requests).toHaveLength(0);
+    expect(await provider.person('42')).toBeUndefined();
+  });
+});

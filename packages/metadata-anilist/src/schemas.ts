@@ -106,3 +106,79 @@ export const BrowseLikeSchema = z.object({
     })
     .nullable(),
 });
+
+// The detail and person views.
+
+const image = z.object({ large: text }).nullish();
+const personName = z.object({ full: text, native: text }).nullish();
+const voiceActor = z.object({ id: z.number().int().positive(), name: personName, image });
+
+export const ViewSchema = z.object({
+  Media: summary
+    .extend({
+      genres: z.array(z.string().nullable()).nullish(),
+      averageScore: number,
+      characters: z
+        .object({
+          edges: listOf(
+            z.object({
+              role: text,
+              node: z
+                .object({
+                  id: z.number().int().positive(),
+                  name: z.object({ full: text }).nullish(),
+                  image,
+                })
+                .nullish(),
+              japanese: z.array(voiceActor.nullable().catch(null)).nullish(),
+              english: z.array(voiceActor.nullable().catch(null)).nullish(),
+            }),
+          ),
+        })
+        .nullish(),
+      recommendations: z
+        .object({ nodes: listOf(z.object({ mediaRecommendation: summary.nullable() })) })
+        .nullish(),
+    })
+    .nullable(),
+});
+export type AniListView = NonNullable<z.infer<typeof ViewSchema>['Media']>;
+
+const credited = summary.extend({ type: text, popularity: number });
+
+export const StaffSchema = z.object({
+  Staff: z
+    .object({
+      id: z.number().int().positive(),
+      name: personName,
+      image,
+      description: text,
+      dateOfBirth: fuzzyDate,
+      primaryOccupations: z.array(z.string().nullable()).nullish(),
+      characterMedia: z
+        .object({
+          edges: z.array(
+            z
+              .object({
+                characterRole: text,
+                node: credited.nullish(),
+                characters: z
+                  .array(z.object({ name: z.object({ full: text }).nullish() }).nullable())
+                  .nullish(),
+              })
+              .nullable()
+              .catch(null),
+          ),
+        })
+        .nullish(),
+      staffMedia: z
+        .object({
+          edges: z.array(
+            z.object({ staffRole: text, node: credited.nullish() }).nullable().catch(null),
+          ),
+        })
+        .nullish(),
+    })
+    .nullable(),
+});
+export type AniListStaff = NonNullable<z.infer<typeof StaffSchema>['Staff']>;

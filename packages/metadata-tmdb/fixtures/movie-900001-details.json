@@ -1,0 +1,57 @@
+{
+  "id": 900001,
+  "title": "The Lantern Keeper",
+  "original_title": "The Lantern Keeper",
+  "original_language": "en",
+  "overview": "A made-up film for tests: a lighthouse keeper finds a map in the fog.",
+  "release_date": "2021-03-12",
+  "poster_path": "/lanternPoster1.jpg",
+  "backdrop_path": "/lanternBackdrop1.jpg",
+  "adult": false,
+  "runtime": 118,
+  "imdb_id": "tt9900001",
+  "vote_average": 7.456,
+  "genres": [
+    { "id": 18, "name": "Drama" },
+    { "id": 9648, "name": "Mystery" }
+  ],
+  "credits": {
+    "cast": [
+      {
+        "id": 910002,
+        "name": "Bram Oakley",
+        "character": "The Ferryman",
+        "profile_path": null,
+        "order": 1
+      },
+      {
+        "id": 910001,
+        "name": "Ada Fernwood",
+        "character": "Mara Quill",
+        "profile_path": "/adaFernwood.jpg",
+        "order": 0
+      },
+      { "id": "not-a-number", "name": "Broken Entry" },
+      { "id": 910003, "name": "  ", "character": "Nobody", "order": 2 }
+    ]
+  },
+  "recommendations": {
+    "results": [
+      {
+        "id": 900003,
+        "title": "Salt and Signal",
+        "original_language": "en",
+        "overview": "Another made-up film.",
+        "release_date": "2019-08-01",
+        "poster_path": "/saltSignal.jpg",
+        "adult": false
+      },
+      {
+        "id": 900004,
+        "title": "Adult Entry",
+        "release_date": "2019-08-01",
+        "adult": true
+      }
+    ]
+  }
+}

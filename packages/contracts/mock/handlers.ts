@@ -3,6 +3,7 @@ import { http, type HttpHandler, HttpResponse } from 'msw';
 import { z } from 'zod';
 import { fail, ProblemError } from './problem.js';
 import { createRouteHandlers } from './routes.js';
+import type { MockRouteOptions } from './routes.js';
 import type { MockState } from './seed.js';
 import type { Simulation } from './simulation.js';
 
@@ -50,8 +51,9 @@ export const createHandlers = (
   state: MockState,
   simulation: Simulation,
   requireAuth: boolean,
+  options: MockRouteOptions = {},
 ): HttpHandler[] => {
-  const handlers = createRouteHandlers(state, simulation) as unknown as Record<
+  const handlers = createRouteHandlers(state, simulation, options) as unknown as Record<
     string,
     Record<string, (input: object, request: Request) => unknown>
   >;

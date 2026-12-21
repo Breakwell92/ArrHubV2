@@ -8,6 +8,8 @@ export interface MockApiOptions {
   tickMs?: number;
   /** Answer 401 without a device token. Off, so a screen can be built without pairing first. */
   requireAuth?: boolean;
+  /** Off, it acts as a server with no TMDB key, so Discover has only anime. On unless given. */
+  tmdb?: boolean;
 }
 
 export interface MockApi {
@@ -23,12 +25,13 @@ export interface MockApi {
 export const createMockApi = ({
   tickMs = 1000,
   requireAuth = false,
+  tmdb = true,
 }: MockApiOptions = {}): MockApi => {
   const state = createSeed(new Date());
   const simulation = createSimulation(state);
   const timer = tickMs > 0 ? setInterval(simulation.tick, tickMs) : undefined;
   return {
-    handlers: createHandlers(state, simulation, requireAuth),
+    handlers: createHandlers(state, simulation, requireAuth, { tmdb }),
     tick: simulation.tick,
     stop: () => {
       clearInterval(timer);

@@ -109,8 +109,14 @@ describe('the mock', () => {
     const gets = Object.values(routes)
       .flatMap((group) => Object.values<Route>(group))
       .filter((route) => route.method === 'GET' && route.path !== routes.events.stream.path);
+    // Routes whose parameters differ from one to the next.
+    const paths: Record<string, string> = {
+      [routes.metadata.details.path]: '/api/discover/details/tmdb/film/329865',
+      [routes.metadata.person.path]: '/api/discover/people/tmdb/700001',
+    };
     for (const route of gets) {
-      const path = route.path.replace(/:(\w+)/g, (_, name: string) => values[name] ?? '');
+      const path =
+        paths[route.path] ?? route.path.replace(/:(\w+)/g, (_, name: string) => values[name] ?? '');
       const response = await fetch(`${baseUrl}${path}${queries[route.path] ?? ''}`);
       expect(response.status, `${path}: ${await response.text()}`).toBe(200);
     }
@@ -531,5 +537,63 @@ describe('the mock chat', () => {
     expect(await client.chat.status()).toEqual({ available: false, reason: 'No AI is set up' });
     const events = await chat('hello');
     expect(events.map(({ type }) => type)).toEqual(['start', 'unavailable', 'done']);
+  });
+});
+
+describe('Discover details and people', () => {
+  it('opens a film, one of its cast, and one of their titles, all made up', async () => {
+    const details = await client.metadata.details({
+      params: { provider: 'tmdb', mediaType: 'film', id: '329865' },
+    });
+    expect(details.item.title).toBe('Arrival');
+    expect(details.cast).toHaveLength(3);
+    expect(details.recommendations.every((item) => item.mediaType === 'film')).toBe(true);
+    const [member] = details.cast;
+    if (!member) throw new Error('no cast');
+    expect(member.photoUrl).toMatch(/^\/api\/images\/person-\d+$/);
+    const photo = await fetch(`${baseUrl}${member.photoUrl ?? ''}`);
+    expect(photo.headers.get('content-type')).toBe('image/svg+xml');
+
+    const person = await client.metadata.person({
+      params: { provider: 'tmdb', id: member.personId },
+    });
+    expect(person.name).toBe(member.name);
+    expect(person.credits.map(({ item }) => item.title)).toContain('Arrival');
+    expect(person.credits[0]?.knownFor).toBe(true);
+  });
+
+  it('gives an anime its characters and voices', async () => {
+    const details = await client.metadata.details({
+      params: { provider: 'anilist', mediaType: 'anime', id: '153518' },
+    });
+    expect(details.cast).toEqual([]);
+    const voice = details.characters[0]?.voiceActors[0];
+    expect(voice?.language).toBe('japanese');
+    const person = await client.metadata.person({
+      params: { provider: 'anilist', id: voice?.personId ?? '' },
+    });
+    expect(person.credits.every(({ item }) => item.mediaType === 'anime')).toBe(true);
+  });
+
+  it('answers 404 for a title it does not know', async () => {
+    const problem = await problemOf(
+      client.metadata.details({ params: { provider: 'tmdb', mediaType: 'film', id: '1' } }),
+    );
+    expect(problem.status).toBe(404);
+  });
+
+  it('acts as a server with no TMDB key when asked', async () => {
+    mock.stop();
+    use(createMockApi({ tickMs: 0, tmdb: false }));
+    const { rows, unavailable } = await client.metadata.discover();
+    expect(unavailable).toEqual([
+      { mediaType: 'film', reason: 'tmdb_key_missing' },
+      { mediaType: 'series', reason: 'tmdb_key_missing' },
+    ]);
+    expect(rows.flatMap((row) => row.items).every((item) => item.mediaType === 'anime')).toBe(true);
+    const problem = await problemOf(
+      client.metadata.details({ params: { provider: 'tmdb', mediaType: 'film', id: '329865' } }),
+    );
+    expect(problem.status).toBe(503);
   });
 });

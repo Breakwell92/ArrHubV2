@@ -1,0 +1,71 @@
+{
+  "id": 910001,
+  "name": "Ada Fernwood",
+  "biography": "A made-up actor for tests, born by the sea.",
+  "birthday": "1984-06-30",
+  "profile_path": "/adaFernwood.jpg",
+  "known_for_department": "Acting",
+  "combined_credits": {
+    "cast": [
+      {
+        "media_type": "movie",
+        "id": 900006,
+        "title": "Early Small Part",
+        "release_date": "2008-02-01",
+        "poster_path": "/early.jpg",
+        "character": "Girl on the bus",
+        "vote_count": 0,
+        "adult": false
+      },
+      {
+        "media_type": "movie",
+        "id": 900001,
+        "title": "The Lantern Keeper",
+        "release_date": "2021-03-12",
+        "poster_path": "/lanternPoster1.jpg",
+        "character": "Mara Quill",
+        "vote_count": 1200,
+        "adult": false
+      },
+      {
+        "media_type": "tv",
+        "id": 900002,
+        "name": "Harbour Lights",
+        "first_air_date": "2020-01-05",
+        "poster_path": "/harbourPoster.jpg",
+        "character": "Nell Harper",
+        "vote_count": 3400,
+        "adult": false
+      },
+      {
+        "media_type": "tv",
+        "id": 900002,
+        "name": "Harbour Lights",
+        "first_air_date": "2020-01-05",
+        "character": "Young Nell",
+        "vote_count": 3400,
+        "adult": false
+      },
+      {
+        "media_type": "movie",
+        "id": 900007,
+        "title": "Coming Next",
+        "release_date": "",
+        "character": "Lead",
+        "adult": false
+      },
+      { "media_type": "person", "id": 1 }
+    ],
+    "crew": [
+      {
+        "media_type": "movie",
+        "id": 900008,
+        "title": "Her Own Short",
+        "release_date": "2023-11-20",
+        "job": "Director",
+        "vote_count": 0,
+        "adult": false
+      }
+    ]
+  }
+}
