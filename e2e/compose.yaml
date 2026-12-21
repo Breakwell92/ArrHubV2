@@ -1,0 +1,61 @@
+# The containers of the phase 1 end-to-end test: a qBittorrent that downloads for the server, and
+# one that seeds the test releases. Only CI runs it. From the repository root, on Linux:
+#
+#   export E2E_DIR=/tmp/arrhub-e2e QBITTORRENT_IMAGE=qbittorrentofficial/qbittorrent-nox:5.3.1-1
+#   mkdir -p "$E2E_DIR/seed" "$E2E_DIR/downloads"
+#   PUID=$(id -u) PGID=$(id -g) docker compose -f e2e/compose.yaml up -d
+#   pnpm -w build && pnpm --filter @arrhub/e2e test:stack
+#   docker compose -f e2e/compose.yaml down -v
+#
+# The server runs outside, on the host. The downloader saves to /downloads, which is
+# $E2E_DIR/downloads on the host, so the server imports with a path mapping and a hard link. Both
+# run as the host user, or the server could not hard-link the files they write.
+name: arrhub-e2e
+
+x-qbittorrent: &qbittorrent
+  image: ${QBITTORRENT_IMAGE:?set it to a qbittorrentofficial/qbittorrent-nox image}
+  init: true
+  # qBittorrent rewrites its settings, so give it a copy.
+  entrypoint:
+    - /bin/sh
+    - -c
+    - >-
+      mkdir -p /config/qBittorrent/config &&
+      cp /e2e/qBittorrent.conf /config/qBittorrent/config/ &&
+      exec /entrypoint.sh
+
+services:
+  # qBittorrent checks the port in the address, so it must be the same inside and out.
+  downloader:
+    <<: *qbittorrent
+    environment:
+      QBT_LEGAL_NOTICE: confirm
+      QBT_WEBUI_PORT: 8080
+      PUID: ${PUID:?set it to the host user id}
+      PGID: ${PGID:?set it to the host group id}
+    ports: ['127.0.0.1:8080:8080']
+    volumes:
+      - ./qBittorrent.conf:/e2e/qBittorrent.conf:ro
+      - ${E2E_DIR:?set it to the stack folder}/downloads:/downloads
+    networks:
+      default: { ipv4_address: 172.31.98.2 }
+  # Has the files already, and finds the downloader through the test's tracker on the host.
+  seeder:
+    <<: *qbittorrent
+    environment:
+      QBT_LEGAL_NOTICE: confirm
+      QBT_WEBUI_PORT: 8081
+      PUID: ${PUID}
+      PGID: ${PGID}
+    ports: ['127.0.0.1:8081:8081']
+    volumes:
+      - ./qBittorrent.conf:/e2e/qBittorrent.conf:ro
+      - ${E2E_DIR}/seed:/seed
+    networks:
+      default: { ipv4_address: 172.31.98.3 }
+
+networks:
+  default:
+    ipam:
+      # The host is the gateway, where the tracker listens.
+      config: [{ subnet: 172.31.98.0/24, gateway: 172.31.98.1 }]
