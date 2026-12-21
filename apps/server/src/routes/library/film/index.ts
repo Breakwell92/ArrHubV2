@@ -2,8 +2,10 @@ import { isAbsolute } from 'node:path';
 import { PluginError, problemTypes } from '@arrhub/contracts';
 import type { MetadataProvider, MetadataTitle, Title } from '@arrhub/contracts';
 import { createFilmModule, filmStatus, lookUpFilm, newFilm } from '@arrhub/media-film';
+import { defaultPreference } from '@arrhub/language';
 import type { Registry } from '../../../registry/registry.js';
 import { fail } from '../../../app/problem.js';
+import { readLanguageSettings } from '../../language/settings.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
 
@@ -85,7 +87,8 @@ export const filmLibrary: LibraryKindFactory = ({ registry, database, config }) 
 
       const found = await lookUp(externalIds);
       const languagePreference =
-        body.languagePreference ?? database.settings.getLanguage()?.libraryDefault;
+        body.languagePreference ??
+        defaultPreference(body.mediaType, readLanguageSettings(database));
       // Checked again with every id TMDB knows, in one go with the write.
       const film = database.transaction(() => {
         alreadyAdded(found.externalIds);
@@ -94,7 +97,7 @@ export const filmLibrary: LibraryKindFactory = ({ registry, database, config }) 
             ...(body.monitored !== undefined && { monitored: body.monitored }),
             ...(qualityProfileId !== undefined && { qualityProfileId }),
             ...(rootFolder !== undefined && { rootFolder }),
-            ...(languagePreference !== undefined && { languagePreference }),
+            languagePreference,
           }),
         );
       });

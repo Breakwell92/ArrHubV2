@@ -17,6 +17,7 @@ import { z } from 'zod';
 import type { Feature } from '../../app/feature.js';
 import { asAdmin, createTestApp } from '../../testing/app.js';
 import indexers from '../indexers/index.js';
+import language from '../language/index.js';
 import library from '../library/index.js';
 import quality from '../quality/index.js';
 import settings from '../settings/index.js';
@@ -78,6 +79,7 @@ const start = async () => {
   });
   const features: Record<string, Feature> = {
     indexers,
+    language,
     library,
     migrate,
     quality,
@@ -239,6 +241,29 @@ describe('importing from the *arr apps', () => {
     const kept = [lines.join('\n'), JSON.stringify(database.settings.get('general', z.unknown()))];
     for (const key of keys) for (const text of kept) expect(text).not.toContain(key);
     expect(database.indexers.list().filter(({ hasApiKey }) => hasApiKey)).toEqual([]);
+  });
+
+  it("sets a title's language preference through the language route", async () => {
+    const { app, send, request, database } = await start();
+    await send('POST', '/api/migrate/arr/import', request);
+    const parasite = () =>
+      database.titles.list().find(({ externalIds }) => externalIds.tmdb === '194');
+    const cleared = await app.inject({
+      method: 'PUT',
+      url: `/api/language/titles/${parasite()?.id ?? ''}`,
+      headers: asAdmin,
+      payload: { preference: null },
+    });
+    expect(cleared.statusCode).toBe(204);
+    expect(parasite()?.languagePreference).toBeUndefined();
+
+    const again = (await send(
+      'POST',
+      '/api/migrate/arr/import',
+      request,
+    )) as Answer<ArrImportResult>;
+    expect(again.body.updated.titles).toBe(1);
+    expect(parasite()?.languagePreference).toBe('original_preferred');
   });
 
   it('needs a device token', async () => {
