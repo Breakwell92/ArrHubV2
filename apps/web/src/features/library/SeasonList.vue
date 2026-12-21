@@ -7,7 +7,7 @@ import type {
   Season,
   SeasonId,
 } from '@arrhub/contracts';
-import { ChevronDownIcon, PlayIcon, SearchIcon } from '@lucide/vue';
+import { ChevronDownIcon, DownloadIcon, PlayIcon, SearchIcon } from '@lucide/vue';
 import { computed } from 'vue';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import ToggleSwitch from './ToggleSwitch.vue';
@@ -66,6 +66,7 @@ const seasons = computed(() => {
         state: stateOf(episode),
       })),
       summary: `${String(held.length)} of ${String(out.length)} out`,
+      held: held.length,
     };
   });
 });
@@ -82,7 +83,7 @@ const openByDefault = computed(() =>
 <template>
   <div class="flex flex-col gap-3">
     <Collapsible
-      v-for="{ season, episodes, summary } in seasons"
+      v-for="{ season, episodes, summary, held } in seasons"
       :key="season.id"
       v-slot="{ open }"
       :default-open="season.id === openByDefault?.season.id"
@@ -100,6 +101,14 @@ const openByDefault = computed(() =>
           <span class="truncate font-medium">{{ seasonName(season) }}</span>
           <span class="shrink-0 text-xs text-muted-foreground">{{ summary }}</span>
         </CollapsibleTrigger>
+        <ScreenLinkButton
+          v-if="held > 0"
+          :to="screenLinks.downloadSeason(season.id, `${title.title} ${seasonName(season)}`)"
+          :label="`Download ${seasonName(season)}`"
+          :icon="DownloadIcon"
+          variant="ghost"
+          icon-only
+        />
         <ScreenLinkButton
           :to="screenLinks.search({ titleId: title.id, seasonId: season.id })"
           :label="`Search ${seasonName(season)}`"
@@ -144,6 +153,14 @@ const openByDefault = computed(() =>
               :to="screenLinks.play(fileId)"
               :label="`Play ${episodeCode(episode)}`"
               :icon="PlayIcon"
+              variant="ghost"
+              icon-only
+            />
+            <ScreenLinkButton
+              v-if="fileId"
+              :to="screenLinks.download(fileId)"
+              :label="`Download ${episodeCode(episode)}`"
+              :icon="DownloadIcon"
               variant="ghost"
               icon-only
             />

@@ -50,7 +50,14 @@ test('opens a series, changes its monitoring, and goes back to the same filters'
     'href',
     /\/search\?titleId=.+&seasonId=/,
   );
-  await expect(page.getByRole('button', { name: 'Play S02E01 (coming soon)' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'Play S02E01' })).toHaveAttribute(
+    'href',
+    /^\/play\//,
+  );
+  await expect(page.getByRole('link', { name: 'Download Season 2' })).toHaveAttribute(
+    'href',
+    /^\/download\/seasons\/.+\?name=Severance/,
+  );
   await noSideScroll(page);
 
   await page.getByRole('button', { name: 'Library' }).click();

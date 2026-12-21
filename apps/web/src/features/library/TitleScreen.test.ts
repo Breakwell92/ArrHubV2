@@ -110,13 +110,13 @@ it('changes the quality profile and monitoring of the title', async () => {
   expect(wrapper.text()).toContain('Not monitored');
 });
 
-it('links to search, and shows play and download as coming until their screens exist', async () => {
+it('links to search, and to play and download the film', async () => {
   const { wrapper } = await openTitle('Dune: Part Two');
   const search = wrapper.get('a[href^="/search"]');
   expect(search.attributes('href')).toMatch(/titleId=/);
-  const play = wrapper.get('[aria-label="Play (coming soon)"]');
-  expect(play.attributes('disabled')).toBeDefined();
-  expect(wrapper.find('[aria-label="Download (coming soon)"]').exists()).toBe(true);
+  expect(wrapper.find('a[href^="/play/"]').exists()).toBe(true);
+  expect(wrapper.find('a[href^="/download/"]').exists()).toBe(true);
+  expect(wrapper.find('[aria-label$="(coming soon)"]').exists()).toBe(false);
 });
 
 it('starts an automatic search', async () => {
