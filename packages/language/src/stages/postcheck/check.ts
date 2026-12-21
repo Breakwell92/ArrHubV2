@@ -78,8 +78,12 @@ export interface PostDownloadCheckDeps {
   settings(): LanguageSettings;
   store: PostCheckStore;
   events: { publish(event: ServerEvent): void };
-  /** The failure handler's `failRelease`: removes the torrent, blocklists it and searches again. */
-  failRelease(grabId: GrabId, reason: string, options?: CallOptions): Promise<void>;
+  /**
+   * Blocklists the grab's release and starts a search again, so a replacement can arrive. It must
+   * keep the torrent and its files, for "keep anyway". The server passes the failure handler's
+   * `failRelease` with `keepTorrent`.
+   */
+  blocklistAndSearch(grabId: GrabId, reason: string, options?: CallOptions): Promise<void>;
   /**
    * Hears every checked claim, right or wrong. The seam for reputation (DEV-359), which has no store
    * of its own yet.
@@ -135,8 +139,9 @@ const messageOf = (error: unknown) =>
  * library, and decides whether the import goes on.
  *
  * - Right, or nothing to say: the import continues, and the verdict is stored on the files.
- * - Wrong and sure: the import pauses, `failRelease` blocklists the release and searches again, the
- *   group's mistake is recorded, and Needs attention offers "search again" or "keep anyway".
+ * - Wrong and sure: the import pauses, the release is blocklisted and a search starts again, the
+ *   group's mistake is recorded, and Needs attention offers "search again" or "keep anyway". The
+ *   torrent and its files stay until the person chooses.
  * - Wrong but unsure: the import pauses and Needs attention asks, with nothing removed.
  *
  * It never throws, except when aborted: a check that can't run lets the import go on, so a missing
@@ -245,7 +250,7 @@ export class PostDownloadCheck {
     const { store, log } = this.#deps;
     let message = `${reason}. Blocklisted, and searching again`;
     try {
-      await this.#deps.failRelease(grabId, reason, options);
+      await this.#deps.blocklistAndSearch(grabId, reason, options);
     } catch (error) {
       options?.signal?.throwIfAborted();
       log?.warn({ err: error, grabId }, 'a wrong-language release was not failed');

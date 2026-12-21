@@ -137,7 +137,7 @@ function setup(
       },
     },
     events: { publish: (event) => events.push(event) },
-    failRelease: (id, reason) => {
+    blocklistAndSearch: (id, reason) => {
       failed.push({ grabId: id, reason });
       return Promise.resolve();
     },
@@ -280,13 +280,11 @@ describe('PostDownloadCheck', () => {
   it('still pauses and asks when the release cannot be failed', async () => {
     const verdict = verdictOf(signal('downloaded_file_check', ['de']));
     const { check, attention } = setup(verdict, {
-      failRelease: () => Promise.reject(new Error('qBittorrent did not answer')),
+      blocklistAndSearch: () => Promise.reject(new Error('the database is locked')),
     });
     const decision = await check.run(input);
     expect(decision).toMatchObject({ action: 'pause' });
-    expect(attention[0]?.message).toMatch(
-      /It could not be blocklisted: qBittorrent did not answer$/,
-    );
+    expect(attention[0]?.message).toMatch(/It could not be blocklisted: the database is locked$/);
   });
 
   it('holds an unsure wrong result for a choice, and removes nothing', async () => {

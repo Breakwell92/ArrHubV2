@@ -59,10 +59,11 @@ export const createLanguageCheck = (
     settings,
     store: database,
     events,
-    // The blocklist feature loads first, but read it per call all the same.
-    failRelease: (grabId, reason, callOptions) =>
+    // Keeps the torrent and its files until the person chooses. The blocklist feature loads
+    // first, but read it per call all the same.
+    blocklistAndSearch: (grabId, reason, callOptions) =>
       app.hasDecorator('failures')
-        ? app.failures.failRelease(grabId, reason, callOptions)
+        ? app.failures.failRelease(grabId, reason, { ...callOptions, keepTorrent: true })
         : Promise.reject(new Error('Failed downloads are not handled on this server')),
     // Reputation (DEV-359) has no use for these yet. The history keeps each wrong claim.
     recordOutcome: ({ correct, releaseGroup, indexerId, releaseId }) => {

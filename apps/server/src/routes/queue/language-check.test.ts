@@ -99,8 +99,8 @@ describe('the language check at import', () => {
     expect(database.imports.get(item?.id ?? ('' as never))).toMatchObject({
       heldReason: expect.stringMatching(/^The file has German audio/) as unknown,
     });
-    // failRelease: the torrent is removed, the release blocklisted, and a new search started.
-    expect(client.calls).toContainEqual({ method: 'remove', args: [hash, { deleteData: true }] });
+    // The release is blocklisted and a new search started, but the files stay for a choice.
+    expect(client.calls.filter(({ method }) => method === 'remove')).toEqual([]);
     expect(database.blocklist.list()).toEqual([
       expect.objectContaining({ releaseId: release.id, reason: 'bad_language' }),
     ]);
@@ -120,6 +120,77 @@ describe('the language check at import', () => {
     expect(events.map(({ type }) => type)).toEqual(
       expect.arrayContaining(['language_check', 'attention_added']),
     );
+  });
+
+  describe('the choices of a failed check', () => {
+    const paused = async (audio: string[], threshold?: number) => {
+      const { probe } = probing(info(audio));
+      const server = await start({ languageCheck: { probe } });
+      if (threshold !== undefined) {
+        server.database.settings.setLanguage({
+          libraryDefault: 'any',
+          animeDefault: 'english_preferred',
+          confidenceThreshold: threshold,
+        });
+      }
+      server.finish();
+      await server.app.importer.poll();
+      const [item] = server.database.attention.listOpen(server.title.id);
+      if (!item) throw new Error('no item');
+      return { ...server, item };
+    };
+    const removes = (client: { calls: { method: string }[] }) =>
+      client.calls.filter(({ method }) => method === 'remove');
+
+    it('keeps it anyway: imports with the verdict and lifts the blocklist', async () => {
+      const { app, database, title, grab, item, library } = await paused(['de']);
+      const result = await app.failedCheck.keepAnyway(item.id);
+      expect(result.status).toBe('imported');
+      expect(await readdir(join(library, 'Films', 'Heat (1995)'))).toHaveLength(1);
+      expect(database.files.listByTitle(title.id)[0]?.verdict).toMatchObject({
+        audioLanguages: ['de'],
+        decidingStage: 'downloaded_file_check',
+      });
+      expect(database.blocklist.list()).toEqual([]);
+      expect(database.grabs.get(grab.id)?.status).toBe('grabbed');
+    });
+
+    it('searches again: removes the torrent and its data, and searches no more', async () => {
+      const { app, database, client, searches, item } = await paused(['de']);
+      await app.failedCheck.searchAgain(item.id);
+      expect(removes(client)).toEqual([{ method: 'remove', args: [hash, { deleteData: true }] }]);
+      expect(database.downloads.list()).toEqual([]);
+      expect(database.blocklist.list()).toHaveLength(1);
+      expect(searches).toHaveLength(1);
+    });
+
+    it('pauses an unsure result without a blocklist, and blocklists only on search again', async () => {
+      // Tags give 0.95, so a threshold above it makes the check unsure.
+      const { app, database, client, searches, item } = await paused(['de'], 0.99);
+      expect(database.blocklist.list()).toEqual([]);
+      expect(searches).toEqual([]);
+      await app.failedCheck.searchAgain(item.id);
+      expect(removes(client)).toEqual([{ method: 'remove', args: [hash, { deleteData: true }] }]);
+      expect(database.blocklist.list()).toHaveLength(1);
+      expect(searches).toHaveLength(1);
+    });
+
+    it('refuses an item that is not a failed check, or whose download is gone', async () => {
+      const { app, database, title, item } = await paused(['de']);
+      const other = database.attention.create({
+        titleId: title.id,
+        kind: 'nothing_meets_requirements',
+        message: 'Nothing fits',
+        offers: [],
+      });
+      await expect(app.failedCheck.keepAnyway(other.id)).rejects.toMatchObject({
+        kind: 'conflict',
+      });
+      await app.failedCheck.searchAgain(item.id);
+      await expect(app.failedCheck.keepAnyway(item.id)).rejects.toMatchObject({
+        kind: 'not_found',
+      });
+    });
   });
 
   it('lets imports through when ffprobe is missing', async () => {

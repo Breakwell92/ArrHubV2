@@ -5,6 +5,7 @@ import type { ImporterDeps } from '@arrhub/importer';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { createFailedCheckActions } from './failed-check.js';
 import { createImporter } from './importer.js';
 import type { LanguageCheckOptions } from './language-check.js';
 
@@ -37,6 +38,7 @@ export const createQueueFeature = (
     const { route, jobs, database, app } = context;
     const importer = createImporter(context, deps, languageCheck);
     app.decorate('importer', importer);
+    app.decorate('failedCheck', createFailedCheckActions(context, importer));
     jobs.every(pollEveryMs, {
       name: 'importer.poll',
       run: ({ signal }) => importer.poll({ signal }),
