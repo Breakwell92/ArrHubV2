@@ -178,7 +178,7 @@ Everything that waits for the user's choice instead of a guess. The orchestrator
   offers, shortlist, release, confidence and verdict are all replaced, and absent ones cleared. A
   title has one open item of each kind, and one choice (`nothing_meets_requirements`,
   `approval_required`, `low_confidence`, `ai_unreachable`) at a time, so a newer choice resolves the
-  older one. Items about the server, such as the VPN, are one of each kind. Each raise sends
+  older one. A failed check is one for each release. Items about the server, such as the VPN, are one of each kind. Each raise sends
   `attention_added` with the open count; a refreshed item keeps its id.
 - **`resolve`** keeps the item as history and sends `attention_resolved` once.
 - **`list`** pages open and resolved items, newest first, with the title's name and the releases.

@@ -116,8 +116,30 @@ describe('AttentionList', () => {
       'attention_added',
     ]);
     // A different group, such as a failed check, stays beside it.
-    list.raise({ titleId, kind: 'failed_check', message: 'Wrong language', offers: [] });
+    list.raise({
+      titleId,
+      kind: 'failed_check',
+      message: 'Wrong',
+      releaseId: releaseA,
+      offers: [],
+    });
     expect(store.listOpen(titleId)).toHaveLength(2);
+    // One failed check for each release, refreshed when the same one fails again.
+    list.raise({
+      titleId,
+      kind: 'failed_check',
+      message: 'Wrong',
+      releaseId: releaseB,
+      offers: [],
+    });
+    list.raise({
+      titleId,
+      kind: 'failed_check',
+      message: 'Again',
+      releaseId: releaseB,
+      offers: [],
+    });
+    expect(store.listOpen(titleId)).toHaveLength(3);
   });
 
   it('keeps items of other titles and of the server apart', () => {

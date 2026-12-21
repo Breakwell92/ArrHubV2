@@ -60,12 +60,18 @@ type NewAttention = Omit<
 
 /** What the check writes. `Database` from `@arrhub/db` fits. */
 export interface PostCheckStore {
-  attention: {
-    create(input: NewAttention): AttentionItem;
-    listOpen(titleId?: TitleId): AttentionItem[];
-    countOpen(): number;
-  };
   history: { add(input: Omit<HistoryEvent, 'id' | 'createdAt'>): HistoryEvent };
+}
+
+/**
+ * Needs attention. `AttentionList` from `@arrhub/search` fits: it keeps one open item for each
+ * release, refreshes it when the same release fails again, and sends `attention_added`.
+ */
+export interface AttentionRaiser {
+  raise(
+    input: NewAttention,
+    details?: { titleName?: string | undefined; releases?: readonly SearchRelease[] | undefined },
+  ): unknown;
 }
 
 export interface PostDownloadCheckDeps {
@@ -77,6 +83,7 @@ export interface PostDownloadCheckDeps {
   ): Promise<LanguageVerdict | undefined>;
   settings(): LanguageSettings;
   store: PostCheckStore;
+  attention: AttentionRaiser;
   events: { publish(event: ServerEvent): void };
   /**
    * Blocklists the grab's release and starts a search again, so a replacement can arrive. It must
@@ -270,10 +277,10 @@ export class PostDownloadCheck {
     return { action: 'pause', reason: message };
   }
 
-  /** Raises one Needs attention item for the release, and says the check failed. */
+  /** Raises the release's Needs attention item, and says the check failed. */
   #announce(input: PostCheckInput, verdict: LanguageVerdict, message: string): void {
     const { title, release } = input;
-    const { store, events } = this.#deps;
+    const { attention, events } = this.#deps;
     events.publish({
       type: 'language_check',
       titleId: title.id,
@@ -281,24 +288,18 @@ export class PostDownloadCheck {
       passed: false,
       verdict,
     });
-    const open = store.attention
-      .listOpen(title.id)
-      .some((item) => item.kind === 'failed_check' && item.releaseId === release.id);
-    if (open) return;
-    const item = store.attention.create({
-      titleId: title.id,
-      kind: 'failed_check',
-      releaseId: release.id,
-      message,
-      confidence: verdict.confidence,
-      verdict,
-      offers: [],
-    });
-    events.publish({
-      type: 'attention_added',
-      item: { ...item, titleName: title.title, releases: [shown(release, verdict)] },
-      openCount: store.attention.countOpen(),
-    });
+    attention.raise(
+      {
+        titleId: title.id,
+        kind: 'failed_check',
+        releaseId: release.id,
+        message,
+        confidence: verdict.confidence,
+        verdict,
+        offers: [],
+      },
+      { titleName: title.title, releases: [shown(release, verdict)] },
+    );
   }
 
   #record(input: PostCheckInput, found: LanguageVerdict, correct: boolean): void {

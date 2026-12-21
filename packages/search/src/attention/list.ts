@@ -58,6 +58,9 @@ export const choiceKinds: ReadonlySet<AttentionKind> = new Set([
 /** Items in the same group are the same question, so a title has one of each group open. */
 const groupOf = (kind: AttentionKind): string => (choiceKinds.has(kind) ? 'choice' : kind);
 
+/** Kinds about one download, so a title has one open for each release. */
+const perRelease: ReadonlySet<AttentionKind> = new Set(['failed_check']);
+
 /** What an entry shows beyond the item, when the caller already has it. */
 export interface EntryDetails {
   titleName?: string | undefined;
@@ -112,6 +115,7 @@ export class AttentionList {
   /**
    * Adds an item, or refreshes the open one that asks the same question: everything but its id and
    * creation date is replaced. An open item of another kind in the same group is resolved first.
+   * A failed check is one question for each release, as each has its own paused download.
    * Either way `attention_added` goes out; a refreshed item keeps its id, so clients replace it.
    */
   raise(input: NewAttention, details: EntryDetails = {}): AttentionItem {
@@ -123,7 +127,8 @@ export class AttentionList {
         (open) =>
           open.titleId === input.titleId &&
           open.indexerId === input.indexerId &&
-          groupOf(open.kind) === group,
+          groupOf(open.kind) === group &&
+          (!perRelease.has(input.kind) || open.releaseId === input.releaseId),
       );
     const current = same.find(({ kind }) => kind === input.kind);
     for (const other of same) if (other !== current) this.resolve(other.id);
