@@ -8,9 +8,40 @@ export interface SolveRequest {
   body?: { text: string; contentType: string } | undefined;
 }
 
+/** The cookies and user agent that got past Cloudflare, for plain requests to the same host. */
+export interface Clearance {
+  hostname: string;
+  cookie: string;
+  userAgent: string;
+  /** Milliseconds since 1970. */
+  expiresAt: number;
+}
+
+/** What FlareSolverr fetched, and the clearance it got, if any. */
+export interface Solution extends HttpResponse {
+  clearance?: Clearance | undefined;
+}
+
+/** How long a clearance is kept when its cookie names no end. */
+const defaultLifetimeMs = 30 * 60 * 1000;
+
+const CookieSchema = z.object({
+  name: z.string(),
+  value: z.string(),
+  domain: z.string().optional(),
+  expires: z.number().optional(),
+});
+
 const AnswerSchema = z.object({
   status: z.string(),
-  solution: z.object({ status: z.number().int(), response: z.string() }).optional(),
+  solution: z
+    .object({
+      status: z.number().int(),
+      response: z.string(),
+      cookies: z.array(CookieSchema).optional(),
+      userAgent: z.string().optional(),
+    })
+    .optional(),
 });
 
 /**
@@ -21,7 +52,7 @@ export async function solve(
   address: string,
   { url, body }: SolveRequest,
   { signal, timeoutMs = 60_000 }: CallOptions & { timeoutMs?: number } = {},
-): Promise<HttpResponse> {
+): Promise<Solution> {
   signal?.throwIfAborted();
   if (body && body.contentType !== 'application/x-www-form-urlencoded') {
     throw new PluginError('bad_response', 'FlareSolverr can only send a form');
@@ -53,11 +84,33 @@ export async function solve(
   if (answer.status !== 'ok' || !answer.solution) {
     throw new PluginError('auth', 'FlareSolverr could not get past Cloudflare');
   }
-  const { status, response } = answer.solution;
+  const { status, response, cookies = [], userAgent } = answer.solution;
   return {
     status,
     headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
     body: new TextEncoder().encode(unwrapJson(response)),
+    clearance: clearanceFor(new URL(url).hostname, cookies, userAgent),
+  };
+}
+
+/** The cookies for this host, kept until Cloudflare's own cookie ends. */
+function clearanceFor(
+  hostname: string,
+  cookies: readonly z.infer<typeof CookieSchema>[],
+  userAgent: string | undefined,
+): Clearance | undefined {
+  const mine = cookies.filter(({ domain = hostname }) => {
+    const bare = domain.replace(/^\./, '');
+    return hostname === bare || hostname.endsWith(`.${bare}`);
+  });
+  if (mine.length === 0 || !userAgent) return undefined;
+  // FlareSolverr gives seconds, and -1 for a cookie that ends with the browser.
+  const expires = mine.find(({ name }) => name === 'cf_clearance')?.expires ?? -1;
+  return {
+    hostname,
+    cookie: mine.map(({ name, value }) => `${name}=${value}`).join('; '),
+    userAgent,
+    expiresAt: expires > 0 ? expires * 1000 : Date.now() + defaultLifetimeMs,
   };
 }
 

@@ -21,8 +21,8 @@ export interface StoredIndexer {
 export type CreateProvider = (settings: ProviderSettings) => IndexerProvider;
 
 /**
- * Builds the provider for an indexer. Throws a `DefinitionError` when it can't be built. A
- * definition indexer set to use FlareSolverr reads its address from `flareSolverrUrl`.
+ * Builds the provider for an indexer. Throws a `DefinitionError` when it can't be built. An
+ * indexer set to use FlareSolverr reads its address from `flareSolverrUrl`.
  */
 export function createIndexerProvider(
   settings: ProviderSettings,
@@ -30,7 +30,10 @@ export function createIndexerProvider(
   flareSolverrUrl?: () => string | undefined,
 ): IndexerProvider {
   const { id: indexerId, kind, definitionId, baseUrl, apiKey, useFlareSolverr } = settings;
-  if (kind === 'torznab') return new TorznabIndexer({ indexerId, baseUrl, apiKey });
+  const solver = useFlareSolverr ? (flareSolverrUrl ?? (() => undefined)) : undefined;
+  if (kind === 'torznab') {
+    return new TorznabIndexer({ indexerId, baseUrl, apiKey, flareSolverrUrl: solver });
+  }
   const definition = definitionId === undefined ? undefined : definitions.get(definitionId);
   if (!definition)
     throw new DefinitionError(`there is no bundled definition ${definitionId ?? ''}`);
@@ -38,7 +41,7 @@ export function createIndexerProvider(
     indexerId,
     definition,
     baseUrl,
-    flareSolverrUrl: useFlareSolverr ? (flareSolverrUrl ?? (() => undefined)) : undefined,
+    flareSolverrUrl: solver,
   });
 }
 
