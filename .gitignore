@@ -9,3 +9,6 @@ coverage/
 .DS_Store
 .claude/settings.local.json
 .claude/worktrees/
+
+# Written by the language accuracy report
+packages/language/eval/report.md

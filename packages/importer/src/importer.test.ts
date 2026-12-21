@@ -348,6 +348,16 @@ describe('Importer.remove', () => {
     expect(database.blocklist.list()).toEqual([]);
   });
 
+  it('leaves a tagged torrent outside the arrhub- categories', async () => {
+    const importer = make();
+    await importer.poll();
+    const [item] = database.downloads.list({ grabId: grab.id });
+    await client.setCategory(hash, 'radarr');
+    await importer.remove(item?.id ?? fail(), {});
+    expect(client.calls.map(({ method }) => method)).not.toContain('remove');
+    expect(database.downloads.list()).toEqual([]);
+  });
+
   it('refuses an unknown download, and one qBittorrent cannot remove', async () => {
     const importer = make();
     await expect(importer.remove(title.id as never, {})).rejects.toBeInstanceOf(QueueError);

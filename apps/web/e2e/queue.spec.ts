@@ -6,7 +6,7 @@ const download = (page: Page, name: string) =>
 
 const openQueue = async (page: Page) => {
   await page.goto('/queue');
-  await expect(page.locator('[data-download]')).toHaveCount(3);
+  await expect(page.locator('[data-download]')).toHaveCount(4);
 };
 
 const openRow = async (page: Page, name: string) => {
@@ -59,11 +59,14 @@ test('follows downloads live in compact rows, through the language check', async
   await expect(drawer).toContainText('Audio ja');
   await expect(header).toHaveAttribute('aria-expanded', 'true');
   await expect(download(page, 'Dandadan').getByTestId('status')).toHaveText('Stalled');
+  await expect(download(page, 'Flow').getByTestId('status')).toHaveText('Queued');
 
   // One drawer at a time.
   await openRow(page, 'Dandadan');
   await expect(header).toHaveAttribute('aria-expanded', 'false');
   await expect(drawer).toBeHidden();
+  // Waiting for a download slot in qBittorrent.
+  await expect((await openRow(page, 'Flow')).getByTestId('state')).toHaveText('Queued');
   expect(problems).toEqual([]);
 });
 

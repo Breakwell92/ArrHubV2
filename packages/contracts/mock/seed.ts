@@ -673,6 +673,8 @@ export const createSeed = (now: Date) => {
           'The only Dual-Audio release, from Judas, whose dual-audio claims nearly always hold',
       },
     }),
+    // Waits for a download slot in qBittorrent.
+    download(4, 2, 6, 0, 'queued', { seeders: 41 }),
   ]);
 
   /** An offer from a release that isn't in `releases`, so an interactive search doesn't list it. */
