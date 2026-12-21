@@ -160,3 +160,37 @@ its place.
 Its input holds release data only: names, parsed fields, size, seeders, indexer, date, and the
 shortlist entry with its rule score parts. `toPickRelease` copies just those fields. Never add the
 title, its overview or anything else from a metadata provider: TMDB's terms forbid it.
+
+## Needs attention
+
+```ts
+import { AttentionActions, AttentionList } from '@arrhub/search';
+
+const list = new AttentionList({ store: database.attention, events });
+list.raise({ titleId, kind: 'failed_check', releaseId, message, offers: [] });
+await new AttentionActions({ list, responder }).act(itemId, { action: 'keep_anyway' });
+```
+
+Everything that waits for the user's choice instead of a guess. The orchestrator keeps its own
+`AttentionList`, as `orchestrator.attention`, and the server shares it through `app.attention`.
+
+- **`raise`** adds an item, or refreshes the open one that asks the same question: its message,
+  offers, shortlist, release, confidence and verdict are all replaced, and absent ones cleared. A
+  title has one open item of each kind, and one choice (`nothing_meets_requirements`,
+  `approval_required`, `low_confidence`, `ai_unreachable`) at a time, so a newer choice resolves the
+  older one. A failed check is one for each release. Items about the server, such as the VPN, are one of each kind. Each raise sends
+  `attention_added` with the open count; a refreshed item keeps its id.
+- **`resolve`** keeps the item as history and sends `attention_resolved` once.
+- **`list`** pages open and resolved items, newest first, with the title's name and the releases.
+- **`act`** checks the item, does the action, then resolves it. If the action fails, the item stays
+  open. The kinds allow the actions in `attentionActions` from the contracts:
+
+  | Action           | What it does                                                                                                                                                                                                                                              |
+  | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `grab`           | Grabs the item's release or one of its offers as the user's choice. The VPN check applies; the language gate doesn't.                                                                                                                                     |
+  | `search_again`   | Searches for what the title still needs. First it blocklists a release the user turned down (`low_confidence`, `approval_required`), or fails a failed check's grab, which removes and blocklists it. For the server's VPN item, it checks the VPN again. |
+  | `keep_anyway`    | Resolves the item and keeps the file.                                                                                                                                                                                                                     |
+  | `wait_for_match` | Turns on the title's "wait for a match", so it keeps searching without asking.                                                                                                                                                                            |
+  | `dismiss`        | Resolves the item.                                                                                                                                                                                                                                        |
+
+  `actions.handle(kind, action, handler)` replaces what an action does for one kind.

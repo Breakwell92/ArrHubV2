@@ -9,6 +9,7 @@ import {
 import type { AudioSampler, FileProbe, SpeechLanguageId } from '@arrhub/language';
 import { probeFile } from '@arrhub/media-files';
 import type { FeatureContext } from '../../app/feature.js';
+import { attentionListOf } from '../attention/list.js';
 import { readLanguageSettings } from '../language/settings.js';
 
 /** For tests: a fake ffprobe, ffmpeg and speech model in place of the real ones. */
@@ -43,6 +44,7 @@ export const createLanguageCheck = (
           ...(apiKey !== undefined && { apiKey }),
         }));
   const settings = () => readLanguageSettings(database);
+  const attention = attentionListOf({ app, database, events });
   const pipeline = new LanguagePipeline({
     stages: [
       new DownloadedFileStage({
@@ -58,6 +60,8 @@ export const createLanguageCheck = (
     judge: (release, context, callOptions) => pipeline.judge(release, context, callOptions),
     settings,
     store: database,
+    // Through the attention list, which keeps one item for each release and announces it.
+    attention: { raise: (item, details) => attention().raise(item, details) },
     events,
     // Keeps the torrent and its files until the person chooses. The blocklist feature loads
     // first, but read it per call all the same.
