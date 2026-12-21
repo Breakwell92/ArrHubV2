@@ -53,6 +53,10 @@ export interface TorrentStatus extends Pick<
   downloadBytesPerSecond: number;
   /** Absent when the client can't tell. */
   etaSeconds?: number;
+  /** Uploaded over downloaded. Absent when the client can't tell. */
+  ratio?: number;
+  /** How long it has seeded in all. Absent when the client can't tell. */
+  seedingSeconds?: number;
   /** Paths as the client sees them, which may not be how ArrHub sees them. */
   savePath: string;
   /** The torrent's own file or folder. Absent until its metadata arrives. */

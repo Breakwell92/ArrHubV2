@@ -147,6 +147,27 @@ describe('SeedingCleaner', () => {
     expect(removed()).toHaveLength(1);
   });
 
+  it('removes a torrent once qBittorrent says it reached the ratio or the seeding time', async () => {
+    target = { seedRatio: 2, seedMinutes: 60 };
+    const cleaner = make();
+    client.update(hash, { ratio: 1.9, seedingSeconds: 59 * 60 });
+    // qBittorrent's own seeding time wins over the time since the import.
+    clock += 120 * minute;
+    await cleaner.check();
+    expect(removed()).toEqual([]);
+
+    client.update(hash, { ratio: 2 });
+    await cleaner.check();
+    expect(removed()).toHaveLength(1);
+  });
+
+  it('removes a torrent that qBittorrent says has seeded long enough', async () => {
+    target = { seedMinutes: 60 };
+    client.update(hash, { seedingSeconds: 60 * 60 });
+    await make().check();
+    expect(removed()).toHaveLength(1);
+  });
+
   it('keeps seeding without a target, and keeps the data when the library file is inside it', async () => {
     target = {};
     client.update(hash, { status: 'complete' });

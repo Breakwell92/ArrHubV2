@@ -673,6 +673,8 @@ export const createSeed = (now: Date) => {
           'The only Dual-Audio release, from Judas, whose dual-audio claims nearly always hold',
       },
     }),
+    // Waits for a download slot in qBittorrent.
+    download(4, 2, 6, 0, 'queued', { seeders: 41 }),
   ]);
 
   /** An offer from a release that isn't in `releases`, so an interactive search doesn't list it. */
@@ -954,6 +956,21 @@ export const createSeed = (now: Date) => {
       releases: [],
       resolved: false,
       ...stamps(10),
+    },
+    {
+      // Found by the library scan: two episodes already in the library are Japanese only.
+      id: id('attention', 10),
+      titleId: id('title', 7),
+      titleName: titleName(7),
+      kind: 'library_mismatch',
+      message:
+        "2 files in the library don't meet the language preference. S01E03: the file has Japanese audio and English subtitles, but English audio is wanted",
+      confidence: 0.98,
+      verdict: japaneseOnly(0.98),
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(20),
     },
   ]);
 

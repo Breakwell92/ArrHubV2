@@ -46,7 +46,9 @@ export const GrabSchema = z
   });
 export type Grab = z.infer<typeof GrabSchema>;
 
+// `queued` waits for a download slot in the client, and starts by itself when its turn comes.
 export const DownloadItemStatusSchema = z.enum([
+  'queued',
   'downloading',
   'seeding',
   'paused',

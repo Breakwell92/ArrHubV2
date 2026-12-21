@@ -48,7 +48,8 @@ export class SeedingCleaner {
     const { store } = this.#deps;
     const client = this.#deps.client();
     if (!client) return;
-    const { seedRatio, seedMinutes } = this.#deps.target();
+    const target = this.#deps.target();
+    const { seedRatio, seedMinutes } = target;
     const limits: SeedingLimits = { ratio: seedRatio ?? null, minutes: seedMinutes ?? null };
     const hasTarget = seedRatio !== undefined || seedMinutes !== undefined;
 
@@ -69,7 +70,7 @@ export class SeedingCleaner {
           }
           if (!isOurs(torrent, grabId)) continue;
           await this.#apply(client, torrent, limits, options);
-          if (hasTarget && this.#reached(item, torrent, seedMinutes)) {
+          if (hasTarget && this.#reached(item, torrent, target)) {
             await this.#remove(client, grabId, item, torrent, options);
           }
         }
@@ -93,10 +94,19 @@ export class SeedingCleaner {
     this.#applied.set(key, wanted);
   }
 
-  /** qBittorrent stops a torrent at its limits. The time is also counted here, from the import. */
-  #reached(item: DownloadItem, torrent: TorrentStatus, seedMinutes: number | undefined): boolean {
+  /**
+   * qBittorrent stops a torrent at its limits. The ratio and time are also checked here, with the
+   * time from the import when qBittorrent doesn't say how long it seeded.
+   */
+  #reached(item: DownloadItem, torrent: TorrentStatus, target: SeedTarget): boolean {
     if (torrent.status === 'complete') return true;
-    if (seedMinutes === undefined || torrent.status !== 'seeding') return false;
+    if (torrent.status !== 'seeding') return false;
+    const { seedRatio, seedMinutes } = target;
+    if (seedRatio !== undefined && torrent.ratio !== undefined && torrent.ratio >= seedRatio) {
+      return true;
+    }
+    if (seedMinutes === undefined) return false;
+    if (torrent.seedingSeconds !== undefined) return torrent.seedingSeconds >= seedMinutes * 60;
     const record = this.#deps.store.imports.get(item.id);
     const since = Date.parse(
       record && 'result' in record ? record.result.createdAt : item.updatedAt,

@@ -22,6 +22,7 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
   // A test of its own, so a torrent left by a failed test doesn't fail the next one too.
   const hybridTag = `hybrid-${run}`;
   const fileTag = `file-${run}`;
+  const queueTag = `queue-${run}`;
   const category = `arrhub-${run}`;
   const plain = makeTorrent(`plain-${run}`);
   const hybrid = makeHybridTorrent(`hybrid-${run}`);
@@ -45,7 +46,9 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
       await peer.remove(hash, { deleteData: true });
     }
     await raw(clientUrl, 'torrents/removeCategories', { categories: category });
-    await raw(clientUrl, 'torrents/deleteTags', { tags: [tag, hybridTag, fileTag].join(',') });
+    await raw(clientUrl, 'torrents/deleteTags', {
+      tags: [tag, hybridTag, fileTag, queueTag].join(','),
+    });
   }, 30_000);
 
   /** The peer has the torrent but none of its files, which is enough to pass on the metadata. */
@@ -174,6 +177,47 @@ describe.skipIf(!clientUrl || !peerUrl)('with a real qBittorrent', () => {
     }
     throw new Error(`${byTag} never reached ${String(status)}. States: ${seen.join(', ')}`);
   }
+
+  it('reports a torrent waiting for a download slot as queued', async () => {
+    const address = clientUrl ?? '';
+    const setQueue = (prefs: object) =>
+      raw(address, 'app/setPreferences', { json: JSON.stringify(prefs) });
+    await setQueue({
+      queueing_enabled: true,
+      max_active_downloads: 1,
+      max_active_torrents: 1,
+      dont_count_slow_torrents: false,
+    });
+    try {
+      const first = makeTorrent(`queue-a-${run}`);
+      const second = makeTorrent(`queue-b-${run}`);
+      for (const { content, v1 } of [first, second]) {
+        added.push(v1);
+        await client.add({
+          source: { kind: 'file', content },
+          mode: 'start',
+          category,
+          tags: [queueTag],
+        });
+      }
+      const end = Date.now() + 30_000;
+      let statuses: string[] = [];
+      while (Date.now() < end) {
+        statuses = (await client.listByTag(queueTag)).map(({ status }) => status).sort();
+        if (
+          statuses.includes('queued') &&
+          statuses.some((s) => /^(downloading|stalled)$/.test(s))
+        ) {
+          break;
+        }
+        await sleep(250);
+      }
+      expect(statuses).toContain('queued');
+      for (const { v1 } of [first, second]) await client.remove(v1, { deleteData: true });
+    } finally {
+      await setQueue({ queueing_enabled: false });
+    }
+  }, 60_000);
 
   it('reports the network interface', async () => {
     expect(await client.getNetworkBinding()).toEqual({ interfaceName: 'eth0', isUp: true });

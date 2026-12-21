@@ -27,6 +27,7 @@ export const kindDetails: Record<AttentionKind, { label: string; tone: Tone }> =
   vpn_check_failed: { label: 'The VPN check failed', tone: 'destructive' },
   indexer_failing: { label: 'An indexer is failing', tone: 'destructive' },
   disk_space_low: { label: 'Disk space is low', tone: 'warning' },
+  library_mismatch: { label: 'A library file is the wrong language', tone: 'destructive' },
 };
 
 /** Kinds that offer several releases, each with its own Grab button. */
@@ -54,6 +55,12 @@ const labels: Record<Exclude<ActionName, 'grab'>, string> = {
   dismiss: 'Dismiss',
 };
 
+/** A library file has no download waiting: "search again" finds a replacement for it. */
+const libraryLabels: Partial<Record<ActionName, string>> = {
+  search_again: 'Search for a replacement',
+  keep_anyway: 'Keep',
+};
+
 /** The release a single-release item is about, which "Grab this release" sends. */
 export const releaseOf = (item: AttentionEntry): ReleaseId | undefined =>
   item.releaseId ?? (item.offers.length === 1 ? item.offers[0]?.releaseId : undefined);
@@ -74,7 +81,8 @@ export const cardActions = (item: AttentionEntry): CardAction[] => {
         { name, action: { action: 'grab', releaseId }, label: 'Grab this release', primary: true },
       ];
     }
-    const label = name === 'search_again' && recheck ? 'Check again' : labels[name];
+    const own = item.kind === 'library_mismatch' ? libraryLabels[name] : undefined;
+    const label = name === 'search_again' && recheck ? 'Check again' : (own ?? labels[name]);
     const primary =
       (name === 'search_again' && recheck) || (name === 'dismiss' && allowed.length === 1);
     return [{ name, action: { action: name }, label, primary }];
