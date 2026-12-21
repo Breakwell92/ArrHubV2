@@ -19,6 +19,7 @@ import {
 } from '@arrhub/search';
 import type { PickStep } from '@arrhub/search';
 import type { FeatureContext } from '../../app/feature.js';
+import type { Job } from '../../jobs/jobs.js';
 import { fail } from '../../app/problem.js';
 import { defaultCategories } from '../download-client/settings.js';
 import { reputationOf } from '../language/reputation.js';
@@ -29,13 +30,16 @@ const judges = new WeakMap<FeatureContext['registry'], LanguagePipeline>();
 
 /** How long a passed VPN check lets the file list stage reach the download client. */
 const vpnPassLastsMs = 60_000;
+/** How often torrents the file list stage left behind are removed. Also once at startup. */
+export const fileListSweepEveryMs = 5 * 60_000;
+export const fileListSweepJob = 'language.file-list-sweep';
 
 /**
  * The one orchestrator of a server, shared by the search and grab features. `pick` is for tests:
  * by default it is the AI pick, which falls back to the top rule score when no AI answers.
  */
 export const orchestratorOf = (
-  { registry, database, events, app, log }: FeatureContext,
+  { registry, database, events, app, jobs, log }: FeatureContext,
   pick?: PickStep,
 ): SearchOrchestrator => {
   const existing = instances.get(registry);
@@ -60,12 +64,23 @@ export const orchestratorOf = (
       vpnPassedAt !== undefined && Date.now() - vpnPassedAt < vpnPassLastsMs
         ? registry.downloadClient
         : undefined,
+    // Not behind the VPN guard: listing and removing torrents are calls to qBittorrent's Web API,
+    // not to the swarm. Removing a leftover only takes it out of a swarm it may still be in, so
+    // waiting for the VPN check would keep it there longer.
+    sweepClient: () => registry.downloadClient,
     torrent: async (release, options) => {
       const url = database.releases.get(release.id)?.downloadUrl;
       const provider = registry.indexers.get(release.indexerId);
       return url && provider ? provider.fetchTorrent(url, options) : undefined;
     },
   });
+  // Torrents with the stage's tag that it isn't holding: left by a crash, an abort or a failure.
+  const sweep: Job['run'] = async ({ signal, log: jobLog }) => {
+    const removed = await fileList.sweep({ signal });
+    if (removed.length > 0) jobLog.info({ removed }, 'removed leftover file list torrents');
+  };
+  jobs.every(fileListSweepEveryMs, { name: fileListSweepJob, run: sweep });
+  jobs.once({ name: `${fileListSweepJob}.startup`, run: sweep });
   const pipelines = languagePipelines({
     stages: [
       new ReleaseNameStage({ reputation }),
@@ -94,6 +109,7 @@ export const orchestratorOf = (
       category: (mediaType) =>
         database.downloadClient.get()?.categories[mediaType] ?? defaultCategories[mediaType],
       takeHeld: (releaseId) => fileList.take(releaseId),
+      dropHeld: (releaseId) => fileList.drop(releaseId),
     },
     // The language gate wraps it, so the language policy applies to what the AI picks. With no AI
     // in reach, "Auto-pick closest match" grabs the top rule score.

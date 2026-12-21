@@ -1,6 +1,8 @@
 import type { Search } from '@arrhub/contracts';
 import { FakeIndexerProvider } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fileListTag } from '@arrhub/language';
+import { fileListSweepJob } from './orchestrator.js';
 import { indexerId, result, startSearchServer } from './testing.js';
 
 const cleanups: (() => unknown)[] = [];
@@ -122,5 +124,77 @@ describe('the language filter in a search', () => {
     const [item] = database.attention.listOpen(anime.id);
     expect(item?.message).toContain('The torrent was not checked, as the VPN check failed: ');
     expect(client.calls.map(({ method }) => method)).not.toContain('add');
+  });
+});
+
+describe('torrents the file list stage leaves behind', () => {
+  const leftover = '0123456789abcdef0123456789abcdef01234567';
+  const listed = async (client: Awaited<ReturnType<typeof start>>['client']) =>
+    (await client.listByTag(fileListTag)).map(({ infoHash }) => infoHash);
+
+  it('removes them at startup and every few minutes, even while the VPN check fails', async () => {
+    const { send, client, world, jobs } = await start();
+    await send('PATCH', '/api/download-client', { vpnInterface: 'wg0' });
+    world.binding = { ...world.binding, interfaceId: '' };
+    const add = () =>
+      client.add({
+        source: { kind: 'magnet', magnetUri: `magnet:?xt=urn:btih:${leftover}` },
+        mode: 'metadata_only',
+        tags: [fileListTag],
+      });
+    await client.add({
+      source: { kind: 'magnet', magnetUri: `magnet:?xt=urn:btih:${dualHash}` },
+      mode: 'start',
+      tags: ['arrhub-grab-1'],
+    });
+
+    await add();
+    expect(jobs.runNow(`${fileListSweepJob}.startup`)).toBe(true);
+    await vi.waitFor(async () => {
+      expect(await listed(client)).toEqual([]);
+    });
+    await add();
+    expect(jobs.runNow(fileListSweepJob)).toBe(true);
+    await vi.waitFor(async () => {
+      expect(await listed(client)).toEqual([]);
+    });
+    expect(client.calls.filter(({ method }) => method === 'remove')).toEqual([
+      { method: 'remove', args: [leftover, { deleteData: true }] },
+      { method: 'remove', args: [leftover, { deleteData: true }] },
+    ]);
+    // Only the file list stage's own tag.
+    expect((await client.listByTag('arrhub-grab-1')).map(({ infoHash }) => infoHash)).toEqual([
+      dualHash,
+    ]);
+  });
+
+  it('drops the torrent held for a grab at once when the grab fails', async () => {
+    const { send, database, client, world, anime, episode } = await start();
+    client.setFiles(dualHash, [
+      { path: 'Frieren - 01.mkv', sizeBytes: gb },
+      { path: 'Frieren - 01.jpn.mka', sizeBytes: 1 },
+      { path: 'Frieren - 01.eng.mka', sizeBytes: 1 },
+    ]);
+    await send('PATCH', '/api/download-client', { vpnInterface: 'wg0' });
+    // The VPN passes for the language check and its look inside the torrent, then goes down
+    // before the grab.
+    const up = world.binding;
+    const down = { ...up, interfaceId: '' };
+    let checks = 0;
+    Object.defineProperty(world, 'binding', { get: () => (++checks > 2 ? down : up) });
+
+    await send('POST', '/api/searches/automatic', { titleId: anime.id, episodeId: episode.id });
+    await vi.waitFor(() => {
+      expect(client.calls).toContainEqual({
+        method: 'remove',
+        args: [dualHash, { deleteData: true }],
+      });
+    });
+    expect(client.calls.filter(({ method }) => method === 'add')).toHaveLength(1);
+    expect(await listed(client)).toEqual([]);
+    expect(database.grabs.list({ titleId: anime.id })).toEqual([]);
+    // Sure enough to grab: the grab failed, not the language check.
+    expect(checks).toBe(3);
+    expect(database.attention.listOpen(anime.id)).toEqual([]);
   });
 });

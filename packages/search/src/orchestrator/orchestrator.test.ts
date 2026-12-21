@@ -236,6 +236,7 @@ const setUp = (
   }
   const module = createFakeMediaTypeModule({ parser });
   const vpnChecks: number[] = [];
+  const held: string[] = [];
   const orchestrator = new SearchOrchestrator({
     modules: { get: (id) => (id === 'film' ? module : undefined), list: () => [module] },
     indexers: { list: () => providers },
@@ -250,6 +251,8 @@ const setUp = (
         );
       },
       category: (mediaType) => `arrhub-${mediaType}s`,
+      takeHeld: (releaseId) => void held.push(`take ${releaseId}`),
+      dropHeld: (releaseId) => Promise.resolve(void held.push(`drop ${releaseId}`)),
     },
     pick: options.pick ?? rulePick(),
     ...(options.language && { language: options.language }),
@@ -257,7 +260,7 @@ const setUp = (
     now,
   });
   cleanups.push(() => orchestrator.close());
-  return { store, client, events, orchestrator, vpnChecks };
+  return { store, client, events, orchestrator, vpnChecks, held };
 };
 
 const settle = async (orchestrator: SearchOrchestrator, id: string) => {
@@ -364,6 +367,21 @@ describe('interactive search', () => {
     expect(adds(client)).toEqual([]);
     expect(store.grabRows).toEqual([]);
     expect(store.pickRows).toEqual([]);
+  });
+
+  it('drops a torrent held for the grab at once when the grab fails before taking it', async () => {
+    const { store, orchestrator, held } = setUp({ vpn: false });
+    const title = store.addFilm();
+    const outcome = await orchestrator.automatic({ titleId: title.id });
+    expect(outcome).toMatchObject({ outcome: 'grab_failed', message: 'wg0 is down' });
+    const ids = store.releaseRows.map(({ id }) => `drop ${id}`);
+    expect(held).toEqual([expect.stringMatching(/^drop /)]);
+    expect(ids).toContain(held[0]);
+
+    const { store: ok, orchestrator: grabs, held: kept } = setUp();
+    const film = ok.addFilm();
+    expect(await grabs.automatic({ titleId: film.id })).toMatchObject({ outcome: 'grabbed' });
+    expect(kept).toEqual([expect.stringMatching(/^take /)]);
   });
 });
 
