@@ -191,6 +191,8 @@ describe('PostDownloadCheck', () => {
         releaseGroup: 'Group',
         claimed: expect.objectContaining({ decidingStage: 'release_name' }) as unknown,
         found: verdict,
+        release,
+        title,
       }),
     ]);
     expect(failed).toEqual([]);

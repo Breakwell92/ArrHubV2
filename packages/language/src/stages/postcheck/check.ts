@@ -38,7 +38,7 @@ export type PostCheckDecision =
   { action: 'continue'; verdict?: LanguageVerdict } | { action: 'pause'; reason: string };
 
 /**
- * A release group's or indexer's claim, checked against the file. Reputation (DEV-359) counts these.
+ * A release group's or indexer's claim, checked against the file. `LanguageReputation` counts these.
  * `claimed` is the verdict before the file was read, undefined when there was none.
  */
 export interface PostCheckOutcome {
@@ -51,6 +51,9 @@ export interface PostCheckOutcome {
   indexerId: IndexerId;
   claimed?: LanguageVerdict;
   found: LanguageVerdict;
+  /** What the claim was read from: the release's parsed name, and the title it is for. */
+  release: LanguageStageRelease;
+  title: Pick<Title, 'mediaType' | 'originalLanguage'>;
 }
 
 type NewAttention = Omit<
@@ -85,8 +88,8 @@ export interface PostDownloadCheckDeps {
    */
   blocklistAndSearch(grabId: GrabId, reason: string, options?: CallOptions): Promise<void>;
   /**
-   * Hears every checked claim, right or wrong. The seam for reputation (DEV-359), which has no store
-   * of its own yet.
+   * Hears every checked claim, right or wrong. The server passes it to the language reputation
+   * (`LanguageReputation.record`).
    */
   recordOutcome?: (outcome: PostCheckOutcome) => void;
   log?: {
@@ -319,6 +322,8 @@ export class PostDownloadCheck {
         indexerId: release.indexerId,
         ...(claimed && { claimed }),
         found,
+        release,
+        title,
       });
     } catch (error) {
       log?.warn({ err: error }, 'a language outcome was not recorded');

@@ -2,11 +2,13 @@ import { languageRoutes, LanguageSettingsSchema } from '@arrhub/contracts';
 import { defineFeature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { requestRecheck } from './recheck.js';
+import { reputationOf, reputationPage } from './reputation.js';
 import { readLanguageSettings } from './settings.js';
 
 /**
  * The default language preferences, and each title's own. Changing a preference never downloads
- * anything: a title with files gets a re-check only when asked. The reputation list is DEV-359.
+ * anything: a title with files gets a re-check only when asked. The reputation list is how often
+ * release groups and indexers had the audio they claimed, with old outcomes faded.
  */
 export default defineFeature(({ route, database, log }) => {
   const titleOf = (titleId: Parameters<typeof database.titles.get>[0]) =>
@@ -32,4 +34,9 @@ export default defineFeature(({ route, database, log }) => {
     requestRecheck(database, params.titleId);
     log.info({ titleId: params.titleId }, 'language re-check requested');
   });
+
+  // The counts are faded to now, so they are not whole numbers.
+  route(languageRoutes.reputation).handle(({ query }) =>
+    reputationPage(reputationOf(database).list(), query),
+  );
 });

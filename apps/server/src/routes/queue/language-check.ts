@@ -9,6 +9,7 @@ import {
 import type { AudioSampler, FileProbe, SpeechLanguageId } from '@arrhub/language';
 import { probeFile } from '@arrhub/media-files';
 import type { FeatureContext } from '../../app/feature.js';
+import { reputationOf } from '../language/reputation.js';
 import { readLanguageSettings } from '../language/settings.js';
 
 /** For tests: a fake ffprobe, ffmpeg and speech model in place of the real ones. */
@@ -43,6 +44,7 @@ export const createLanguageCheck = (
           ...(apiKey !== undefined && { apiKey }),
         }));
   const settings = () => readLanguageSettings(database);
+  const reputation = reputationOf(database);
   const pipeline = new LanguagePipeline({
     stages: [
       new DownloadedFileStage({
@@ -65,10 +67,12 @@ export const createLanguageCheck = (
       app.hasDecorator('failures')
         ? app.failures.failRelease(grabId, reason, { ...callOptions, keepTorrent: true })
         : Promise.reject(new Error('Failed downloads are not handled on this server')),
-    // Reputation (DEV-359) has no use for these yet. The history keeps each wrong claim.
-    recordOutcome: ({ correct, releaseGroup, indexerId, releaseId }) => {
+    // Counts the claim for the release group and the indexer. The history keeps each wrong claim.
+    recordOutcome: (outcome) => {
+      const { correct, releaseGroup, indexerId, releaseId } = outcome;
+      const counted = reputation.record(outcome);
       checkLog.info(
-        { correct, releaseGroup, indexerId, releaseId },
+        { correct, releaseGroup, indexerId, releaseId, claims: counted.map(({ claim }) => claim) },
         correct ? 'a language claim was right' : 'a language claim was wrong',
       );
     },

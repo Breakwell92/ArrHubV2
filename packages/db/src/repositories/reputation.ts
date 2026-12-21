@@ -27,6 +27,24 @@ export class ReputationRepository {
       .map((row) => fromRow(ReputationSchema, row));
   }
 
+  /**
+   * Stores an entry's counts as they are, in place of what was there. For a caller that keeps its
+   * own arithmetic, such as the language engine's fading of old outcomes.
+   */
+  save(entry: Reputation): Reputation {
+    const value = ReputationSchema.parse(entry);
+    const row = this.context.db
+      .insert(reputation)
+      .values(value)
+      .onConflictDoUpdate({
+        target: [reputation.kind, reputation.key, reputation.claim],
+        set: { correct: value.correct, wrong: value.wrong, updatedAt: value.updatedAt },
+      })
+      .returning()
+      .get();
+    return fromRow(ReputationSchema, row);
+  }
+
   /** Counts one more correct or wrong language claim. */
   record(
     { kind, key, claim }: Pick<Reputation, 'kind' | 'key' | 'claim'>,

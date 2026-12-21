@@ -20,6 +20,7 @@ import type { PickStep } from '@arrhub/search';
 import type { FeatureContext } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { defaultCategories } from '../download-client/settings.js';
+import { reputationOf } from '../language/reputation.js';
 import { readLanguageSettings } from '../language/settings.js';
 
 const instances = new WeakMap<FeatureContext['registry'], SearchOrchestrator>();
@@ -38,6 +39,8 @@ export const orchestratorOf = (
   const existing = instances.get(registry);
   if (existing) return existing;
   const settings = () => readLanguageSettings(database);
+  // Learned from the post-download check: stage 1's prior and the rule score's reputation part.
+  const reputation = reputationOf(database);
   // The grab's VPN check. The language check runs it too, before the file list stage looks inside
   // a torrent, since that joins the swarm.
   let vpnPassedAt: number | undefined;
@@ -63,7 +66,7 @@ export const orchestratorOf = (
   });
   const pipelines = languagePipelines({
     stages: [
-      new ReleaseNameStage(),
+      new ReleaseNameStage({ reputation }),
       new IndexerMetadataStage({ provider: (indexerId) => registry.indexers.get(indexerId) }),
       // Its cost tier keeps it for the grab, where it checks only an unsure pick.
       fileList,
@@ -81,6 +84,7 @@ export const orchestratorOf = (
       mediaType === 'anime' ? preferAnimeIndexers(indexers) : undefined,
     fanOut: searchAll,
     store: database,
+    reputation: (release) => reputation.releaseFit(release),
     downloads: {
       client: () => registry.downloadClient,
       beforeGrab,

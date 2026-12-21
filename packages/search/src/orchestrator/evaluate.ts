@@ -16,7 +16,7 @@ import { checkSeeders } from '../filters/filters.js';
 import type { BlockedRelease, LanguageHook, ShortlistTitle } from '../filters/filters.js';
 import { checkSize } from '../quality/size.js';
 import type { Runtime } from '../quality/size.js';
-import type { RuleScore } from '../score/score.js';
+import type { RuleScore, ScoreOptions } from '../score/score.js';
 import { nearestOffers } from '../shortlist/offers.js';
 import type { Offer } from '../shortlist/offers.js';
 import { buildShortlist } from '../shortlist/shortlist.js';
@@ -37,6 +37,8 @@ export interface EvaluateContext {
   indexerRank?: (indexerId: IndexerId) => number;
   /** The language filter. Without it, every language passes. */
   language?: LanguageHook;
+  /** The rule score's reputation part, 0 to 1. Without it, every release is neutral. */
+  reputation?: ScoreOptions['reputation'];
   now?: Date;
 }
 
@@ -141,6 +143,7 @@ export const evaluate = (found: readonly Found[], context: EvaluateContext): Eva
     blocklist,
     ...(context.now && { now: context.now }),
     ...(context.language && { language: context.language }),
+    ...(context.reputation && { reputation: context.reputation }),
   };
   const shortlist = buildShortlist(kept, title, options);
   const { indexerRank } = context;
