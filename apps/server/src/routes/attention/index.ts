@@ -6,6 +6,8 @@ import type { AttentionList, AttentionResponder, PickStep } from '@arrhub/search
 import { defineFeature } from '../../app/feature.js';
 import type { Feature, FeatureContext } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { FailedCheckError } from '../queue/failed-check.js';
+import type { FailedCheckActions } from '../queue/failed-check.js';
 import { answerRefusal, orchestratorOf } from '../search/orchestrator.js';
 
 declare module 'fastify' {
@@ -23,6 +25,10 @@ const actionTimeoutMs = 60_000;
 
 /** Answers a refused action as a problem. */
 const answer = (error: unknown): never => {
+  if (error instanceof FailedCheckError) {
+    const status = { not_found: 404, conflict: 409, unreachable: 502 }[error.kind];
+    return fail(status, error.message);
+  }
   if (!(error instanceof AttentionError)) return answerRefusal(error);
   switch (error.kind) {
     case 'not_found':
@@ -115,6 +121,25 @@ const responderOf = (context: FeatureContext, pick?: PickStep): AttentionRespond
   };
 };
 
+/**
+ * Hands a failed check's "keep anyway" and "search again" to the post-download check, which resumes
+ * the paused import or removes the download. The item is resolved only once that succeeds.
+ */
+const useFailedCheck = (actions: AttentionActions, failedCheck: FailedCheckActions): void => {
+  actions.handle('failed_check', 'keep_anyway', async ({ item, signal }) => {
+    const result = await failedCheck.keepAnyway(item.id, signal ? { signal } : {});
+    if (result.status !== 'imported') {
+      throw new FailedCheckError(
+        'conflict',
+        result.error ?? `The import ended as ${result.status}, so the item stays open`,
+      );
+    }
+  });
+  actions.handle('failed_check', 'search_again', ({ item, signal }) =>
+    failedCheck.searchAgain(item.id, signal ? { signal } : {}),
+  );
+};
+
 /** `pick` is for tests, as in the grab feature. */
 export const createAttentionFeature = (pick?: PickStep): Feature =>
   defineFeature((context) => {
@@ -122,6 +147,11 @@ export const createAttentionFeature = (pick?: PickStep): Feature =>
     const { attention: list } = orchestratorOf(context, pick);
     const actions = new AttentionActions({ list, responder: responderOf(context, pick) });
     app.decorate('attention', { list, actions });
+    // The post-download check's own choices, once the queue feature has added them.
+    app.addHook('onReady', (done) => {
+      if (app.hasDecorator('failedCheck')) useFailedCheck(actions, app.failedCheck);
+      done();
+    });
 
     route(attentionRoutes.list).handle(({ query }) => list.list(query));
 

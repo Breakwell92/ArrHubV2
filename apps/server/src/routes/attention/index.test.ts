@@ -6,6 +6,7 @@ import type {
   AttentionEntry,
   IndexerResult,
   ReleaseId,
+  ImportResult,
   ServerEvent,
   Title,
 } from '@arrhub/contracts';
@@ -15,11 +16,13 @@ import type { LocalInterfaces, QbittorrentBinding } from '@arrhub/download-qbitt
 import { rulePick } from '@arrhub/search';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FeatureContext } from '../../app/feature.js';
+import type { Feature, FeatureContext } from '../../app/feature.js';
 import { asAdmin, createTestApp } from '../../testing/app.js';
 import { createBlocklistFeature } from '../blocklist/index.js';
 import { createDownloadClientFeature } from '../download-client/index.js';
 import { createGrabFeature } from '../grab/index.js';
+import { FailedCheckError } from '../queue/failed-check.js';
+import type { FailedCheckActions } from '../queue/failed-check.js';
 import library from '../library/index.js';
 import { createSearchFeature } from '../search/index.js';
 import { orchestratorOf } from '../search/orchestrator.js';
@@ -58,7 +61,7 @@ afterEach(async () => {
   for (const app of apps.splice(0)) await app.close();
 });
 
-const start = async () => {
+const start = async (extra: Record<string, Feature> = {}) => {
   const pick = rulePick({ autoPickClosest: () => false });
   const client = new FakeDownloadClient();
   const world: { binding: QbittorrentBinding; here: LocalInterfaces } = {
@@ -84,6 +87,7 @@ const start = async () => {
       grab: createGrabFeature(pick),
       library,
       search: createSearchFeature(pick),
+      ...extra,
     },
   });
   apps.push(server.app);
@@ -282,5 +286,83 @@ describe('Needs attention routes', () => {
       status: 200,
       body: { resolved: true },
     });
+  });
+});
+
+describe('a failed check with the post-download check on the server', () => {
+  /** The queue feature's choices, faked: `status` is how the resumed import ends. */
+  const fakeFailedCheck = () => {
+    const calls: [string, string][] = [];
+    const state = { status: 'failed' as ImportResult['status'], searchFails: true };
+    const failedCheck: FailedCheckActions = {
+      keepAnyway: (id) => {
+        calls.push(['keepAnyway', id]);
+        return Promise.resolve({
+          status: state.status,
+          ...(state.status !== 'imported' && { error: 'The file is gone' }),
+        } as ImportResult);
+      },
+      searchAgain: (id) => {
+        calls.push(['searchAgain', id]);
+        if (state.searchFails) {
+          return Promise.reject(new FailedCheckError('unreachable', 'qBittorrent did not answer'));
+        }
+        return Promise.resolve();
+      },
+    };
+    const feature: Feature = ({ app }) => {
+      app.decorate('failedCheck', failedCheck);
+    };
+    return { calls, state, feature };
+  };
+
+  it('resumes the import to keep it anyway, and resolves only once it is imported', async () => {
+    const fake = fakeFailedCheck();
+    const { act, ask, database, film } = await start({ queue: fake.feature });
+    const releaseId = (await ask()).offers[0]?.releaseId as ReleaseId;
+    const item = database.attention.create({
+      titleId: film.id,
+      kind: 'failed_check',
+      releaseId,
+      message: 'The file has Japanese audio',
+      offers: [],
+    });
+    expect(await act(item.id, { action: 'keep_anyway' })).toMatchObject({
+      status: 409,
+      body: { title: 'The file is gone' },
+    });
+    expect(database.attention.get(item.id)?.resolved).toBe(false);
+    fake.state.status = 'imported';
+    expect(await act(item.id, { action: 'keep_anyway' })).toMatchObject({
+      status: 200,
+      body: { resolved: true },
+    });
+    expect(fake.calls).toEqual([
+      ['keepAnyway', item.id],
+      ['keepAnyway', item.id],
+    ]);
+  });
+
+  it('removes the download to search again, and answers its refusals', async () => {
+    const fake = fakeFailedCheck();
+    const { act, ask, database, film, client } = await start({ queue: fake.feature });
+    const releaseId = (await ask()).offers[0]?.releaseId as ReleaseId;
+    const item = database.attention.create({
+      titleId: film.id,
+      kind: 'failed_check',
+      releaseId,
+      message: 'The file has Japanese audio',
+      offers: [],
+    });
+    expect((await act(item.id, { action: 'search_again' })).status).toBe(502);
+    expect(database.attention.get(item.id)?.resolved).toBe(false);
+    fake.state.searchFails = false;
+    expect(await act(item.id, { action: 'search_again' })).toMatchObject({
+      status: 200,
+      body: { resolved: true },
+    });
+    // The post-download check did the work, not the generic path.
+    expect(database.blocklist.list()).toEqual([]);
+    expect(client.calls.filter(({ method }) => method === 'remove')).toEqual([]);
   });
 });
