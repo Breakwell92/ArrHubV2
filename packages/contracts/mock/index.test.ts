@@ -101,6 +101,7 @@ describe('the mock', () => {
     const queries: Record<string, string> = {
       [routes.calendar.list.path]: '?from=2000-01-01&to=2100-01-01&pageSize=200',
       [routes.metadata.search.path]: '?query=e',
+      [routes.libraryImport.unmapped.path]: '?mediaType=film',
       [routes.files.stream.path]: '?signature=mock-signature',
       [routes.files.download.path]: '?signature=mock-signature',
       [routes.copies.download.path]: '?signature=mock-signature',
@@ -482,6 +483,25 @@ describe('the mock', () => {
     for (const event of events) ServerEventSchema.parse(event);
     const added = events.find((event) => event.type === 'attention_added');
     expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 12 });
+  });
+
+  it('lists library folders no title holds, and adds them', async () => {
+    const listed = await client.libraryImport.unmapped({ query: { mediaType: 'film' } });
+    expect(listed.mediaFolder).toBe('/srv/media/Movies');
+    const [matched] = listed.folders;
+    expect(matched?.match?.title).toBe('Night of the Living Dead');
+    const { results } = await client.libraryImport.import({
+      body: {
+        mediaType: 'film',
+        folders: [{ path: matched?.path ?? '', externalIds: { tmdb: '10331' } }],
+      },
+    });
+    expect(results[0]).toMatchObject({ status: 'added', filesRecorded: 1 });
+    const after = await client.libraryImport.unmapped({ query: { mediaType: 'film' } });
+    expect(after.folders.map(({ name }) => name)).toEqual(['home videos']);
+    expect(
+      (await client.libraryImport.unmapped({ query: { mediaType: 'anime' } })).mediaFolder,
+    ).toBeUndefined();
   });
 
   it('replays missed events, or asks for a resync when it cannot', async () => {

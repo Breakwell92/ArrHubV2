@@ -39,6 +39,7 @@ import type { z } from 'zod';
 import { mockArrPreview, mockArrResult } from './arr-import.js';
 import { createMockBackups } from './backup.js';
 import { createMockChat } from './chat.js';
+import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
@@ -1093,5 +1094,6 @@ export const createRouteHandlers = (
       arrImport: ({ body }) => mockArrResult(mockArrPreview(body)),
     },
     backup: createMockBackups(),
+    libraryImport: createMockLibraryImport(),
   };
 };
