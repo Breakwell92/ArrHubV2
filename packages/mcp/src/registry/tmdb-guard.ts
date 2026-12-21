@@ -5,7 +5,8 @@
  * must still build their answers from allowed sources; this catches the obvious slips.
  */
 
-const tmdbKeys = new Set(
+/** The keys only TMDB fills, in lower case. */
+export const tmdbKeys: ReadonlySet<string> = new Set(
   [
     'tmdb',
     'tmdbId',

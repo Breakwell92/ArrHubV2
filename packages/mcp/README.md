@@ -62,6 +62,18 @@ Two checks back this up:
 
 The second check can't tell where a plain string came from, so a title name from TMDB would pass it. It catches slips. It is not permission.
 
+### Candidate handles: `tmdb-handles`
+
+Finding a film or series means searching TMDB, so `find_title` searches on the server and the model gets opaque candidate handles (`cand_...`) instead of what TMDB said. The server keeps each handle's title in memory for an hour (`apps/server/src/routes/discovery`), and the web UI shows the person its name with `GET /api/discover/candidates/:handle`, which no tool answers the model with. `add_title` takes a handle in place of ids and asks the server for them, and the ids don't go back to the model.
+
+Such a tool declares the source `tmdb-handles`, never `tmdb`, which stays refused. The loader lets `tmdb-handles` through only with an `output` shape (`src/registry/output.ts`) that:
+
+- has only strict objects, so no field outside the shape can be sent, and nothing it can't look inside, such as a record;
+- has no key the TMDB guard looks for, and none that names a title or its ids, such as `title`, `releaseDate`, `externalIds`, `ids`, `imdb` or `genres`;
+- puts nothing beside a `handle` but `type` or `mediaType`, `state` and `titleId`.
+
+Every answer of a tool with an `output` is then checked before it is sent: its structured content must parse with the shape unchanged, and its text must be that content as JSON and nothing more. An answer that doesn't fit is held back and logged, as a TMDB leak is. Error answers are the tool's own words, and the TMDB guard checks them as usual.
+
 ## The read tools
 
 Four tools let the model look without changing anything. Each answers compact JSON, with lists capped by a `limit` input, and names things by ArrHub id. None sends a key, a passkey, a link from an indexer, or a path on this server. Text that ArrHub wrote, such as an error or a reason, has links, keys and paths taken out (`scrubText` in `explain_release.ts`).
@@ -82,19 +94,32 @@ Two choices to know about:
 
 `explain_release` shows the verdict that is stored. It takes `fileList: true`, but no route yet runs the file list stage on demand, so it says so in `notes` and answers with what is stored.
 
+## The discovery tools
+
+Two tools find titles to add. Neither has a watch history to go on: they work from the user's own words. Each answers compact JSON, and each title is owned (downloaded), wanted (in the library, not downloaded) or new, from ArrHub's library by matching ids, with the ArrHub `titleId` when it is in the library.
+
+| Tool             | Takes                                                                                                                                                 | Answers                                                                                                                               | Where the data comes from                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `find_title`     | `query` (the user's words), `year`, `mediaType` (any of film, series, anime), `limit`                                                                 | `anime`: AniList id, name, year, format, state. `candidates`: a handle, type and state for each film or series, with no name. `notes` | AniList; the server's TMDB search, as handles only; ArrHub's library |
+| `suggest_titles` | `prompt` (the user's words), `mediaType`, and the filters: `like`, `search`, `genres`, `tags`, `formats`, years, `season`, `sort`, `onlyNew`, `limit` | `items`: AniList id, name, year, format, genres, state. `like`: the anime it took `like` to be. `note`                                | AniList; ArrHub's library                                            |
+
+- **Films and series have no names here.** `find_title` passes the user's words to the server's TMDB-backed search, which answers handles (see above). The model asks the person which one they mean, as the app shows them the names, and passes the handle to `add_title`.
+- **Suggestions are anime only.** Suggesting films or series would mean sending the model TMDB's names, so `suggest_titles` doesn't: for film or series it answers no items and a note saying it can't, and it never calls the TMDB search. `like` takes the first AniList match for the name and AniList's users' recommendations for it, filtered by format, genre and year on the server, since AniList can't filter recommendations.
+- Both reach AniList through `GET /api/discover/anime`, which browses with the AniList provider's `browse` (`packages/metadata-anilist`).
+
 ## The write tools
 
 Three tools change things. Each asks the person through MCP elicitation before it changes anything, and a decline, a cancel or `confirm: false` changes nothing. A client that can't be asked, such as a 2025 client over stateless HTTP, gets an error and nothing changes. Refusals, such as the cap or a failed VPN check, are short error answers the model can read; they are not thrown.
 
-| Tool           | Takes                                                                                                                           | Answers                                                                                 | Where the data comes from                                                                        |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `add_title`    | `mediaType`, `ids` (TMDB, TVDB, IMDb, AniList), `asked` (the user's words), `qualityProfile`, `languagePreference`, `searchNow` | The ArrHub title id, type, status, profile name and preference; an anime's AniList name | The user's words and ids, the user's settings, ArrHub's ids, AniList                             |
-| `grab_release` | `searchId`, `releaseId` from `search_releases`                                                                                  | The grab id and status, the release name, whether it asked, grabs left today            | Release names, indexer names and numbers, the stored language verdict, ArrHub's ids and settings |
-| `report_wrong` | `downloadId` from `get_queue`                                                                                                   | What it did, by ids and release name                                                    | The torrent's name, the download client's status, ArrHub's ids                                   |
+| Tool           | Takes                                                                                                                                                                  | Answers                                                                                 | Where the data comes from                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `add_title`    | `mediaType`, `ids` (TMDB, TVDB, IMDb, AniList) or a film or series `candidate` handle, `asked` (the user's words), `qualityProfile`, `languagePreference`, `searchNow` | The ArrHub title id, type, status, profile name and preference; an anime's AniList name | The user's words and ids, the user's settings, ArrHub's ids, AniList                             |
+| `grab_release` | `searchId`, `releaseId` from `search_releases`                                                                                                                         | The grab id and status, the release name, whether it asked, grabs left today            | Release names, indexer names and numbers, the stored language verdict, ArrHub's ids and settings |
+| `report_wrong` | `downloadId` from `get_queue`                                                                                                                                          | What it did, by ids and release name                                                    | The torrent's name, the download client's status, ArrHub's ids                                   |
 
 ### add_title and TMDB
 
-Adding a film or series needs a metadata id, usually TMDB's. The model passes ids the user gave it, or that a tool answered with ids only, and what the user called the title in `asked`. The server looks the id up, but none of what it finds comes back: the confirmation is built from `asked`, the ids as given, and the profile and preference, which are the user's own settings. The confirmation goes to the client, which may be the model's host, so it is treated as something the model sees. The answer names the title by its ArrHub id, and an anime by its AniList name. The server's refusals can name the title, so the tool puts them in its own words. It always asks: "grab when confident" is about grabs.
+Adding a film or series needs a metadata id, usually TMDB's. The model passes ids the user gave it, or that a tool answered with ids only, or a candidate handle from `find_title`, and what the user called the title in `asked`. For a handle, the tool asks the server for its ids and adds with them; the confirmation names the handle, not the ids, and an expired handle is refused with a word to look the title up again. The server looks the id up, but none of what it finds comes back: the confirmation is built from `asked`, the ids as given, and the profile and preference, which are the user's own settings. The confirmation goes to the client, which may be the model's host, so it is treated as something the model sees. The answer names the title by its ArrHub id, and an anime by its AniList name. The server's refusals can name the title, so the tool puts them in its own words. It always asks: "grab when confident" is about grabs.
 
 ### grab_release and its guard rails
 

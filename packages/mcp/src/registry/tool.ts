@@ -22,6 +22,10 @@ export const toolSources = [
   'tvdb',
   // What the user typed or chose.
   'user',
+  // TMDB results the server keeps, which the model sees only as opaque candidate handles. Not
+  // TMDB's data: a tool with this source must declare an `output` shape with no field TMDB could
+  // fill, and every answer must fit it (see registry/output.ts).
+  'tmdb-handles',
 ] as const;
 export type ToolSource = (typeof toolSources)[number];
 
@@ -44,6 +48,11 @@ export interface ToolDefinition<Input extends z.ZodObject = z.ZodObject> {
   input?: Input;
   /** Every source the answer's data comes from. Checked when the tool is loaded. */
   sources: readonly ToolSource[];
+  /**
+   * The shape of a successful answer's structured content. Needed with `tmdb-handles`, and then
+   * checked when the tool is loaded and against every answer.
+   */
+  output?: z.ZodType;
   annotations?: ToolAnnotations;
   run: (input: z.output<Input>, context: ToolContext) => ToolReply | Promise<ToolReply>;
 }

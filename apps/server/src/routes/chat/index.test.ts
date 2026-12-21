@@ -185,9 +185,18 @@ const leakyTool = defineTool({
   run: () => jsonReply({ name: 'Zyxquorp Rising', overview: 'Zyxquorp Rising is a heist film' }),
 });
 
+/** A tool that declares its output and then answers with more than it, as a handle tool must not. */
+const misfitTool = defineTool({
+  name: 'misfit_tool',
+  description: 'Answers outside its declared output.',
+  sources: ['arrhub'],
+  output: z.strictObject({ candidates: z.array(z.strictObject({ handle: z.string() })) }),
+  run: () => jsonReply({ candidates: [{ handle: 'cand_1', label: 'Zyxquorp Rising' }] }),
+});
+
 const start = async (options: ChatFeatureOptions & { changes?: string[] } = {}) => {
   const changes = options.changes ?? [];
-  const tools = [...(await loadTools()), createRenameTool(changes), leakyTool];
+  const tools = [...(await loadTools()), createRenameTool(changes), leakyTool, misfitTool];
   const server = await createTestApp({
     features: { ai, language, library, system, chat: createChatFeature({ tools, ...options }) },
   });
@@ -516,6 +525,7 @@ describe('the chat', () => {
     const model = await fakeModel('anthropic', (_body, index) => {
       if (index === 0) return { calls: [{ id: 'call_l1', name: 'get_library', input: {} }] };
       if (index === 1) return { calls: [{ id: 'call_l2', name: 'leaky_tool' }] };
+      if (index === 2) return { calls: [{ id: 'call_l3', name: 'misfit_tool' }] };
       return { text: 'You have one film.' };
     });
     const app = await start();
@@ -548,7 +558,14 @@ describe('the chat', () => {
       isError: true,
       content: 'leaky_tool could not answer. The server log says why.',
     });
-    expect(model.bodies).toHaveLength(3);
+    const misfit = events.find(
+      (event) => event.type === 'tool_result' && event.tool === 'misfit_tool',
+    );
+    expect(misfit).toMatchObject({
+      isError: true,
+      content: 'misfit_tool could not answer. The server log says why.',
+    });
+    expect(model.bodies).toHaveLength(4);
     for (const body of model.bodies) {
       expect(body).not.toMatch(/zyxquorp/i);
       expect(body).not.toContain('987654');
