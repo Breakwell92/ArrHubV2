@@ -1,6 +1,7 @@
 import { fileRoutes } from '@arrhub/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineFeature } from '../app/feature.js';
+import type { FeatureContext } from '../app/feature.js';
 import { asAdmin, createTestApp } from '../testing/app.js';
 import type { SignedVerifier } from './auth.js';
 
@@ -38,6 +39,28 @@ describe('a device route', () => {
     });
     expect(response.statusCode).toBe(401);
     expect(response.headers['www-authenticate']).toBe('Bearer');
+  });
+
+  it('lets in an internal token as the admin, for this server only', async () => {
+    let auth: FeatureContext['auth'] | undefined;
+    const { app } = await createTestApp({
+      features: {
+        whoami,
+        grab: (context) => {
+          auth = context.auth;
+        },
+      },
+    });
+    const token = auth?.createInternalToken() ?? '';
+    expect(token).toMatch(/^[\w-]{43}$/);
+    const response = await app.inject({ url, headers: { authorization: `Bearer ${token}` } });
+    expect(response.json()).toEqual({ kind: 'admin' });
+    const other = await createTestApp({ features: { whoami } });
+    const elsewhere = await other.app.inject({
+      url,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(elsewhere.statusCode).toBe(401);
   });
 
   it('refuses a token in the URL', async () => {
