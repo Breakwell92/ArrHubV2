@@ -56,3 +56,5 @@ All notable changes to `@arrhub/contracts` are documented here.
   are never stored or returned (DEV-331).
 - `SystemStatus.tailscale`: whether the saved Tailscale address answers, absent when there is none
   (DEV-328).
+- `LanguageStageContext.title` notes that it can come from TMDB and must not reach a model
+  (DEV-346). A comment only; the shape is unchanged.
