@@ -194,6 +194,13 @@ describe('the mock', () => {
     expect((await client.library.list()).total).toBe(9);
   });
 
+  it('says whether ffmpeg and ffprobe run', async () => {
+    expect((await client.system.status()).tools).toEqual({
+      ffmpeg: { ok: true },
+      ffprobe: { ok: true },
+    });
+  });
+
   it('serves ranges of a file to signed links only', async () => {
     const { streamUrl } = await client.files.createLinks({
       params: { fileId: id('file', 1000) },

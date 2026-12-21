@@ -78,6 +78,10 @@ describe('system status', () => {
     expect(body).toMatchObject({
       version: '2.0.0',
       ai: { inUse: 'none', message: 'No model is set up' },
+      tools: {
+        ffmpeg: { ok: false, message: '/opt/ffmpeg was not found' },
+        ffprobe: { ok: true },
+      },
     });
     expect(Date.parse(body.startedAt)).toBeLessThanOrEqual(Date.now());
     expect(body).not.toHaveProperty('downloadClient');

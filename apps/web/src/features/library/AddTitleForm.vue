@@ -38,8 +38,10 @@ watchEffect(() => {
   const data = options.data;
   if (!data) return;
   if (qualityProfileId.value === '') {
-    qualityProfileId.value =
-      data.defaultQualityProfiles[props.result.mediaType] ?? data.profiles[0]?.id ?? '';
+    // The saved default, unless that profile is gone.
+    const saved = data.defaultQualityProfiles[props.result.mediaType];
+    const fallback = data.profiles.find(({ id }) => id === saved) ?? data.profiles[0];
+    qualityProfileId.value = fallback?.id ?? '';
   }
   if (rootFolder.value === '') rootFolder.value = folders.value[0] ?? '';
 });

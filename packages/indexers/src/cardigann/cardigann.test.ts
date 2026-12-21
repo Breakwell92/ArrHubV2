@@ -611,3 +611,61 @@ describe('search', () => {
     expect(performance.now() - started).toBeGreaterThanOrEqual(45);
   });
 });
+
+describe('FlareSolverr', () => {
+  const challenge = () =>
+    new Response('<html><head><title>Just a moment...</title></head></html>', {
+      status: 403,
+      headers: { 'cf-mitigated': 'challenge' },
+    });
+  /** The site always challenges, and FlareSolverr answers with `page`. */
+  const behindCloudflare = (page: string) =>
+    serve((url) =>
+      url.host === 'flaresolverr.test:8191'
+        ? Response.json({ status: 'ok', solution: { status: 200, response: page } })
+        : challenge(),
+    );
+
+  it('fetches a blocked page again through FlareSolverr, read at each search', async () => {
+    const sent = behindCloudflare(fixture('rutor.html').toString('utf8'));
+    const settings: { address?: string } = {};
+    const rutor = indexer('rutor', { flareSolverrUrl: () => settings.address });
+    const blocked = await failure(rutor.search(film));
+    expect(blocked).toMatchObject({ kind: 'auth' });
+    expect(blocked.message).toContain('Set the FlareSolverr address in Settings');
+
+    settings.address = 'http://flaresolverr.test:8191';
+    expect((await rutor.search(film)).length).toBeGreaterThan(0);
+    const solver = sent.filter(({ url }) => url.host === 'flaresolverr.test:8191');
+    expect(solver).toHaveLength(1);
+    expect(solver[0]?.url.pathname).toBe('/v1');
+    expect(JSON.parse(solver[0]?.body ?? '')).toMatchObject({
+      cmd: 'request.get',
+      url: expect.stringMatching(/^https:\/\//) as unknown,
+    });
+  });
+
+  it('takes JSON back out of the page the browser shows', async () => {
+    const json = fixture('yts.json').toString('utf8').replaceAll('&', '&amp;');
+    behindCloudflare(`<html><head></head><body><pre>${json}</pre></body></html>`);
+    const yts = indexer('yts', { flareSolverrUrl: () => 'http://flaresolverr.test:8191/' });
+    expect(await yts.search({ ...film, externalIds: { imdb: 'tt1254207' } })).not.toEqual([]);
+  });
+
+  it('says when FlareSolverr fails, and is left alone when the site answers', async () => {
+    serve((url) =>
+      url.host === 'flaresolverr.test:8191'
+        ? Response.json({ status: 'error', message: 'Timeout at https://secret.example/' })
+        : challenge(),
+    );
+    const rutor = indexer('rutor', { flareSolverrUrl: () => 'http://flaresolverr.test:8191' });
+    expect((await failure(rutor.search(film))).message).toBe(
+      'FlareSolverr could not get past Cloudflare',
+    );
+
+    const sent = serve(page('nyaasi.html'));
+    const nyaa = indexer('nyaasi', { flareSolverrUrl: () => 'http://flaresolverr.test:8191' });
+    await nyaa.search(animeEpisode);
+    expect(sent.every(({ url }) => url.host === 'nyaa.si')).toBe(true);
+  });
+});
