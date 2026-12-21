@@ -82,6 +82,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
     'Calendar',
     'AI chat',
     'Health',
+    'Feedback',
     'Settings',
   ]);
   links[1]?.click();

@@ -5,6 +5,7 @@ export * from './chat.js';
 export * from './common.js';
 export * from './discovery.js';
 export * from './events.js';
+export * from './feedback.js';
 export * from './files.js';
 export * from './health.js';
 export * from './indexers.js';

@@ -39,6 +39,7 @@ import type { z } from 'zod';
 import { mockArrPreview, mockArrResult } from './arr-import.js';
 import { createMockBackups } from './backup.js';
 import { createMockChat } from './chat.js';
+import { createMockFeedback } from './feedback.js';
 import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
 import { createMockPlex } from './plex.js';
@@ -1096,6 +1097,7 @@ export const createRouteHandlers = (
     },
     backup: createMockBackups(),
     plex: createMockPlex(),
+    feedback: createMockFeedback(),
     libraryImport: createMockLibraryImport(),
   };
 };

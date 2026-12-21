@@ -37,6 +37,15 @@ export const secretColumns: readonly SecretColumn[] = [
   },
 ];
 
+/**
+ * Secrets inside a feature's settings, which are JSON in the `settings` table. No test can find
+ * these by name, so add one here when a feature keeps a key in its settings.
+ */
+export const secretSettings: readonly { setting: string; field: string; label: string }[] = [
+  { setting: 'plex', field: 'token', label: 'Plex token' },
+  { setting: 'feedback', field: 'apiKey', label: 'Linear API key' },
+];
+
 /** Columns whose names look secret but aren't: hashes, and keys that are names. */
 export const notSecret: readonly string[] = [
   'device_tokens.token_hash',
@@ -44,6 +53,11 @@ export const notSecret: readonly string[] = [
   'cache.key',
   'reputation.key',
 ];
+
+type ConfigValues = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is ConfigValues =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** A secret's value: replace it, or null to leave it out. */
 type Change = (value: string, label: string) => string | null;
@@ -69,6 +83,17 @@ const changeSecrets = (db: Sqlite, change: Change): string[] => {
         labels.push(label);
         update.run(change(String(row[secret.column]), label), row[secret.key]);
       }
+    }
+    if (!tables.has('settings')) return;
+    for (const { setting, field, label } of secretSettings) {
+      const row = db.prepare('select value from settings where key = ?').get(setting) as
+        { value: string } | undefined;
+      const stored: unknown = row && JSON.parse(row.value);
+      if (!isRecord(stored) || typeof stored[field] !== 'string') continue;
+      labels.push(label);
+      // Left out, the field is absent, as if it was never set.
+      const next = { ...stored, [field]: change(stored[field], label) ?? undefined };
+      db.prepare('update settings set value = ? where key = ?').run(JSON.stringify(next), setting);
     }
   })();
   return labels;
@@ -96,11 +121,6 @@ export const openDatabaseSecrets = (db: Sqlite, key: Buffer | undefined): string
   });
   return leftOut;
 };
-
-type ConfigValues = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is ConfigValues =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The config file's own secrets: `adminToken` and each of `secrets`. */
 const changeConfigSecrets = (

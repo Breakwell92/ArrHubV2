@@ -64,6 +64,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
     'Appearance',
     'Remote access',
     'Backup and restore',
+    'Feedback',
     'System status',
   ]);
   expect(links.map((link) => link.attributes('href'))).toEqual([
@@ -79,6 +80,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
     '/settings/appearance',
     '/settings/remote-access',
     '/settings/backup',
+    '/settings/feedback',
     '/settings/system',
   ]);
 });

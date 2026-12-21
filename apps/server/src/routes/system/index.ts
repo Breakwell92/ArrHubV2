@@ -1,25 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { createAddressCheck } from '@arrhub/access';
 import type { AddressCheckOptions } from '@arrhub/access';
 import { systemRoutes } from '@arrhub/contracts';
 import type { AiClient, SystemStatus } from '@arrhub/contracts';
-import { z } from 'zod';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { readSettings } from '../settings/general.js';
 import { measureDisks } from './disks.js';
 import { createToolChecks } from './tools.js';
 import type { ToolChecks, ToolOptions } from './tools.js';
+import { readVersion } from './version.js';
 
 export const diskSpaceEveryMs = 10 * 60_000;
-
-// The same from src/routes/system and dist/routes/system.
-const readVersion = () =>
-  z
-    .object({ version: z.string().min(1) })
-    .parse(JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf8')))
-    .version;
 
 const aiCacheMs = 60_000;
 const aiCheckTimeoutMs = 10_000;
