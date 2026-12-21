@@ -10,6 +10,7 @@ import {
   HistoryEventTypeSchema,
   ImportResultSchema,
   NonEmptyStringSchema,
+  ReleasePickSchema,
   TitleIdSchema,
 } from '../domain/index.js';
 import { listQuery, manyOf, pageOf, queryBoolean } from './common.js';
@@ -22,6 +23,8 @@ export const QueueItemSchema = DownloadItemSchema.safeExtend({
   etaSeconds: z.number().int().min(0).optional(),
   // Absent until the import ends. Its verdict is the language check on the file.
   importResult: ImportResultSchema.optional(),
+  // Who picked the release and why, such as the AI's one-line reason. Absent when not recorded.
+  pick: ReleasePickSchema.pick({ pickedBy: true, reason: true }).optional(),
 });
 export type QueueItem = z.infer<typeof QueueItemSchema>;
 
