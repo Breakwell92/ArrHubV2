@@ -23,10 +23,11 @@ await musicbrainz.release(releaseId); // one edition, with its track list
 
 It answers for `music` only, and looks up MusicBrainz ids (UUIDs) only.
 
-- **A title is an album**: a MusicBrainz release group, which collects every edition of an album, single or EP. Its `externalIds.musicbrainz` is the release group's id. The contract has no place for the artist, so `searchAlbums` and `album` give it beside the title.
+- **A title is an album**: a MusicBrainz release group, which collects every edition of an album, single or EP. Its `externalIds.musicbrainz` is the release group's id. `MetadataTitle` has no place for the artist, so `searchAlbums` and `album` give a `MetadataAlbum`, with the artist credit beside the title.
+- **More than the contract's `MetadataProvider`**: the provider is a `MetadataMusicDescriber` too (`canDescribeMusic`), and its artists, albums, editions and tracks have the contract's types: `MetadataArtist`, `MetadataAlbum`, `MetadataAlbumEdition` and `MetadataAlbumEditionDetails`. A track has its length, number as printed and recording, and its own credit when it isn't the album's.
 - **Year and date** come from the first release date. `releaseDate` is set only when MusicBrainz has the whole date.
 - **Cover.** `posterUrl` is the front cover's 500 pixel copy from the Cover Art Archive. Only `get` and `album` ask for it, as search would need a request for each result.
-- **getChildren** gives the tracks of the edition that stands for the album: an official one with the track count most editions have, so bonus tracks and deluxe discs are left out, then the fewest discs, then the earliest. Discs and tracks are numbered by position, so vinyl's A1 is disc 1, track 1. A hidden track in the pregap is left out.
+- **getChildren** gives the tracks of the edition that stands for the album: an official one with the track count most editions have, so bonus tracks and deluxe discs are left out, then the fewest discs, then the earliest. Discs and tracks are numbered by position, so vinyl's A1 is disc 1, track 1. A hidden track in the pregap is left out. Each track has its length when MusicBrainz knows it.
 - **artistAlbums** gives studio albums and EPs unless asked for more. A filter for compilations, live albums and the like matters: Radiohead have nearly 400 albums in MusicBrainz, most of them bootleg live recordings.
 - **discover** gives nothing: MusicBrainz has no charts or recommendations.
 - Search text is lower-cased and Lucene's operators escaped, so a title like `AC/DC: Live` is searched as words.

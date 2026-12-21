@@ -1,4 +1,12 @@
-import type { MetadataTitle, MetadataTrack } from '@arrhub/contracts';
+import type {
+  MetadataAlbum,
+  MetadataAlbumEdition,
+  MetadataAlbumEditionDetails,
+  MetadataAlbumTrack,
+  MetadataArtist,
+  MetadataTitle,
+  MetadataTrack,
+} from '@arrhub/contracts';
 import type {
   CoverArt,
   MusicBrainzArtistAnswer,
@@ -7,64 +15,6 @@ import type {
   MusicBrainzReleaseGroup,
   MusicBrainzReleaseSummary,
 } from './schemas.js';
-
-/** An artist: a person, group, orchestra or other. */
-export interface MusicBrainzArtist {
-  id: string;
-  name: string;
-  sortName?: string;
-  /** What tells two artists of the same name apart, such as "pre‐Radiohead group". */
-  disambiguation?: string;
-  /** Person, Group, Orchestra, Choir, Character or Other. */
-  type?: string;
-  /** ISO 3166-1 code, such as GB. */
-  country?: string;
-  /** The year they were born or formed, and died or split up. */
-  beginYear?: number;
-  endYear?: number;
-}
-
-/** An album, single or EP: a MusicBrainz release group, which collects its editions. */
-export interface MusicBrainzAlbum {
-  title: MetadataTitle;
-  /** The credit as printed, such as "Lemaitre & RebMoe". */
-  artist?: string;
-  artistIds: string[];
-  /** Album, Single, EP, Broadcast or Other. */
-  primaryType?: string;
-  /** Such as Compilation, Live, Remix or Soundtrack. Empty for a studio album. */
-  secondaryTypes: string[];
-  disambiguation?: string;
-}
-
-/** One edition of an album, such as the 1997 Japanese CD or the 2008 vinyl. */
-export interface MusicBrainzRelease {
-  id: string;
-  title: string;
-  /** Official, Promotion, Bootleg or Pseudo-Release. */
-  status?: string;
-  /** YYYY, YYYY-MM or YYYY-MM-DD. */
-  date?: string;
-  country?: string;
-  disambiguation?: string;
-  /** Each disc's format, such as CD, 12" Vinyl or Digital Media. */
-  formats: string[];
-  discCount: number;
-  trackCount: number;
-}
-
-export interface MusicBrainzTrack extends MetadataTrack {
-  /** The number as printed, such as A1 on vinyl. */
-  number?: string;
-  lengthSeconds?: number;
-  recordingId?: string;
-}
-
-/** A release with its track list. */
-export interface MusicBrainzReleaseDetails extends MusicBrainzRelease {
-  artist?: string;
-  tracks: MusicBrainzTrack[];
-}
 
 const present = (value: string | null | undefined) => {
   const trimmed = value?.trim();
@@ -99,7 +49,7 @@ const artistIdsOf = (credit: MusicBrainzArtistCredit | null | undefined) =>
 const optional = <K extends string, V>(key: K, value: V | undefined) =>
   (value === undefined ? {} : { [key]: value }) as Partial<Record<K, V>>;
 
-export const artistOf = (answer: MusicBrainzArtistAnswer): MusicBrainzArtist | undefined => {
+export const artistOf = (answer: MusicBrainzArtistAnswer): MetadataArtist | undefined => {
   const name = present(answer.name);
   if (!name) return undefined;
   return {
@@ -125,7 +75,7 @@ export const posterOf = (art: CoverArt): string | undefined => {
 export const albumOf = (
   group: MusicBrainzReleaseGroup,
   posterUrl?: string,
-): MusicBrainzAlbum | undefined => {
+): MetadataAlbum | undefined => {
   const name = present(group.title);
   if (!name) return undefined;
   const date = group['first-release-date'];
@@ -148,7 +98,7 @@ export const albumOf = (
   };
 };
 
-export const releaseOf = (release: MusicBrainzReleaseSummary): MusicBrainzRelease => {
+export const releaseOf = (release: MusicBrainzReleaseSummary): MetadataAlbumEdition => {
   const media = release.media ?? [];
   return {
     id: release.id,
@@ -163,14 +113,19 @@ export const releaseOf = (release: MusicBrainzReleaseSummary): MusicBrainzReleas
   };
 };
 
-export const releaseDetailsOf = (release: MusicBrainzReleaseAnswer): MusicBrainzReleaseDetails => {
+export const releaseDetailsOf = (
+  release: MusicBrainzReleaseAnswer,
+): MetadataAlbumEditionDetails => {
+  const albumArtist = creditOf(release['artist-credit']);
   const tracks = (release.media ?? []).flatMap((medium, index) => {
     const discNumber = medium.position && medium.position >= 1 ? medium.position : index + 1;
-    return (medium.tracks ?? []).flatMap((track): MusicBrainzTrack[] => {
+    return (medium.tracks ?? []).flatMap((track): MetadataAlbumTrack[] => {
       const title = present(track.title) ?? present(track.recording?.title);
       // Position 0 is a hidden track before the first, in the pregap.
       if (!title || !track.position || track.position < 1) return [];
       const length = track.length ?? track.recording?.length;
+      // Only when it isn't the album's, as with a guest.
+      const credit = creditOf(track['artist-credit']);
       return [
         {
           discNumber,
@@ -182,6 +137,7 @@ export const releaseDetailsOf = (release: MusicBrainzReleaseAnswer): MusicBrainz
             length && length > 0 ? Math.round(length / 1000) : undefined,
           ),
           ...optional('recordingId', track.recording?.id),
+          ...optional('artist', credit === albumArtist ? undefined : credit),
         },
       ];
     });
@@ -195,7 +151,8 @@ export const releaseDetailsOf = (release: MusicBrainzReleaseAnswer): MusicBrainz
         'track-count': medium.tracks?.length ?? 0,
       })),
     }),
-    ...optional('artist', creditOf(release['artist-credit'])),
+    ...optional('artist', albumArtist),
+    artistIds: artistIdsOf(release['artist-credit']),
     tracks,
   };
 };
@@ -206,8 +163,8 @@ export const releaseDetailsOf = (release: MusicBrainzReleaseAnswer): MusicBrainz
  * first. Undefined when there are no editions.
  */
 export const mainRelease = (
-  releases: readonly MusicBrainzRelease[],
-): MusicBrainzRelease | undefined => {
+  releases: readonly MetadataAlbumEdition[],
+): MetadataAlbumEdition | undefined => {
   const official = releases.filter((release) => release.status === 'Official');
   const pool = (official.length > 0 ? official : releases).filter(
     (release) => release.trackCount > 0,
@@ -225,6 +182,11 @@ export const mainRelease = (
     )[0];
 };
 
-/** The tracks as the contract has them. */
-export const metadataTracks = (tracks: readonly MusicBrainzTrack[]): MetadataTrack[] =>
-  tracks.map(({ discNumber, trackNumber, title }) => ({ discNumber, trackNumber, title }));
+/** The tracks as `getChildren` has them. */
+export const metadataTracks = (tracks: readonly MetadataAlbumTrack[]): MetadataTrack[] =>
+  tracks.map(({ discNumber, trackNumber, title, lengthSeconds }) => ({
+    discNumber,
+    trackNumber,
+    title,
+    ...optional('lengthSeconds', lengthSeconds),
+  }));

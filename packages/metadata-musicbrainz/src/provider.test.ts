@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MetadataChildrenSchema, MetadataTitleSchema } from '@arrhub/contracts';
+import {
+  canDescribeMusic,
+  MetadataAlbumEditionDetailsSchema,
+  MetadataAlbumEditionSchema,
+  MetadataAlbumSchema,
+  MetadataChildrenSchema,
+  MetadataTitleSchema,
+} from '@arrhub/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { Clock } from './client.js';
 import { MusicBrainzMetadataProvider } from './provider.js';
@@ -182,6 +189,7 @@ describe('MusicBrainzMetadataProvider', () => {
     const { provider, urls } = fake({ '/ws/2/release?': fixture('releases-b1392450') });
     const releases = await provider.releases(okComputer);
     expect(releases).toHaveLength(6);
+    for (const one of releases) expect(MetadataAlbumEditionSchema.parse(one)).toEqual(one);
     expect(releases.find((release) => release.id.startsWith('2629071c'))).toEqual({
       id: '2629071c-1d8f-43f1-be99-712d931e3bf1',
       title: 'OK Computer: OKNOTOK 1997 2017',
@@ -213,7 +221,9 @@ describe('MusicBrainzMetadataProvider', () => {
   it('gets an edition with its track list', async () => {
     const { provider } = fake({ '/ws/2/release/2629071c': fixture('release-2629071c') });
     const release = await provider.release('2629071c-1d8f-43f1-be99-712d931e3bf1');
+    expect(MetadataAlbumEditionDetailsSchema.parse(release)).toEqual(release);
     expect(release).toMatchObject({ artist: 'Radiohead', discCount: 2, trackCount: 23 });
+    expect(release?.artistIds).toEqual([radiohead]);
     expect(release?.tracks[0]).toEqual({
       discNumber: 1,
       trackNumber: 1,
@@ -238,8 +248,17 @@ describe('MusicBrainzMetadataProvider', () => {
     expect(MetadataChildrenSchema.safeParse(children).success).toBe(true);
     if (children?.kind !== 'tracks') throw new Error('expected tracks');
     expect(children.tracks).toHaveLength(12);
-    expect(children.tracks[0]).toEqual({ discNumber: 1, trackNumber: 1, title: 'Airbag' });
-    expect(children.tracks[11]).toEqual({ discNumber: 1, trackNumber: 12, title: 'The Tourist' });
+    expect(children.tracks[0]).toEqual({
+      discNumber: 1,
+      trackNumber: 1,
+      title: 'Airbag',
+      lengthSeconds: 284,
+    });
+    expect(children.tracks[11]).toMatchObject({
+      discNumber: 1,
+      trackNumber: 12,
+      title: 'The Tourist',
+    });
     // The first official single CD of the usual twelve tracks: the 1997 Japanese release.
     expect(urls[1]?.pathname).toBe('/ws/2/release/1834eae1-741b-3c03-9ca5-0df3decb43ea');
     expect(urls[1]?.searchParams.get('inc')).toBe('recordings+artist-credits');
@@ -270,6 +289,8 @@ describe('MusicBrainzMetadataProvider', () => {
       '/ws/2/release-group?': fixture('artist-release-groups-a74b1b7f'),
     });
     const albums = await provider.artistAlbums(radiohead);
+    expect(canDescribeMusic(provider)).toBe(true);
+    for (const album of albums) expect(MetadataAlbumSchema.parse(album)).toEqual(album);
     expect(albums.map((album) => [album.title.year, album.title.title])).toEqual([
       [1993, 'Pablo Honey'],
       [1994, 'The Bends'],
