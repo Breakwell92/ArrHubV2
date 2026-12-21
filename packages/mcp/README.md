@@ -61,3 +61,23 @@ Two checks back this up:
 - Every answer, and every request for input, is searched for what only TMDB gives ArrHub: TMDB ids and addresses, and fields such as `overview`, `posterUrl` and `alternativeTitles`. An answer with any of them is held back, and the log says where it was.
 
 The second check can't tell where a plain string came from, so a title name from TMDB would pass it. It catches slips. It is not permission.
+
+## The read tools
+
+Four tools let the model look without changing anything. Each answers compact JSON, with lists capped by a `limit` input, and names things by ArrHub id. None sends a key, a passkey, a link from an indexer, or a path on this server. Text that ArrHub wrote, such as an error or a reason, has links, keys and paths taken out (`scrubText` in `explain_release.ts`).
+
+The rule for names: when it can't be told where a field came from, it is left out. Each tool file says the same at its top.
+
+| Tool              | What it answers                                                                                     | Where the data comes from                                                                                                   | Left out for TMDB                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `get_library`     | Titles by id: type, status (downloaded, wanted, missing), monitored, and language status            | ArrHub's own state; the preference the user set; the verdicts of ArrHub's checks of the files; an anime's name from AniList | Every film and series name, year, overview, image, rating, original language, alternative title, episode count, folder name |
+| `search_releases` | Runs an interactive search: the ranked shortlist with verdicts, the pick and its reason, rejections | Release names, indexer names and numbers, the search's scores and reasons, the language verdicts                            | Any title field, the parsed release's names, details links, info hashes                                                     |
+| `explain_release` | Every signal behind one release of a search: its parsed language words, each stage's finding, score | The same search: release name, indexer data, torrent file list, ArrHub's judging                                            | The same as `search_releases`                                                                                               |
+| `get_queue`       | Downloads by release name: status, progress, speed, and the import and language check once done     | The download client, the release name, ArrHub's import result and check                                                     | `titleName`, which is TMDB's; the title's name is also taken out of errors. Files are counted, never listed                 |
+
+Two choices to know about:
+
+- **Anime names only.** Anime are only ever looked up at AniList (imports from Sonarr skip them), so an anime with an AniList id has its name from AniList, and `get_library` sends it as `name` with `nameFrom: "anilist"`. Films and series have no name in the answer: the model asks the user, or works from release names.
+- **No folder names.** ArrHub, like Radarr and Sonarr, names a title's folder after its TMDB name, so a folder name can't be told apart from TMDB data.
+
+`explain_release` shows the verdict that is stored. It takes `fileList: true`, but no route yet runs the file list stage on demand, so it says so in `notes` and answers with what is stored.
