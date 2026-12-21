@@ -2,7 +2,6 @@ import { isAbsolute } from 'node:path';
 import { PluginError, problemTypes } from '@arrhub/contracts';
 import type { MetadataProvider, Title } from '@arrhub/contracts';
 import {
-  animeDefaultLanguage,
   animeNumbering,
   animeStatus,
   createAnimeModule,
@@ -10,8 +9,10 @@ import {
   lookUpAnime,
   newAnime,
 } from '@arrhub/media-anime';
+import { defaultPreference } from '@arrhub/language';
 import { fail } from '../../../app/problem.js';
 import type { Registry } from '../../../registry/registry.js';
+import { readLanguageSettings } from '../../language/settings.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
 import { localDate } from '../series/today.js';
@@ -134,9 +135,7 @@ export const animeLibrary: LibraryKindFactory = ({ registry, database, config, j
 
       const { found, episodes } = await lookUp(externalIds);
       const languagePreference =
-        body.languagePreference ??
-        database.settings.getLanguage()?.animeDefault ??
-        animeDefaultLanguage;
+        body.languagePreference ?? defaultPreference('anime', readLanguageSettings(database));
       const monitored = body.monitored ?? true;
       const anime = database.transaction(() => {
         alreadyAdded(found.externalIds.anilist);

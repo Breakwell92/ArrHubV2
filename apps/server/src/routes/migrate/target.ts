@@ -30,7 +30,7 @@ const problemMessage = (body: string, status: number) => {
 /**
  * V2 as the import sees it. Changes go through the server's own routes, as the caller, so an
  * imported title, profile, indexer or folder is checked and made exactly as the app makes one.
- * The language preference and existing files have no route yet, so they use the repositories.
+ * Existing files have no route yet, so they use the repository.
  */
 export const createTarget = (
   { app, database, config, registry }: FeatureContext,
@@ -38,7 +38,11 @@ export const createTarget = (
   definitions: Definitions,
 ): ImportTarget => {
   const { authorization } = request.headers;
-  const send = async <T>(method: 'POST' | 'PATCH', url: string, payload: object): Promise<T> => {
+  const send = async <T>(
+    method: 'POST' | 'PATCH' | 'PUT',
+    url: string,
+    payload: object,
+  ): Promise<T> => {
     const response = await app.inject({
       method,
       url,
@@ -110,10 +114,8 @@ export const createTarget = (
     setSeasonMonitored: async (titleId, seasonId, monitored) => {
       await send('PATCH', `/api/library/${titleId}/seasons/${seasonId}`, { monitored });
     },
-    setLanguagePreference: async (titleId, languagePreference) => {
-      if (!database.titles.update(titleId, { languagePreference }))
-        throw new Error('No such title');
-      return Promise.resolve();
+    setLanguagePreference: async (titleId, preference) => {
+      await send('PUT', `/api/language/titles/${titleId}`, { preference });
     },
     recordFile: async (file) => {
       database.files.create(file);

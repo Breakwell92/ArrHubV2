@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PluginError } from '@arrhub/contracts';
+import { LanguageCodeSchema, PluginError } from '@arrhub/contracts';
 import type {
   LibraryTitle,
   LibraryTitleDetail,
@@ -25,6 +25,7 @@ const frieren: MetadataTitle = {
   mediaType: 'anime',
   title: 'Frieren: Beyond Journey’s End',
   originalTitle: '葬送のフリーレン',
+  originalLanguage: LanguageCodeSchema.parse('ja'),
   year: 2023,
   releaseDate: '2023-09-29',
   externalIds: { anilist: '154587' },
@@ -124,6 +125,8 @@ describe('adding an anime', () => {
       mediaType: 'anime',
       title: 'Frieren: Beyond Journey’s End',
       externalIds: { anilist: '154587', tvdb: '424536' },
+      // What "original" means for this title, from AniList.
+      originalLanguage: 'ja',
       languagePreference: 'english_preferred',
       monitored: true,
       status: 'wanted',
