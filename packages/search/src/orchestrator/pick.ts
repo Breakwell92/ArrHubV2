@@ -4,6 +4,7 @@
 import type {
   AttentionKind,
   CallOptions,
+  LanguageVerdict,
   MediaType,
   PickedBy,
   Release,
@@ -46,12 +47,16 @@ export type PickDecision =
       pickedBy: Exclude<PickedBy, 'user'>;
       reason: string;
       confidence?: number;
+      verdict?: LanguageVerdict;
     }
   | {
       action: 'ask';
       kind: Extract<AttentionKind, 'approval_required' | 'low_confidence' | 'ai_unreachable'>;
       reason: string;
       confidence?: number;
+      /** The release it asks about, when there is one, and its language verdict. */
+      releaseId?: ReleaseId;
+      verdict?: LanguageVerdict;
     };
 
 /** Chooses from a shortlist. The orchestrator calls it and does the rest. */

@@ -18,15 +18,18 @@ import type {
   IndexerQuery,
   IndexerResult,
   InfoHash,
+  LibraryItem,
   MediaFile,
   MediaType,
   MediaTypeModule,
   QualityProfile,
   QualityProfileId,
   Release,
+  ReleaseId,
   ReleasePick,
   Season,
   SeasonId,
+  SearchScope,
   ServerEvent,
   Shortlist,
   ShortlistEntry,
@@ -34,6 +37,7 @@ import type {
   Title,
   TitleId,
 } from '@arrhub/contracts';
+import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import type { PickStep } from './pick.js';
 
 export type NewAttention = Omit<
@@ -100,6 +104,28 @@ export interface DownloadPort {
   beforeGrab(options?: CallOptions): Promise<CheckResult>;
   /** The client's category for a media type. */
   category(mediaType: MediaType): string | undefined;
+  /**
+   * The torrent the language check left stopped in the client for this release, now the grab's.
+   * `TorrentFileListStage.take` fits.
+   */
+  takeHeld?(releaseId: ReleaseId): { infoHash: InfoHash } | undefined;
+}
+
+/** The language check of one search. */
+export interface LanguageCheck {
+  /** Judges what it needs to, then evaluates with the language filter. */
+  evaluate(
+    found: readonly Found[],
+    context: EvaluateContext,
+    options?: CallOptions,
+  ): Promise<Evaluation>;
+  /** The pick step, with the confidence policy on what it picks. */
+  guard(pick: PickStep): PickStep;
+}
+
+/** The language engine. `LanguageGate` from this package fits. */
+export interface LanguagePort {
+  forSearch(item: LibraryItem, scope: SearchScope): LanguageCheck;
 }
 
 export interface OrchestratorLog {
@@ -124,6 +150,8 @@ export interface OrchestratorDeps {
   store: OrchestratorStore;
   downloads: DownloadPort;
   pick: PickStep;
+  /** Without it, every language passes and every pick is grabbed. */
+  language?: LanguagePort;
   events: { publish(event: ServerEvent): void };
   log?: OrchestratorLog;
   now?: () => Date;

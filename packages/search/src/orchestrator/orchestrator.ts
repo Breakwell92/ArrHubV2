@@ -2,11 +2,14 @@
 // download client together. Nothing here knows one media type from another.
 import { randomUUID } from 'node:crypto';
 import { PluginError, ReleasePickIdSchema, ShortlistIdSchema } from '@arrhub/contracts';
+import { fileListTag } from '@arrhub/language';
 import type {
   Grab,
   GrabId,
   GrabSummary,
+  DownloadClient,
   IndexerId,
+  InfoHash,
   IndexerProvider,
   IndexerResult,
   IndexerSearch,
@@ -32,7 +35,7 @@ import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import { toPickRelease } from './pick.js';
 import type { PickCandidate } from './pick.js';
 import { OrchestratorError } from './ports.js';
-import type { NewAttention, OrchestratorDeps } from './ports.js';
+import type { LanguageCheck, NewAttention, OrchestratorDeps } from './ports.js';
 import { wantedTargets } from './wanted.js';
 
 /** The tag on every torrent ArrHub sends, which names its grab. */
@@ -68,6 +71,7 @@ interface Run {
   found: Found[];
   indexers: IndexerSearch[];
   evaluation: Evaluation;
+  language?: LanguageCheck | undefined;
 }
 
 interface Session {
@@ -181,7 +185,11 @@ export class SearchOrchestrator {
   ): Promise<AutomaticOutcome> {
     const loaded = this.#load(target);
     const run = await this.#search(loaded, { stopWhenFound: true, ...options });
-    return this.#decide(loaded, run.found, run.evaluation, { raise: true, ...options });
+    return this.#decide(loaded, run.found, run.evaluation, {
+      raise: true,
+      language: run.language,
+      ...options,
+    });
   }
 
   /** Searches for what every monitored title still needs. Returns how many searches ran. */
@@ -244,10 +252,15 @@ export class SearchOrchestrator {
         if (found.length === 0) continue;
         for (const target of targets) {
           const loaded = { item, module, scope: this.#scopeOf(target, item) };
-          const evaluation = evaluate(found, this.#context(loaded));
+          const language = this.#deps.language?.forSearch(item, loaded.scope);
+          const context = this.#context(loaded);
+          const evaluation = language
+            ? await language.evaluate(found, context, options)
+            : evaluate(found, context);
           if (evaluation.entries.length === 0) continue;
           const result = await this.#decide(loaded, found, evaluation, {
             raise: false,
+            language,
             ...options,
           });
           if (result.outcome === 'grabbed') grabbed += 1;
@@ -380,9 +393,10 @@ export class SearchOrchestrator {
     loaded: Loaded,
     found: readonly Found[],
     evaluation: Evaluation,
-    options: { raise: boolean; signal?: AbortSignal },
+    options: { raise: boolean; signal?: AbortSignal; language?: LanguageCheck | undefined },
   ): Promise<AutomaticOutcome> {
-    const { store, pick } = this.#deps;
+    const { store } = this.#deps;
+    const pick = options.language ? options.language.guard(this.#deps.pick) : this.#deps.pick;
     const { title } = loaded.item;
     if (found.length === 0) return { outcome: 'nothing_found' };
     const { entries, rejected } = evaluation;
@@ -415,6 +429,8 @@ export class SearchOrchestrator {
         shortlistId: shortlist.id,
         message: decision.reason,
         ...(decision.confidence !== undefined && { confidence: decision.confidence }),
+        ...(decision.releaseId && { releaseId: decision.releaseId }),
+        ...(decision.verdict && { verdict: decision.verdict }),
         offers: entries,
       });
       return { outcome: 'needs_attention' };
@@ -431,6 +447,7 @@ export class SearchOrchestrator {
           reason: decision.reason,
           pickedBy: decision.pickedBy,
           ...(decision.confidence !== undefined && { confidence: decision.confidence }),
+          ...(decision.verdict && { verdict: decision.verdict }),
         }),
       );
       return { outcome: 'grabbed', grab };
@@ -492,6 +509,7 @@ export class SearchOrchestrator {
     const check = await downloads.beforeGrab(options);
     if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
 
+    const held = downloads.takeHeld?.(release.id);
     const pick = makePick();
     const link = release.downloadUrl.startsWith('magnet:')
       ? { magnetUri: release.downloadUrl }
@@ -504,14 +522,23 @@ export class SearchOrchestrator {
       status: 'pending',
     });
     try {
-      const source = await provider.fetchTorrent(release.downloadUrl, options);
       const category = downloads.category(title.mediaType);
-      const added = await client.add(
-        { source, mode: 'start', ...(category && { category }), tags: [grabTag(grab.id)] },
-        options,
-      );
-      grab = store.grabs.update(grab.id, { status: 'sent', infoHash: added.infoHash }) ?? grab;
+      const tags = [grabTag(grab.id)];
+      let infoHash: InfoHash;
+      if (held) {
+        ({ infoHash } = held);
+        await adopt(client, infoHash, { tags, ...(category && { category }) }, options);
+      } else {
+        const source = await provider.fetchTorrent(release.downloadUrl, options);
+        const added = await client.add(
+          { source, mode: 'start', ...(category && { category }), tags },
+          options,
+        );
+        ({ infoHash } = added);
+      }
+      grab = store.grabs.update(grab.id, { status: 'sent', infoHash }) ?? grab;
     } catch (error) {
+      if (held) await client.remove(held.infoHash, { deleteData: true }).catch(() => undefined);
       grab = store.grabs.update(grab.id, { status: 'failed', error: messageOf(error) }) ?? grab;
       events.publish({ type: 'grab', grab: summaryOf(grab) });
       throw new OrchestratorError('unreachable', messageOf(error));
@@ -537,11 +564,14 @@ export class SearchOrchestrator {
     );
     const found = new Map<ReleaseId, Found>();
     const context = this.#context(loaded);
+    const language = this.#deps.language?.forSearch(item, scope);
+    const signal = options.signal ? { signal: options.signal } : {};
     let evaluation = evaluate([], context);
     const snapshot = (): Run => ({
       found: [...found.values()],
       indexers: [...statuses.values()],
       evaluation,
+      language,
     });
 
     const queries = module.buildQueries(item, scope);
@@ -565,7 +595,9 @@ export class SearchOrchestrator {
         const release = this.#record(result, parsed, item, match);
         if (!found.has(release.id)) found.set(release.id, { release, match });
       }
-      evaluation = evaluate([...found.values()], context);
+      evaluation = language
+        ? await language.evaluate([...found.values()], context, signal)
+        : evaluate([...found.values()], context);
       if (options.stopWhenFound && evaluation.entries.length > 0) break;
       if (!last) options.onProgress?.(snapshot());
     }
@@ -689,6 +721,19 @@ export class SearchOrchestrator {
       return items.some(({ status }) => status !== 'imported' && status !== 'error');
     });
   }
+}
+
+/** Starts a torrent the language check left stopped, as the grab's own. */
+async function adopt(
+  client: DownloadClient,
+  infoHash: InfoHash,
+  { category, tags }: { category?: string; tags: string[] },
+  options: { signal?: AbortSignal },
+): Promise<void> {
+  await client.removeTags(infoHash, [fileListTag], options);
+  if (category) await client.setCategory(infoHash, category, options);
+  await client.addTags(infoHash, tags, options);
+  await client.start(infoHash, options);
 }
 
 function fail(kind: OrchestratorError['kind'], message: string): never {

@@ -1,13 +1,25 @@
 import { problemTypes } from '@arrhub/contracts';
+import type { CallOptions, CheckResult } from '@arrhub/contracts';
 import { searchAll } from '@arrhub/indexers';
+import { IndexerMetadataStage, ReleaseNameStage, TorrentFileListStage } from '@arrhub/language';
 import { preferAnimeIndexers } from '@arrhub/media-anime';
-import { OrchestratorError, rulePick, SearchOrchestrator } from '@arrhub/search';
+import {
+  LanguageGate,
+  languagePipelines,
+  OrchestratorError,
+  rulePick,
+  SearchOrchestrator,
+} from '@arrhub/search';
 import type { PickStep } from '@arrhub/search';
 import type { FeatureContext } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { defaultCategories } from '../download-client/settings.js';
+import { readLanguageSettings } from '../language/settings.js';
 
 const instances = new WeakMap<FeatureContext['registry'], SearchOrchestrator>();
+
+/** How long a passed VPN check lets the file list stage reach the download client. */
+const vpnPassLastsMs = 60_000;
 
 /**
  * The one orchestrator of a server, shared by the search and grab features. `pick` is for tests:
@@ -19,6 +31,41 @@ export const orchestratorOf = (
 ): SearchOrchestrator => {
   const existing = instances.get(registry);
   if (existing) return existing;
+  const settings = () => readLanguageSettings(database);
+  // The grab's VPN check. The language check runs it too, before the file list stage looks inside
+  // a torrent, since that joins the swarm.
+  let vpnPassedAt: number | undefined;
+  const beforeGrab = async (options?: CallOptions): Promise<CheckResult> => {
+    vpnPassedAt = undefined;
+    const result = app.hasDecorator('downloadClientChecks')
+      ? await app.downloadClientChecks.beforeGrab(options)
+      : { ok: false, message: 'No download client is set up' };
+    if (result.ok) vpnPassedAt = Date.now();
+    return result;
+  };
+  const fileList = new TorrentFileListStage({
+    // A second guard: no client unless the VPN check passed just now.
+    client: () =>
+      vpnPassedAt !== undefined && Date.now() - vpnPassedAt < vpnPassLastsMs
+        ? registry.downloadClient
+        : undefined,
+    torrent: async (release, options) => {
+      const url = database.releases.get(release.id)?.downloadUrl;
+      const provider = registry.indexers.get(release.indexerId);
+      return url && provider ? provider.fetchTorrent(url, options) : undefined;
+    },
+  });
+  const pipelines = languagePipelines({
+    stages: [
+      new ReleaseNameStage(),
+      new IndexerMetadataStage({ provider: (indexerId) => registry.indexers.get(indexerId) }),
+      // Its cost tier keeps it for the grab, where it checks only an unsure pick.
+      fileList,
+      // Stage 4, the AI judge, goes here.
+    ],
+    store: database.releases,
+    threshold: () => settings().confidenceThreshold,
+  });
   const orchestrator = new SearchOrchestrator({
     modules: registry.mediaTypes,
     indexers: registry.indexers,
@@ -29,14 +76,19 @@ export const orchestratorOf = (
     store: database,
     downloads: {
       client: () => registry.downloadClient,
-      beforeGrab: async (options) =>
-        app.hasDecorator('downloadClientChecks')
-          ? app.downloadClientChecks.beforeGrab(options)
-          : { ok: false, message: 'No download client is set up' },
+      beforeGrab,
       category: (mediaType) =>
         database.downloadClient.get()?.categories[mediaType] ?? defaultCategories[mediaType],
+      takeHeld: (releaseId) => fileList.take(releaseId),
     },
     pick: pick ?? rulePick({ autoPickClosest: () => database.ai.get()?.autoPickClosest ?? true }),
+    language: new LanguageGate({
+      ...pipelines,
+      settings,
+      autoGrab: () => database.ai.get()?.autoGrab,
+      held: fileList,
+      checkVpn: beforeGrab,
+    }),
     events,
     log: log.child({ part: 'search' }),
   });

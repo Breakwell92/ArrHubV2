@@ -587,6 +587,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@arrhub/language':
+        specifier: workspace:*
+        version: link:../language
 
 packages:
 
