@@ -392,7 +392,7 @@ describe('the mock', () => {
     const stranger = createClient({ baseUrl });
     expect((await problemOf(stranger.library.list())).status).toBe(401);
     expect(await stranger.system.health()).toEqual({ status: 'ok' });
-    expect((await client.library.list()).total).toBe(10);
+    expect((await client.library.list()).total).toBe(16);
   });
 
   it('says whether ffmpeg and ffprobe run', async () => {
@@ -516,9 +516,56 @@ describe('the mock', () => {
       body: { monitored: false, albumTypes: ['album'] },
     });
     expect(changed).toMatchObject({ monitored: false, albumTypes: ['album'] });
-    expect((await client.music.listArtists()).items).toHaveLength(1);
+    const names = async () => (await client.music.listArtists()).items.map(({ name }) => name);
+    expect(await names()).toEqual(['Mira Okafor', 'The Paper Lanterns', 'Radiohead']);
     await client.music.removeArtist({ params: { artistId: added.id } });
-    expect((await client.music.listArtists()).items).toEqual([]);
+    expect(await names()).toEqual(['Mira Okafor', 'The Paper Lanterns']);
+  });
+
+  it('has made-up artists with their albums, and each album its tracks', async () => {
+    const { items } = await client.music.listArtists();
+    const lanterns = items.find(({ name }) => name === 'The Paper Lanterns');
+    expect(lanterns).toMatchObject({ albumCount: 2, downloadedCount: 1 });
+    const artist = await client.music.getArtist({ params: { artistId: lanterns?.id ?? '' } });
+    expect(artist.albums.map(({ title }) => title)).toEqual(['Harbour Lights', 'Static Bloom']);
+    const titleId = artist.albums[1]?.id ?? '';
+    const { album, tracks } = await client.music.getAlbum({ params: { titleId } });
+    expect(album.artistCredit).toBe('The Paper Lanterns');
+    expect(tracks).toHaveLength(6);
+
+    await client.music.removeArtist({ params: { artistId: artist.id } });
+    const left = await client.library.list({ query: { mediaType: ['music'] } });
+    expect(left.items.map(({ title }) => title)).toEqual(['Sundial']);
+  });
+
+  it('keeps the platforms a game is wanted on, and searches one of them', async () => {
+    const { items } = await client.library.list({ query: { mediaType: ['game'] } });
+    const starfall = items.find(({ title }) => title === 'Starfall Drift');
+    expect(starfall?.status).toBe('wanted');
+    const titleId = starfall?.id ?? '';
+    const changed = await client.games.setPlatforms({
+      params: { titleId },
+      body: { platforms: [{ platform: 'windows' }, { platform: 'switch', monitored: false }] },
+    });
+    expect(changed.platforms).toEqual([
+      { platform: 'windows', monitored: true, status: 'downloaded' },
+      { platform: 'switch', monitored: false, status: 'missing' },
+    ]);
+    expect((await client.library.get({ params: { titleId } })).status).toBe('downloaded');
+
+    const search = await client.search.start({ body: { titleId, platform: 'switch' } });
+    for (let tick = 0; tick < 10; tick += 1) mock.tick();
+    const done = await client.search.get({ params: { searchId: search.id } });
+    expect(new Set(done.releases.map(({ parsed }) => parsed.platform))).toEqual(
+      new Set(['switch']),
+    );
+
+    const [comet] = (await client.metadata.search({ query: { query: 'comet', mediaType: 'game' } }))
+      .results;
+    const body = { mediaType: 'game' as const, externalIds: comet?.externalIds ?? { igdb: '0' } };
+    expect((await problemOf(client.library.add({ body }))).status).toBe(400);
+    const added = await client.library.add({ body: { ...body, platforms: ['ps5'] } });
+    expect(added.platforms).toEqual([{ platform: 'ps5', monitored: true, status: 'wanted' }]);
   });
 
   it('lists library folders no title holds, and adds them', async () => {
