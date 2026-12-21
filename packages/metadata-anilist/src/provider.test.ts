@@ -286,3 +286,93 @@ describe('discover', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('browse', () => {
+  const media = (id: number, extra: object = {}) => ({
+    id,
+    format: 'MOVIE',
+    isAdult: false,
+    title: { romaji: `Anime ${String(id)}`, english: null, native: null },
+    startDate: { year: 1988, month: 7, day: 16 },
+    genres: ['Action', 'Sci-Fi', null],
+    ...extra,
+  });
+
+  it('asks AniList for the filters a person named, and gives each anime with its genres', async () => {
+    const { provider, bodies } = fakeAniList(() => ({
+      data: { Page: { media: [media(47), media(48, { isAdult: true })] } },
+    }));
+    const found = await provider.browse({
+      genres: ['Sci-Fi'],
+      tags: ['Cyberpunk'],
+      formats: ['movie', 'tv'],
+      yearFrom: 1990,
+      yearTo: 1999,
+      sort: 'score',
+      limit: 5,
+    });
+    expect(
+      found.map(({ title, genres }) => [title.title, title.year, title.format, genres]),
+    ).toEqual([['Anime 47', 1988, 'movie', ['Action', 'Sci-Fi']]]);
+    expect(bodies[0]?.variables).toEqual({
+      genres: ['Sci-Fi'],
+      tags: ['Cyberpunk'],
+      formats: ['MOVIE', 'TV', 'TV_SHORT'],
+      after: 19899999,
+      before: 20000000,
+      sort: ['SCORE_DESC'],
+      perPage: 5,
+    });
+    expect(bodies[0]?.query).toContain('isAdult: false');
+  });
+
+  it('matches names best first, and takes one season of one year', async () => {
+    const { provider, bodies } = fakeAniList(() => ({ data: { Page: { media: [media(1)] } } }));
+    await provider.browse({ search: ' Akira ', season: 'summer', yearFrom: 1988 });
+    expect(bodies[0]?.variables).toEqual({
+      search: 'Akira',
+      season: 'SUMMER',
+      seasonYear: 1988,
+      sort: ['SEARCH_MATCH'],
+      perPage: 20,
+    });
+    // Without words to match, the most popular come first.
+    await provider.browse({ sort: 'match' });
+    expect(bodies[1]?.variables).toMatchObject({ sort: ['POPULARITY_DESC'] });
+  });
+
+  it("filters AniList's recommendations for one anime here, as AniList can't", async () => {
+    const { provider, bodies } = fakeAniList(() => ({
+      data: {
+        Media: {
+          recommendations: {
+            nodes: [
+              { mediaRecommendation: media(10) },
+              { mediaRecommendation: media(11, { format: 'TV' }) },
+              { mediaRecommendation: media(12, { startDate: { year: 2005 } }) },
+              { mediaRecommendation: media(13, { genres: ['Drama'] }) },
+              { mediaRecommendation: null },
+            ],
+          },
+        },
+      },
+    }));
+    const found = await provider.browse({
+      likeId: '47',
+      formats: ['movie'],
+      genres: ['sci-fi'],
+      yearFrom: 1980,
+      yearTo: 1999,
+    });
+    expect(found.map(({ title }) => title.externalIds.anilist)).toEqual(['10']);
+    expect(bodies[0]?.variables).toEqual({ id: 47 });
+    expect(bodies[0]?.query).toContain('recommendations');
+  });
+
+  it('finds nothing like an anime AniList does not have, or an id that is not one', async () => {
+    const { provider, fetch } = fakeAniList(() => undefined);
+    await expect(provider.browse({ likeId: '999' })).resolves.toEqual([]);
+    await expect(provider.browse({ likeId: 'abc' })).resolves.toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});

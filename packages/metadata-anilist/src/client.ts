@@ -54,7 +54,7 @@ export interface AniListClientOptions {
   clock?: Clock;
 }
 
-export type Variables = Record<string, string | number | undefined>;
+export type Variables = Record<string, string | number | readonly string[] | undefined>;
 
 const EnvelopeSchema = z.object({
   data: z.unknown(),
@@ -110,7 +110,8 @@ export class AniListClient {
     options?.signal?.throwIfAborted();
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(variables)) {
-      if (value !== undefined) params.set(key, String(value));
+      if (value !== undefined)
+        params.set(key, Array.isArray(value) ? value.join('|') : String(value));
     }
     params.sort();
     const key = `${name}?${params.toString()}`;

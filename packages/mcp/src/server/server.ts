@@ -1,6 +1,7 @@
 import type { Client } from '@arrhub/contracts/client';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import type { McpHttpHandler } from '@modelcontextprotocol/server';
+import { checkOutput } from '../registry/output.js';
 import { findTmdbData } from '../registry/tmdb-guard.js';
 import { errorReply } from '../registry/tool.js';
 import type { Tool, ToolContext, ToolReply } from '../registry/tool.js';
@@ -35,6 +36,14 @@ const runTool = async (
     const failure = error instanceof Error ? error : new Error(String(error));
     onError?.(failure, tool.name);
     return errorReply(`${tool.name} failed: ${failure.message}`);
+  }
+  const misfit = tool.output === undefined ? undefined : checkOutput(tool.output, reply);
+  if (misfit !== undefined) {
+    onError?.(
+      new Error(`The answer did not fit its output: ${misfit}, so it was not sent`),
+      tool.name,
+    );
+    return errorReply(`${tool.name} could not answer. The server log says why.`);
   }
   const leak = findTmdbData(reply);
   if (leak === undefined) return reply;

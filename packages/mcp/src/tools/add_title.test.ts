@@ -54,7 +54,25 @@ const fakeApi = (answer: object | Problem = detail('film')) => {
       ? Promise.reject(new ApiError(answer))
       : Promise.resolve(answer),
   );
+  // The server's candidate handles: what TMDB said stays there, for the app's screen.
+  const candidate = vi.fn(({ params }: { params: { handle: string } }) => {
+    const found = handles[params.handle];
+    return found
+      ? Promise.resolve({
+          handle: params.handle,
+          state: 'new',
+          title: 'Inceptionary Dreams',
+          year: 2010,
+          posterUrl: '/api/images/abc',
+          expiresAt: stamp,
+          ...found,
+        })
+      : Promise.reject(
+          new ApiError({ type: 'about:blank', title: 'No such candidate', status: 404 }),
+        );
+  });
   const api = {
+    discovery: { candidate },
     library: { add },
     quality: {
       listProfiles: () =>
@@ -77,7 +95,14 @@ const fakeApi = (answer: object | Problem = detail('film')) => {
         }),
     },
   } as unknown as Client;
-  return { api, add };
+  return { api, add, candidate };
+};
+
+const filmHandle = 'cand_FilmFilmFilmFilmFilm1';
+const seriesHandle = 'cand_SeriesSeriesSeries12';
+const handles: Record<string, object> = {
+  [filmHandle]: { mediaType: 'film', externalIds: { tmdb: '27205', imdb: 'tt1375666' } },
+  [seriesHandle]: { mediaType: 'series', externalIds: { tmdb: '1399', tvdb: '121361' } },
 };
 
 const replies: unknown[] = [];
@@ -262,6 +287,67 @@ describe('add_title', () => {
     expect(text(await run(invalid.api, film, yes))).toBe(
       'Not added: body.qualityProfileId: no such quality profile',
     );
+  });
+});
+
+describe('add_title by candidate handle', () => {
+  const byHandle = { mediaType: 'film', candidate: filmHandle, asked: 'the dream heist one' };
+
+  // The handle's ids are TMDB's: they go to the add, never back to the model.
+  const idsLeak = (reply: unknown) => {
+    const text = JSON.stringify(reply);
+    for (const leak of ['27205', 'tt1375666', '1399', '121361']) expect(text).not.toContain(leak);
+  };
+
+  it("asks by the user's words and the handle, and adds with the ids it stands for", async () => {
+    const { api, add, candidate } = fakeApi();
+    const asking = await run(api, byHandle);
+    idsLeak(asking);
+    expect(askedMessage(asking)).toBe(
+      `Add the film "the dream heist one" (the candidate ${filmHandle}, which the app shows) to ` +
+        'the library, with the quality profile "HD-1080p" and English preferred (the default)? ' +
+        'Check the id is the one you mean.',
+    );
+    expect(add).not.toHaveBeenCalled();
+    const reply = await run(api, byHandle, yes);
+    idsLeak(reply);
+    expect(candidate).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { handle: filmHandle } }),
+    );
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: {
+          mediaType: 'film',
+          externalIds: { tmdb: '27205', imdb: 'tt1375666' },
+          qualityProfileId: hd,
+          searchNow: false,
+        },
+      }),
+    );
+    expect(reply.structuredContent).toMatchObject({ added: true, titleId, type: 'film' });
+  });
+
+  it('refuses an expired or unknown handle, and one of another media type', async () => {
+    const { api, add } = fakeApi();
+    const expired = await run(api, { ...byHandle, candidate: 'cand_GoneGoneGoneGoneGone1' }, yes);
+    expect(text(expired)).toBe(
+      'Not added: that candidate handle has expired or never existed. Look the title up again ' +
+        'with find_title.',
+    );
+    const series = await run(api, { ...byHandle, candidate: seriesHandle }, yes);
+    expect(text(series)).toBe('Not added: that handle is a series, not a film.');
+    idsLeak(series);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('takes a handle or ids, not both, and never a handle for anime', async () => {
+    const { api, add, candidate } = fakeApi();
+    expect(text(await run(api, { ...byHandle, ids: { tmdb: '1' } }))).toMatch(/not both/);
+    expect(text(await run(api, { mediaType: 'film', asked: 'x' }))).toMatch(/give the ids/);
+    expect(text(await run(api, { ...byHandle, mediaType: 'anime' }))).toMatch(/AniList id/);
+    expect(() => tool.input?.parse({ ...byHandle, candidate: '27205' })).toThrow(/candidate/);
+    expect(candidate).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
   });
 });
 

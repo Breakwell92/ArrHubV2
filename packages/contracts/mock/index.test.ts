@@ -84,6 +84,9 @@ describe('the mock', () => {
       fileId: id('file', 1000),
       imageId: 'title-7',
       searchId: (await client.search.start({ body: { titleId: frieren } })).id,
+      handle:
+        (await client.discovery.findCandidates({ body: { query: 'e', mediaType: 'film' } }))
+          .candidates[0]?.handle ?? '',
       conversationId: z
         .object({ conversationId: z.string() })
         .parse((await chat('hello')).find(({ type }) => type === 'start')).conversationId,

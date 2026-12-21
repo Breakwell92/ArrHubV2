@@ -91,3 +91,18 @@ export const ScheduleSchema = z.object({
     .nullable(),
 });
 export type AniListSchedule = NonNullable<z.infer<typeof ScheduleSchema>['Media']>;
+
+const browsed = summary.extend({ genres: z.array(z.string().nullable()).nullish() });
+export type AniListBrowsed = z.infer<typeof browsed>;
+
+export const BrowseSchema = z.object({ Page: z.object({ media: listOf(browsed) }) });
+
+export const BrowseLikeSchema = z.object({
+  Media: z
+    .object({
+      recommendations: z
+        .object({ nodes: listOf(z.object({ mediaRecommendation: browsed.nullable() })) })
+        .nullish(),
+    })
+    .nullable(),
+});

@@ -1,6 +1,6 @@
 import type { ChatToolCall, ChatToolOutcome, ChatToolSpec } from '@arrhub/ai';
 import type { Client } from '@arrhub/contracts/client';
-import { errorReply, findTmdbData } from '@arrhub/mcp';
+import { checkOutput, errorReply, findTmdbData } from '@arrhub/mcp';
 import type { Tool, ToolContext, ToolReply } from '@arrhub/mcp';
 import { z } from 'zod';
 
@@ -120,7 +120,10 @@ const contextFor = (
 export const createChatTools = ({ tools, api, onError }: ChatToolsOptions): ChatTools => {
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
 
-  /** Runs a tool as the MCP server does: a throw is an error answer, and TMDB data is held back. */
+  /**
+   * Runs a tool as the MCP server does: a throw is an error answer, and an answer that doesn't fit
+   * its declared output or has TMDB data is held back.
+   */
   const runGuarded = async (tool: Tool, input: unknown, mcp: ServerContext): Promise<ToolReply> => {
     let reply: ToolReply;
     try {
@@ -130,6 +133,15 @@ export const createChatTools = ({ tools, api, onError }: ChatToolsOptions): Chat
       const failure = error instanceof Error ? error : new Error(String(error));
       onError?.(failure, tool.name);
       return errorReply(`${tool.name} failed: ${failure.message}`);
+    }
+    // A tool with a declared output (such as find_title's handles) must answer with exactly it.
+    const misfit = tool.output === undefined ? undefined : checkOutput(tool.output, reply);
+    if (misfit !== undefined) {
+      onError?.(
+        new Error(`The answer did not fit its output: ${misfit}, so it was not sent`),
+        tool.name,
+      );
+      return errorReply(`${tool.name} could not answer. The server log says why.`);
     }
     const leak = findTmdbData(reply);
     if (leak === undefined) return reply;

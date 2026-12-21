@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { findOutputProblem } from './output.js';
 import { isTool, toolSources } from './tool.js';
 import type { Tool } from './tool.js';
 
@@ -29,6 +30,17 @@ export const checkTool = (tool: Tool, file?: string): void => {
     if (!(toolSources as readonly string[]).includes(source)) {
       // TMDB above all: its data must never reach a model.
       throw new Error(`The MCP tool ${where} uses ${source}, which no tool may use`);
+    }
+  }
+  if (tool.sources.includes('tmdb-handles')) {
+    if (tool.output === undefined) {
+      throw new Error(`The MCP tool ${where} uses tmdb-handles, so it must declare its output`);
+    }
+    const problem = findOutputProblem(tool.output);
+    if (problem !== undefined) {
+      throw new Error(
+        `The MCP tool ${where} uses tmdb-handles, but its output is unsafe: ${problem}`,
+      );
     }
   }
 };
