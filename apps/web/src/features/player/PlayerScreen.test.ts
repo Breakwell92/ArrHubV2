@@ -1,5 +1,5 @@
 import { HttpResponse, http } from 'msw';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { titleNamed, useTestApp, waitFor } from '../../../mock/test-app';
 
 const { open, server } = useTestApp();
@@ -119,4 +119,61 @@ it('says when the browser cannot play it, and the links are fine', async () => {
 it('says when the file is gone', async () => {
   const { wrapper } = await open('/play/00000000-0000-4000-8000-0000000000ff');
   await waitFor(() => wrapper.text().includes("This file isn't in the library"));
+});
+
+it('shows the English subtitle file beside a file without English audio', async () => {
+  const title = await titleNamed('Frieren');
+  const file = title.files.find(({ verdict }) => verdict?.audioLanguages.join() === 'ja');
+  if (!file) throw new Error('no file in Japanese only');
+  const fileName = 'Frieren - 06.en.srt';
+  server.use(
+    http.get('/api/subtitles/files/:fileId', () =>
+      HttpResponse.json({
+        fileId: file.id,
+        english: 'beside',
+        needed: false,
+        sidecars: [
+          { fileName, language: 'en', forced: false, hearingImpaired: false, playable: true },
+          {
+            fileName: 'Frieren - 06.en.ass',
+            forced: false,
+            hearingImpaired: false,
+            playable: false,
+          },
+        ],
+      }),
+    ),
+    http.get('/api/subtitles/files/:fileId/sidecars/:fileName', ({ params }) =>
+      HttpResponse.json({
+        fileName: params.fileName,
+        language: 'en',
+        vtt: 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello.\n',
+      }),
+    ),
+  );
+  // jsdom has no blob URLs.
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: () => 'blob:subtitles',
+      revokeObjectURL: () => undefined,
+    }),
+  );
+  const { wrapper } = await open(`/play/${file.id}`);
+  await waitFor(() => wrapper.find('video track').exists());
+  // Only the one the player can show.
+  expect(wrapper.findAll('video track')).toHaveLength(1);
+  expect(wrapper.get('video track').attributes()).toMatchObject({
+    kind: 'subtitles',
+    src: 'blob:subtitles',
+    srclang: 'en',
+    label: 'English · Subtitle file',
+    'data-file-name': fileName,
+  });
+  const subtitles = wrapper.get<HTMLSelectElement>('#player-subtitles');
+  await waitFor(() => subtitles.element.value === `file:${fileName}`);
+  expect(subtitles.element.disabled).toBe(false);
+
+  await subtitles.setValue('-1');
+  expect(subtitles.element.value).toBe('-1');
 });

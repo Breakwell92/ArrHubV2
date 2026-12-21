@@ -15,6 +15,7 @@ import { deviceRoutes, pairingRoutes } from './pairing.js';
 import { qualityRoutes } from './quality.js';
 import { blocklistRoutes, historyRoutes, queueRoutes } from './queue.js';
 import { searchRoutes } from './search.js';
+import { subtitleRoutes } from './subtitles.js';
 import { downloadClientRoutes, settingsRoutes, systemRoutes } from './settings.js';
 
 /** Every route of the API, by feature. */
@@ -38,6 +39,7 @@ export const routes = {
   chat: chatRoutes,
   files: fileRoutes,
   copies: copyRoutes,
+  subtitles: subtitleRoutes,
   settings: settingsRoutes,
   system: systemRoutes,
   health: healthRoutes,

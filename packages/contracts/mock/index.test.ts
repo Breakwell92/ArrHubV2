@@ -82,6 +82,7 @@ describe('the mock', () => {
     const values: Record<string, string> = {
       titleId: frieren,
       fileId: id('file', 1000),
+      fileName: 'Film.en.srt',
       imageId: 'title-7',
       searchId: (await client.search.start({ body: { titleId: frieren } })).id,
       handle:
