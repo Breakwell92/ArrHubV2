@@ -88,13 +88,21 @@ const downloadOf = async (release: Phase2Release): Promise<QueueItem | undefined
 
 /** Waits until a release has downloaded and been imported, and answers its queue item. */
 async function waitForImport(release: Phase2Release): Promise<QueueItem> {
-  await expect
-    .poll(async () => (await downloadOf(release))?.importResult?.status, {
-      message: `${release.releaseName} is imported`,
-      timeout: 180_000,
-      intervals: [1000],
-    })
-    .toBe('imported');
+  try {
+    await expect
+      .poll(async () => (await downloadOf(release))?.importResult?.status, {
+        message: `${release.releaseName} is imported`,
+        timeout: 180_000,
+        intervals: [1000],
+      })
+      .toBe('imported');
+  } catch (error) {
+    // What the server did instead, for the failure report.
+    const attention = await api('/api/attention?pageSize=100').catch(String);
+    const downloads = (await queue()).map(({ torrentName, status }) => ({ torrentName, status }));
+    console.log(JSON.stringify({ waitingFor: release.releaseName, downloads, attention }, null, 1));
+    throw error;
+  }
   const item = await downloadOf(release);
   if (!item) throw new Error(`${release.releaseName} left the queue`);
   return item;
