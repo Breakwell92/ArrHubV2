@@ -8,6 +8,7 @@ const screens = [
   ['/calendar', 'Calendar'],
   ['/attention', 'Needs attention'],
   ['/chat', 'AI chat'],
+  ['/health', 'Health'],
   ['/settings', 'Settings'],
 ] as const;
 
