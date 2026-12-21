@@ -50,6 +50,7 @@ nox=$(command -v qbittorrent-nox) ||
 id "$user" >/dev/null 2>&1 || die "there is no user $user"
 
 [[ $profile == /* ]] || die "--profile needs an absolute path: $profile"
+[[ $profile != *[\\\"]* ]] || die "--profile can't hold a backslash or a double quote: $profile"
 profile=${profile%/}
 config=$profile/qBittorrent/config/qBittorrent.conf
 [[ -f $config ]] || die "$profile is not a qBittorrent profile: there is no $config"
@@ -64,21 +65,35 @@ if [[ ! $port =~ ^[0-9]+$ ]] || ((port < 1024 || port > 65535)); then
   die "--port must be 1024 to 65535"
 fi
 
-# Checked even when the service is already ours, so a second run while it is up only rewrites the file.
-ours_running=no
-if [[ $dry_run == no ]] && systemctl is-active --quiet "$unit_name"; then ours_running=yes; fi
+# This script and the sudo that started it carry --profile too, so they and their parents are left
+# out. So is the service's own qBittorrent on a second run, which only rewrites the file.
+skip=" $$ "
+pid=$$
+while [[ $pid -gt 1 ]]; do
+  pid=$(ps -o ppid= -p "$pid" | tr -d ' ') || break
+  [[ -n $pid ]] || break
+  skip+="$pid "
+done
+ours_pid=0
+ours_port=
+if [[ $dry_run == no ]] && systemctl is-active --quiet "$unit_name"; then
+  ours_pid=$(systemctl show -p MainPID --value "$unit_name")
+  ours_port=$(sed -n 's/^ExecStart=.*--webui-port=\([0-9]\+\).*/\1/p' "$unit_file" 2>/dev/null || true)
+  skip+="$ours_pid "
+fi
 
-if [[ $ours_running == no ]]; then
-  # Another qBittorrent with this profile would fight over its torrents, so the user closes it first.
-  profile_pattern=$(printf '%s' "$profile" | sed 's/[][\\.*^$+?(){}|]/\\&/g')
-  if pgrep -f -- "--profile[= ]$profile_pattern/?( |\$)" >/dev/null; then
-    die "a qBittorrent is already running with $profile. Close it first (in ArrHub v1, quit the app),
+# Another qBittorrent with this profile would fight over its torrents, so the user closes it first.
+profile_pattern=$(printf '%s' "$profile" | sed 's/[][\\.*^$+?(){}|]/\\&/g')
+for pid in $(pgrep -f -- "--profile[= ]$profile_pattern/?( |\$)" || true); do
+  [[ $skip == *" $pid "* ]] && continue
+  # The subshell that ran pgrep was a copy of this script, with the same command line, and is gone.
+  [[ -d /proc/$pid ]] || continue
+  die "a qBittorrent is already running with $profile. Close it first (in ArrHub v1, quit the app),
   then run this again. Nothing was changed."
-  fi
-  if ss -Hltn "sport = :$port" | grep -q .; then
-    die "something is already listening on port $port. Close the qBittorrent using it first,
+done
+if [[ $port != "$ours_port" ]] && ss -Hltn "sport = :$port" | grep -q .; then
+  die "something is already listening on port $port. Close the qBittorrent using it first,
   or give another --port. Nothing was changed."
-  fi
 fi
 
 unit=$(
@@ -96,7 +111,7 @@ User=$user
 # New downloads stay writable by the owner's group, so a service in that group, such as ArrHub,
 # can hard-link them into the library.
 UMask=0002
-ExecStart=$nox --profile=$profile --webui-port=$port --confirm-legal-notice
+ExecStart=$nox "--profile=${profile//%/%%}" --webui-port=$port --confirm-legal-notice
 Restart=on-failure
 RestartSec=5
 # Gives qBittorrent time to save resume data for every torrent.
