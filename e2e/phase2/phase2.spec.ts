@@ -101,6 +101,22 @@ async function waitForImport(release: Phase2Release): Promise<QueueItem> {
     const attention = await api('/api/attention?pageSize=100').catch(String);
     const downloads = (await queue()).map(({ torrentName, status }) => ({ torrentName, status }));
     console.log(JSON.stringify({ waitingFor: release.releaseName, downloads, attention }, null, 1));
+    // A search by hand for the same episode lists why each release was turned down.
+    const episode = Object.entries(phase2Context().episodeIds).find(([number]) =>
+      release.releaseName.includes(` - ${number.padStart(2, '0')} `),
+    )?.[1];
+    if (episode) {
+      const { id } = await api<{ id: string }>('/api/searches', 'POST', {
+        titleId: titleId(),
+        episodeId: episode,
+      });
+      let search: { status: string; rejected?: unknown; entries?: unknown } = { status: 'running' };
+      for (let tries = 0; tries < 90 && search.status !== 'done'; tries += 1) {
+        await new Promise((done) => setTimeout(done, 1000));
+        search = await api(`/api/searches/${id}`);
+      }
+      console.log(JSON.stringify({ entries: search.entries, rejected: search.rejected }, null, 1));
+    }
     throw error;
   }
   const item = await downloadOf(release);
