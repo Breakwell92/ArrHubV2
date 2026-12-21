@@ -9,6 +9,7 @@ import { copyRoutes, fileRoutes } from './files.js';
 import { indexerRoutes } from './indexers.js';
 import { languageRoutes } from './language.js';
 import { calendarRoutes, libraryRoutes } from './library.js';
+import { libraryImportRoutes } from './library-import.js';
 import { metadataRoutes } from './metadata.js';
 import { migrateRoutes } from './migrate.js';
 import { deviceRoutes, pairingRoutes } from './pairing.js';
@@ -45,6 +46,7 @@ export const routes = {
   health: healthRoutes,
   events: eventRoutes,
   migrate: migrateRoutes,
+  libraryImport: libraryImportRoutes,
   backup: backupRoutes,
 };
 export type Routes = typeof routes;

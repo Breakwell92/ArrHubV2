@@ -52,6 +52,10 @@ All notable changes to `@arrhub/contracts` are documented here.
   and saves the best beside the file; `read` gives a subtitle file as WebVTT for the player.
   `TitleSubtitles.enabled` is false, with a `message`, until there is an OpenSubtitles key and
   account. Additive (DEV-378).
+- `libraryImport`: `unmapped` lists the folders in a film, series or anime library folder that no
+  title holds, each with the title and year read from its name, its video files and the metadata
+  search's best match. `import` adds chosen folders as titles in that library folder and records
+  their video files where they are, never moving, renaming or deleting one. Additive (DEV-421).
 
 ## Rules
 
