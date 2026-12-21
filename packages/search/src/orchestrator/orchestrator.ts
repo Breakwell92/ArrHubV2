@@ -32,7 +32,7 @@ import type {
 import { AttentionList, choiceKinds, releaseIdsOf } from '../attention/list.js';
 import type { EntryDetails, NewAttention } from '../attention/list.js';
 import { defaultMinSeeders } from '../filters/filters.js';
-import { defaultProfiles } from '../quality/defaults.js';
+import { defaultProfileName, defaultProfiles } from '../quality/defaults.js';
 import { evaluate, runtimeOf, toSearchRelease } from './evaluate.js';
 import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import { toPickRelease } from './pick.js';
@@ -801,7 +801,8 @@ export class SearchOrchestrator {
     const own = title.qualityProfileId && qualityProfiles.get(title.qualityProfileId);
     if (own) return own;
     const builtIn = defaultProfiles(title.mediaType);
-    const fallback = builtIn.find(({ name }) => name.endsWith(' HD-1080p')) ?? builtIn[0];
+    const fallback =
+      builtIn.find(({ name }) => name === defaultProfileName(title.mediaType)) ?? builtIn[0];
     const stored = qualityProfiles.list().find(({ name }) => name === fallback?.name);
     return stored ?? fallback ?? { allowedQualities: [], sizeLimits: [] };
   }

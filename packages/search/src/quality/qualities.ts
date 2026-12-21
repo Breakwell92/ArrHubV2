@@ -1,6 +1,7 @@
 // The order is ported from the weights of DefaultQualityDefinitions in Radarr's
 // src/NzbDrone.Core/Qualities/Quality.cs. Copyright the Radarr contributors, GPL-3.0.
 import type { Quality } from '@arrhub/contracts';
+import { musicQualities } from '@arrhub/parser';
 
 // Name, resolution and source, worst to best. Names and sources are the parser's. Qualities in the
 // same group, such as WEBDL-1080p and WEBRip-1080p, share an order, as in Radarr.
@@ -44,8 +45,8 @@ const groups: (readonly [name: string, resolution: number | undefined, source: s
   [['Raw-HD', 1080, 'TV']],
 ];
 
-/** Every quality a profile can allow, worst to best. */
-export const qualities: readonly Quality[] = groups.flatMap((group, order) =>
+/** The qualities of films, series and anime, worst to best. */
+export const videoQualities: readonly Quality[] = groups.flatMap((group, order) =>
   group.map(([name, resolution, source]) => ({
     name,
     ...(resolution !== undefined && { resolution }),
@@ -53,6 +54,18 @@ export const qualities: readonly Quality[] = groups.flatMap((group, order) =>
     order,
   })),
 );
+
+/** Music's, by format and bitrate as the music parser names them, after the video ones. */
+export const audioQualities: readonly Quality[] = musicQualities.map(({ name, format, order }) => ({
+  name,
+  source: 'Audio',
+  codec: format,
+  order: groups.length + order,
+  mediaType: 'music',
+}));
+
+/** Every quality a profile can allow, worst to best. */
+export const qualities: readonly Quality[] = [...videoQualities, ...audioQualities];
 
 const names = new Set(qualities.map(({ name }) => name));
 

@@ -682,6 +682,9 @@ importers:
       '@arrhub/language':
         specifier: workspace:*
         version: link:../language
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
 
 packages:
 

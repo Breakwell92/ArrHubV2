@@ -1,6 +1,6 @@
 import { QualityProfileSchema } from '@arrhub/contracts';
 import { describe, expect, it } from 'vitest';
-import { defaultProfiles, defaultSizeLimit } from './defaults.js';
+import { defaultProfileName, defaultProfiles, defaultSizeLimit } from './defaults.js';
 import { isQuality } from './qualities.js';
 
 const stored = {
@@ -57,8 +57,41 @@ describe('defaultProfiles', () => {
     expect(any?.upgradeUntilQuality).toBe('SDTV');
   });
 
-  it('has none for music and games', () => {
-    expect(defaultProfiles('music')).toEqual([]);
+  it('gives music profiles by format and bitrate, Any first', () => {
+    const profiles = defaultProfiles('music');
+    expect(profiles.map(({ name }) => name)).toEqual([
+      'Music Any',
+      'Music Lossless',
+      'Music Standard',
+    ]);
+    for (const profile of profiles) {
+      expect(() => QualityProfileSchema.parse({ ...profile, ...stored })).not.toThrow();
+      expect(profile.allowedQualities.every(isQuality)).toBe(true);
+      expect(profile).toMatchObject({ mediaType: 'music', allowUpgrades: false });
+    }
+    const lossless = profiles[1];
+    expect(lossless?.allowedQualities).toEqual([
+      'FLAC',
+      'ALAC',
+      'APE',
+      'WavPack',
+      'WAV',
+      'FLAC 24bit',
+      'ALAC 24bit',
+      'DSD',
+    ]);
+    expect(profiles[0]?.allowedQualities.at(-1)).toBe('DSD');
+    expect(profiles[0]?.allowedQualities[0]).toBe('MP3-128');
+  });
+
+  it('has none for games', () => {
+    expect(defaultProfiles('game')).toEqual([]);
+  });
+
+  it('names the default of each type', () => {
+    expect(defaultProfileName('film')).toBe('Films HD-1080p');
+    expect(defaultProfileName('music')).toBe('Music Any');
+    expect(defaultProfileName('game')).toBeUndefined();
   });
 });
 
