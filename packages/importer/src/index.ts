@@ -18,3 +18,9 @@ export type {
 } from './ports.js';
 export { placeFile } from './transfer.js';
 export type { FileSystem, Placed } from './transfer.js';
+export { FailureError, FailureHandler, failureTimeouts } from './failures/failures.js';
+export type { FailureTimeouts } from './failures/failures.js';
+export { categoryPrefix, isOurs } from './failures/ports.js';
+export type { FailureDeps, FailureStore } from './failures/ports.js';
+export { SeedingCleaner } from './seeding/seeding.js';
+export type { SeedingDeps, SeedTarget } from './seeding/seeding.js';
