@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { parseNetwork } from '@arrhub/mcp';
 import { z } from 'zod';
 
 // The name a feature asks for, such as `tmdb`. The same in the file and in the environment.
@@ -32,6 +33,15 @@ const ConfigSchema = z.strictObject({
   anilistUrl: serviceUrl.optional(),
   /** Adds the public indexers on the first start. */
   defaultIndexers: z.boolean().default(true),
+  /** Where MCP may be used from while it is limited to the home network. Loopback, LANs and Tailscale unless given. */
+  mcpHomeNetworks: z
+    .array(
+      z.string().refine((value) => parseNetwork(value) !== undefined, {
+        error: 'use networks such as 192.168.0.0/16',
+      }),
+    )
+    .min(1)
+    .optional(),
 });
 export type Config = Readonly<z.output<typeof ConfigSchema>>;
 
@@ -71,6 +81,9 @@ const readEnv = (env: NodeJS.ProcessEnv): Values => {
     tmdbImageUrl: env.ARRHUB_TMDB_IMAGE_URL,
     anilistUrl: env.ARRHUB_ANILIST_URL,
     defaultIndexers: booleanOf(env.ARRHUB_DEFAULT_INDEXERS),
+    mcpHomeNetworks: env.ARRHUB_MCP_HOME_NETWORKS
+      ? env.ARRHUB_MCP_HOME_NETWORKS.split(',').map((network) => network.trim())
+      : undefined,
   };
   // Docker Compose passes a variable that isn't set as an empty one.
   return Object.fromEntries(

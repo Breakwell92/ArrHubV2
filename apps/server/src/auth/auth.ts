@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Device, Hash, RouteAuth } from '@arrhub/contracts';
 import type { Database } from '@arrhub/db';
 import type { FastifyRequest } from 'fastify';
@@ -25,12 +25,23 @@ const touchEveryMs = 5 * 60_000;
 
 export class Authenticator {
   readonly #adminHash: Buffer | undefined;
+  readonly #internalHashes: Buffer[] = [];
   readonly #devices: Database['devices'];
   #verifySigned: SignedVerifier | undefined;
 
   constructor(adminToken: string | undefined, devices: Database['devices']) {
     this.#adminHash = adminToken === undefined ? undefined : Buffer.from(hashToken(adminToken));
     this.#devices = devices;
+  }
+
+  /**
+   * A token with the admin's rights for calls the server makes to its own API, such as MCP
+   * tools. It lives only in memory and ends when the server stops.
+   */
+  createInternalToken(): string {
+    const token = randomBytes(32).toString('base64url');
+    this.#internalHashes.push(Buffer.from(hashToken(token)));
+    return token;
   }
 
   /** Until a feature calls this, every `signed` route refuses. */
@@ -53,9 +64,9 @@ export class Authenticator {
   #identify(token: string): Caller | undefined {
     const tokenHash = hashToken(token);
     // Hashes have one length, so comparing them takes the same time whatever was sent.
-    if (this.#adminHash && timingSafeEqual(this.#adminHash, Buffer.from(tokenHash))) {
-      return { kind: 'admin' };
-    }
+    const sent = Buffer.from(tokenHash);
+    if (this.#adminHash && timingSafeEqual(this.#adminHash, sent)) return { kind: 'admin' };
+    if (this.#internalHashes.some((hash) => timingSafeEqual(hash, sent))) return { kind: 'admin' };
     const stored = this.#devices.findToken(tokenHash);
     if (!stored || stored.revokedAt !== undefined) return undefined;
     const now = Date.now();

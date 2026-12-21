@@ -24,6 +24,9 @@ export default defineConfig({
   ssr: { resolve: { conditions } },
   test: {
     passWithNoTests: true,
+    // The 'module' condition picks @opentelemetry/api's ESM build, whose imports have no file
+    // extensions, so Node can't load it. Vite can, so it and the MCP SDK that imports it go through Vite.
+    server: { deps: { inline: [/@opentelemetry\/api/, /@modelcontextprotocol\//] } },
     projects: [
       ...packages,
       { extends: true, test: { name: 'tools', root: `${root}/tools`, include: ['**/*.test.js'] } },
