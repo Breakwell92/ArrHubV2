@@ -438,11 +438,29 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
           fail(400, `This item does not allow ${body.action}`, problemTypes.validationFailed);
         }
         if (body.action === 'grab') {
+          const offered =
+            item.releaseId === body.releaseId ||
+            item.offers.some((offer) => offer.releaseId === body.releaseId);
+          if (!offered) fail(404, 'That release is not one this item offers');
           const release = find(item.releases, body.releaseId);
-          simulation.grab(find(state.titles, item.titleId ?? ''), release);
+          simulation.grab(find(state.titles, item.titleId ?? ''), release, {
+            pickedBy: 'user',
+            reason: 'You picked it in Needs attention',
+          });
+        }
+        if (body.action === 'wait_for_match' && item.titleId !== undefined) {
+          find(state.titles, item.titleId).waitForMatch = true;
+        }
+        if (item.kind === 'failed_check' && body.action === 'keep_anyway') {
+          // The download it would import has to be there still.
+          const download = state.queue.find((one) => one.releaseId === item.releaseId);
+          if (!download) {
+            fail(409, 'The download is no longer in qBittorrent, so there is nothing to import');
+          }
         }
         simulation.resolveAttention(item);
-        return item;
+        // The item as it is now, resolved, as the server answers.
+        return structuredClone(item);
       },
     },
     indexers: {
