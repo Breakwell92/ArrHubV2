@@ -38,7 +38,16 @@ const aiText: Record<SystemStatus['ai']['inUse'], string> = {
   none: 'None',
 };
 
-const checks = computed(() => {
+/** A tool's row, with how to fix it when it doesn't run. */
+const toolCheck = (name: 'ffmpeg' | 'ffprobe', check: CheckResult) => ({
+  name,
+  ...fromCheck(check, '', 'Found'),
+  ...(!check.ok && {
+    hint: `Install ffmpeg so ${name} is on the PATH, or set ARRHUB_${name.toUpperCase()} to where ${name} is and restart ArrHub. Copies and file details need it.`,
+  }),
+});
+
+const checks = computed<{ name: string; tone: Tone; text: string; hint?: string }[]>(() => {
   const status = store.data;
   if (!status) return [];
   return [
@@ -54,6 +63,8 @@ const checks = computed(() => {
             : ('off' as const),
       text: [aiText[status.ai.inUse], status.ai.message].filter(Boolean).join(': '),
     },
+    toolCheck('ffmpeg', status.tools.ffmpeg),
+    toolCheck('ffprobe', status.tools.ffprobe),
   ];
 });
 
@@ -89,6 +100,9 @@ const usedShare = (free: number, total: number) => (total === 0 ? 0 : (total - f
                   aria-hidden="true"
                 />
                 {{ check.text }}
+              </dd>
+              <dd v-if="check.hint" class="w-full text-sm text-muted-foreground">
+                {{ check.hint }}
               </dd>
             </div>
           </dl>

@@ -26,6 +26,7 @@ import {
 } from '@arrhub/indexers';
 import { defineFeature } from '../../app/feature.js';
 import { fail, ProblemError } from '../../app/problem.js';
+import { readSettings } from '../settings/general.js';
 import { addDefaultIndexers } from './defaults.js';
 
 type Issues = NonNullable<Problem['errors']>;
@@ -70,7 +71,12 @@ const healthStore = (database: Database): HealthStore => ({
 export default defineFeature(async ({ route, database, registry, log }) => {
   const definitions = await builtInDefinitions();
   addDefaultIndexers(database, definitions);
-  const manager = new IndexerManager({ definitions, health: healthStore(database) });
+  const manager = new IndexerManager({
+    definitions,
+    health: healthStore(database),
+    // Read at search time, so a saved address applies without a restart.
+    flareSolverrUrl: () => readSettings(database).flareSolverrUrl,
+  });
 
   /** Brings the manager and the registry in line with the database. */
   const registered = new Set<IndexerId>();

@@ -57,7 +57,7 @@ export const createSystemFeature = ({ tools = {}, version }: SystemOptions = {})
 
     route(systemRoutes.status).handle(async () => {
       const found = await checkTools();
-      // Not in the contract's status yet, so a missing tool is logged when it changes.
+      // A missing tool is also logged, once each time it goes missing.
       if (found !== lastTools) {
         for (const [name, result] of Object.entries(found)) {
           if (!result.ok && lastTools?.[name as keyof ToolChecks].ok !== false) {
@@ -75,6 +75,7 @@ export const createSystemFeature = ({ tools = {}, version }: SystemOptions = {})
         ...checks,
         ai: aiStatus(database.ai.get()),
         disks: await disks(),
+        tools: found,
       };
     });
   });

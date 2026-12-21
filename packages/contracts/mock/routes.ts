@@ -632,6 +632,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         vpn: { ok: true, message: 'Bound to wg0, which is up' },
         ai: { inUse: 'local' },
         disks: state.disks,
+        tools: { ffmpeg: { ok: true }, ffprobe: { ok: true } },
       }),
     },
     events: {
