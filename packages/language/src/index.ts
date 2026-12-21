@@ -21,3 +21,4 @@ export type {
   DetailsProvider,
   IndexerMetadataStageOptions,
 } from './stages/details/details-stage.js';
+export * from './stages/name/index.js';
