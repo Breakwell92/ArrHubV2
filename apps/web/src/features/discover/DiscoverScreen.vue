@@ -4,6 +4,8 @@ import { CompassIcon, RotateCwIcon, SearchIcon } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, shallowRef } from 'vue';
 import { type LocationQuery, RouterLink, useRoute, useRouter } from 'vue-router';
+import FilterChoice from '@/components/FilterChoice.vue';
+import type { FilterOption } from '@/components/filter-choice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,7 +25,6 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import AddTitleForm from '@/features/library/AddTitleForm.vue';
 import {
   type LibraryMediaType,
@@ -60,8 +61,10 @@ const typeLabels: Record<LibraryMediaType, string> = {
   series: 'Series',
   anime: 'Anime',
 };
-const chipClass =
-  'h-9 rounded-full px-3.5 text-muted-foreground data-[state=on]:border-brand/50 data-[state=on]:bg-primary/14 data-[state=on]:text-brand';
+const typeOptions: FilterOption<LibraryMediaType>[] = libraryMediaTypes.map((type) => ({
+  value: type,
+  label: typeLabels[type],
+}));
 
 const headings: Record<Exclude<DiscoverSection['kind'], 'because_you_have'>, string> = {
   trending: 'Trending',
@@ -112,23 +115,14 @@ const onAdded = (result: MetadataResult, title: LibraryTitleDetail) => {
       </Button>
     </template>
 
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      :spacing="2"
-      aria-label="Media type"
+    <FilterChoice
+      label="Media type"
+      all-label="All types"
+      :options="typeOptions"
       :model-value="mediaType"
+      class="max-md:w-44"
       @update:model-value="choose"
-    >
-      <ToggleGroupItem
-        v-for="type in libraryMediaTypes"
-        :key="type"
-        :value="type"
-        :class="chipClass"
-      >
-        {{ typeLabels[type] }}
-      </ToggleGroupItem>
-    </ToggleGroup>
+    />
 
     <div v-if="store.state === 'loading'" class="flex flex-col gap-6" aria-busy="true">
       <div v-for="row in 3" :key="row" class="flex flex-col gap-2.5 overflow-hidden">

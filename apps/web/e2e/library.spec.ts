@@ -1,5 +1,19 @@
 import { expect, type Page, test } from '@playwright/test';
 
+const isPhone = () => test.info().project.name === 'phone';
+
+/** Picks a filter: from its dropdown on a phone, from its pills on a desktop. */
+const pickFilter = async (page: Page, filter: string, choice: string) => {
+  if (isPhone()) {
+    const dropdown = page.getByRole('combobox', { name: filter });
+    await dropdown.click();
+    await page.getByRole('option', { name: choice, exact: true }).click();
+    await expect(dropdown).toHaveText(choice);
+  } else {
+    await page.getByRole('group', { name: filter }).getByText(choice, { exact: true }).click();
+  }
+};
+
 const titles = (page: Page) => page.getByRole('list', { name: 'Titles' }).getByRole('listitem');
 
 const noSideScroll = async (page: Page) => {
@@ -14,18 +28,22 @@ test('browses the library by type and status, as posters or a list', async ({ pa
   await expect(titles(page).first()).toBeVisible();
   const all = await titles(page).count();
 
-  await page.getByRole('group', { name: 'Media type' }).getByText('Anime').click();
+  await pickFilter(page, 'Media type', 'Anime');
   await expect(page).toHaveURL(/type=anime/);
   await expect.poll(() => titles(page).count()).toBeLessThan(all);
   for (const text of await titles(page).allTextContents()) expect(text).toContain('Anime');
 
-  await page.getByRole('group', { name: 'Status' }).getByText('Downloaded').click();
+  await pickFilter(page, 'Status', 'Downloaded');
   await expect(page).toHaveURL(/status=downloaded/);
   await expect(titles(page).first()).toContainText('Downloaded');
 
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(titles(page).first().getByRole('link')).toBeVisible();
   await noSideScroll(page);
+
+  // On a phone the pills are folded away, and on a desktop the dropdowns are.
+  await expect(page.getByRole('group', { name: 'Status' })).toBeVisible({ visible: !isPhone() });
+  await expect(page.getByRole('combobox', { name: 'Status' })).toBeVisible({ visible: isPhone() });
 
   await page.getByRole('searchbox', { name: 'Search the library' }).fill('nothing like this');
   await expect(page.getByText('Nothing matches')).toBeVisible();
