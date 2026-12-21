@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { QueueItem } from '@arrhub/contracts';
 import { DownloadIcon, HistoryIcon, RotateCwIcon } from '@lucide/vue';
-import { useMediaQuery } from '@vueuse/core';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { RouterLink } from 'vue-router';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,10 +15,8 @@ import {
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import ScreenPage from '@/layouts/ScreenPage.vue';
-import { usePosterStore } from './poster-store';
-import QueueCards from './QueueCards.vue';
+import QueueList from './QueueList.vue';
 import { useQueueStore } from './queue-store';
-import QueueTable from './QueueTable.vue';
 import RemoveDialog from './RemoveDialog.vue';
 import { type QueueRow, toRow } from './rows';
 import { type QueueAction, queueActions } from './status';
@@ -30,22 +27,9 @@ import { type QueueAction, queueActions } from './status';
  */
 const store = useQueueStore();
 store.keepFresh();
-const posters = usePosterStore();
-const wide = useMediaQuery('(min-width: 1024px)');
-
-const items = computed(() => store.data?.items ?? []);
-watch(
-  items,
-  (next) => {
-    posters.want(next.map((item) => item.titleId));
-  },
-  { immediate: true },
-);
 
 const rows = computed(() =>
-  items.value.map((item) =>
-    toRow(item, store.checks.get(item.releaseId), posters.posters.get(item.titleId)),
-  ),
+  (store.data?.items ?? []).map((item) => toRow(item, store.checks.get(item.releaseId))),
 );
 
 const confirming = shallowRef<{ item: QueueItem; action: QueueAction }>();
@@ -101,7 +85,7 @@ const removed = (item: QueueItem, action: QueueAction) => {
       aria-busy="true"
       aria-label="Loading the queue"
     >
-      <Skeleton v-for="index in 3" :key="index" class="h-32 w-full rounded-xl lg:h-16" />
+      <Skeleton v-for="index in 3" :key="index" class="h-16 w-full rounded-xl md:h-11" />
     </div>
 
     <Empty v-else-if="store.state === 'error'">
@@ -134,12 +118,7 @@ const removed = (item: QueueItem, action: QueueAction) => {
       </EmptyContent>
     </Empty>
 
-    <template v-else>
-      <div v-if="wide" class="rounded-xl bg-card px-2 ring-1 ring-foreground/10">
-        <QueueTable :rows @action="choose" />
-      </div>
-      <QueueCards v-else :rows @action="choose" />
-    </template>
+    <QueueList v-else :rows @action="choose" />
 
     <RemoveDialog :target="confirming" :remove @close="confirming = undefined" @removed="removed" />
   </ScreenPage>
