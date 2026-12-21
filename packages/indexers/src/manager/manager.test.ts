@@ -76,7 +76,7 @@ describe('IndexerManager', () => {
     expect(built.map(({ useFlareSolverr }) => useFlareSolverr)).toEqual([false, true]);
   });
 
-  it('gives definition indexers that use FlareSolverr its address, read at search time', async () => {
+  it('gives indexers that use FlareSolverr its address, read at search time', async () => {
     const definitions = await builtInDefinitions();
     const settings: { address?: string } = {};
     const manager = new IndexerManager({ definitions, flareSolverrUrl: () => settings.address });
@@ -88,6 +88,7 @@ describe('IndexerManager', () => {
     manager.sync([
       { indexer: indexer(1, { ...rutor, useFlareSolverr: true }) },
       { indexer: indexer(2, rutor) },
+      { indexer: indexer(3, { useFlareSolverr: true }) },
     ]);
     const asked: string[] = [];
     vi.stubGlobal('fetch', (input: URL | string) => {
@@ -104,12 +105,13 @@ describe('IndexerManager', () => {
         manager.searchAll({ mediaType: 'film', kind: 'film', title: 'Heat', year: 1995 });
       const blocked = await search();
       expect(blocked.errors.map(({ error }) => (error as Error).message).sort()).toEqual([
-        'Cloudflare blocked the request',
         'Cloudflare blocked the request. Set the FlareSolverr address in Settings',
+        'Cloudflare blocked the request. Set the FlareSolverr address in Settings',
+        'Cloudflare blocked the request. Turn on FlareSolverr for this indexer',
       ]);
       settings.address = 'http://solver.test';
       await search();
-      expect(asked.filter((host) => host === 'solver.test')).toHaveLength(1);
+      expect(asked.filter((host) => host === 'solver.test')).toHaveLength(2);
     } finally {
       vi.unstubAllGlobals();
     }
