@@ -30,6 +30,7 @@ export default defineConfig({
     projects: [
       ...packages,
       { extends: true, test: { name: 'tools', root: `${root}/tools`, include: ['**/*.test.js'] } },
+      { extends: true, test: { name: 'deploy', root: `${root}/deploy`, include: ['*.test.js'] } },
     ],
   },
 });
