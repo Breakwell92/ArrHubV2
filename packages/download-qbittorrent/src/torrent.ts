@@ -21,6 +21,9 @@ export const TorrentSchema = z.object({
   save_path: z.string(),
   content_path: z.string(),
   inactive_seeding_time_limit: z.number(),
+  ratio: z.number().optional(),
+  // In seconds.
+  seeding_time: z.number().optional(),
   // Since 5.2 and 5.3.
   share_limit_action: z.string().optional(),
   share_limits_mode: z.string().optional(),
@@ -38,14 +41,15 @@ const STATUSES: Partial<Record<string, TorrentStatus['status']>> = {
   forcedMetaDL: 'downloading',
   downloading: 'downloading',
   forcedDL: 'downloading',
-  // It starts by itself when its turn comes.
-  queuedDL: 'downloading',
+  // Waits for a download slot, and starts by itself when its turn comes.
+  queuedDL: 'queued',
   stalledDL: 'stalled',
   pausedDL: 'paused',
   stoppedDL: 'paused',
   uploading: 'seeding',
   forcedUP: 'seeding',
   stalledUP: 'seeding',
+  // Finished and waiting for an upload slot: it can be imported, and still counts as seeding.
   queuedUP: 'seeding',
   pausedUP: 'complete',
   stoppedUP: 'complete',
@@ -77,6 +81,9 @@ export function toStatus(torrent: Torrent): TorrentStatus {
     ...(torrent.num_complete >= 0 && { seeders: torrent.num_complete }),
     ...(torrent.num_incomplete >= 0 && { leechers: torrent.num_incomplete }),
     ...(hasEta && { etaSeconds: torrent.eta }),
+    ...(torrent.ratio !== undefined && torrent.ratio >= 0 && { ratio: torrent.ratio }),
+    ...(torrent.seeding_time !== undefined &&
+      torrent.seeding_time >= 0 && { seedingSeconds: torrent.seeding_time }),
     ...(status === 'error' && {
       error:
         torrent.state === 'missingFiles'

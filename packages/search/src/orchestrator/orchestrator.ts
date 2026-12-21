@@ -2,11 +2,14 @@
 // download client together. Nothing here knows one media type from another.
 import { randomUUID } from 'node:crypto';
 import { PluginError, ReleasePickIdSchema, ShortlistIdSchema } from '@arrhub/contracts';
+import { fileListTag } from '@arrhub/language';
 import type {
   Grab,
   GrabId,
   GrabSummary,
+  DownloadClient,
   IndexerId,
+  InfoHash,
   IndexerProvider,
   IndexerResult,
   IndexerSearch,
@@ -19,20 +22,23 @@ import type {
   ReleaseMatch,
   ReleasePick,
   Search,
+  SearchRelease,
   SearchScope,
   SearchTarget,
   ShortlistId,
   Title,
   TitleId,
 } from '@arrhub/contracts';
+import { AttentionList, choiceKinds, releaseIdsOf } from '../attention/list.js';
+import type { EntryDetails, NewAttention } from '../attention/list.js';
 import { defaultMinSeeders } from '../filters/filters.js';
 import { defaultProfiles } from '../quality/defaults.js';
-import { evaluate } from './evaluate.js';
+import { evaluate, runtimeOf, toSearchRelease } from './evaluate.js';
 import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import { toPickRelease } from './pick.js';
-import type { PickCandidate } from './pick.js';
+import type { OfferCandidate, PickCandidate } from './pick.js';
 import { OrchestratorError } from './ports.js';
-import type { NewAttention, OrchestratorDeps } from './ports.js';
+import type { LanguageCheck, OrchestratorDeps } from './ports.js';
 import { wantedTargets } from './wanted.js';
 
 /** The tag on every torrent ArrHub sends, which names its grab. */
@@ -44,14 +50,6 @@ export const maxSearches = 100;
 
 // A grab with nothing in the download queue after this long is taken as lost.
 const lostGrabMs = 24 * 60 * 60_000;
-
-// While one of these is open, the user is choosing, so the title isn't searched again.
-const choiceKinds = new Set([
-  'nothing_meets_requirements',
-  'approval_required',
-  'low_confidence',
-  'ai_unreachable',
-]);
 
 export type AutomaticOutcome =
   | { outcome: 'grabbed'; grab: GrabSummary }
@@ -68,6 +66,7 @@ interface Run {
   found: Found[];
   indexers: IndexerSearch[];
   evaluation: Evaluation;
+  language?: LanguageCheck | undefined;
 }
 
 interface Session {
@@ -96,9 +95,21 @@ export class SearchOrchestrator {
   readonly #searches = new Map<string, Session>();
   readonly #running = new Set<Promise<void>>();
   readonly #closing = new AbortController();
+  readonly #attentionList: AttentionList;
 
   constructor(deps: OrchestratorDeps) {
     this.#deps = deps;
+    this.#attentionList = new AttentionList({
+      store: deps.store.attention,
+      events: deps.events,
+      titleName: (titleId) => deps.store.titles.get(titleId)?.title,
+      releases: (item) => (item.titleId ? this.releasesOf(item.titleId, releaseIdsOf(item)) : []),
+    });
+  }
+
+  /** Needs attention, as the orchestrator adds to it. */
+  get attention(): AttentionList {
+    return this.#attentionList;
   }
 
   get #now(): Date {
@@ -162,6 +173,78 @@ export class SearchOrchestrator {
     );
   }
 
+  /**
+   * Grabs a release for a title as the user's own choice, as from Needs attention. The VPN check
+   * applies; the language gate doesn't, since the user has seen the verdict. Throws `not_found`
+   * for an unknown title or release, and `conflict` for a release of another title.
+   */
+  async grabRelease(
+    titleId: TitleId,
+    releaseId: ReleaseId,
+    options: { reason: string; shortlistId?: ShortlistId; signal?: AbortSignal | undefined },
+  ): Promise<GrabSummary> {
+    const loaded = this.#load({ titleId });
+    const release =
+      this.#deps.store.releases.get(releaseId) ?? fail('not_found', 'No such release');
+    if (release.titleId !== undefined && release.titleId !== titleId) {
+      fail('conflict', 'That release is for another title');
+    }
+    return this.#grab(loaded, release, options.signal, () =>
+      this.#deps.store.picks.create({
+        titleId,
+        releaseId,
+        ...(options.shortlistId && { shortlistId: options.shortlistId }),
+        reason: options.reason,
+        pickedBy: 'user',
+      }),
+    );
+  }
+
+  /**
+   * Searches again, in the background, for everything a title still needs, or the whole title
+   * when it needs nothing by the usual measure. Throws `not_found` for an unknown title.
+   */
+  startTitle(titleId: TitleId): void {
+    const { item } = this.#load({ titleId });
+    const today = this.#now.toISOString().slice(0, 10);
+    const wanted = wantedTargets(item, this.#deps.store.files.listByTitle(titleId), today);
+    const targets = wanted.length > 0 ? wanted : [{ titleId }];
+    const signal = this.#closing.signal;
+    this.#background(
+      (async () => {
+        for (const target of targets) {
+          signal.throwIfAborted();
+          const result = await this.automatic(target, { signal });
+          this.#deps.log?.info({ ...target, ...result }, 'search again');
+        }
+      })(),
+    );
+  }
+
+  /**
+   * Releases as Needs attention shows them, with the most the title's profile allows. Unknown ids
+   * and releases of other titles are left out.
+   */
+  releasesOf(titleId: TitleId, releaseIds: readonly ReleaseId[]): SearchRelease[] {
+    const { store } = this.#deps;
+    const title = store.titles.get(titleId);
+    if (!title) return [];
+    const item = this.#itemOf(title);
+    const profile = this.#profileOf(title);
+    return releaseIds.flatMap((id) => {
+      const release = store.releases.get(id);
+      if (!release || (release.titleId !== undefined && release.titleId !== titleId)) return [];
+      const scope = this.#scopeOfRelease(item, release);
+      return [
+        toSearchRelease(release, {
+          profile,
+          runtime: runtimeOf(item, scope),
+          languagePreference: title.languagePreference,
+        }),
+      ];
+    });
+  }
+
   /** Checks the target, then searches, picks and grabs in the background. */
   startAutomatic(target: SearchTarget): void {
     this.#load(target);
@@ -181,7 +264,11 @@ export class SearchOrchestrator {
   ): Promise<AutomaticOutcome> {
     const loaded = this.#load(target);
     const run = await this.#search(loaded, { stopWhenFound: true, ...options });
-    return this.#decide(loaded, run.found, run.evaluation, { raise: true, ...options });
+    return this.#decide(loaded, run.found, run.evaluation, {
+      raise: true,
+      language: run.language,
+      ...options,
+    });
   }
 
   /** Searches for what every monitored title still needs. Returns how many searches ran. */
@@ -244,10 +331,15 @@ export class SearchOrchestrator {
         if (found.length === 0) continue;
         for (const target of targets) {
           const loaded = { item, module, scope: this.#scopeOf(target, item) };
-          const evaluation = evaluate(found, this.#context(loaded));
+          const language = this.#deps.language?.forSearch(item, loaded.scope);
+          const context = this.#context(loaded);
+          const evaluation = language
+            ? await language.evaluate(found, context, options)
+            : evaluate(found, context);
           if (evaluation.entries.length === 0) continue;
           const result = await this.#decide(loaded, found, evaluation, {
             raise: false,
+            language,
             ...options,
           });
           if (result.outcome === 'grabbed') grabbed += 1;
@@ -368,21 +460,68 @@ export class SearchOrchestrator {
 
   #candidates(found: readonly Found[], evaluation: Evaluation): PickCandidate[] {
     const releases = new Map(found.map(({ release }) => [release.id, release]));
+    const limits = new Map(evaluation.releases.map(({ id, maxSizeBytes }) => [id, maxSizeBytes]));
     return evaluation.entries.flatMap((entry) => {
       const release = releases.get(entry.releaseId);
       if (!release) return [];
       const parts = evaluation.scores.get(entry.releaseId)?.parts;
-      return [{ release: toPickRelease(release), entry, ...(parts && { parts }) }];
+      const maxSizeBytes = limits.get(entry.releaseId);
+      return [
+        {
+          release: toPickRelease(release),
+          entry,
+          ...(parts && { parts }),
+          ...(maxSizeBytes !== undefined && { maxSizeBytes }),
+        },
+      ];
     });
+  }
+
+  /**
+   * The pick step's one line on the two nearest offers, when it has one. A failure only leaves it
+   * out, as the offers go to Needs attention either way.
+   */
+  async #compare(
+    mediaType: MediaType,
+    found: readonly Found[],
+    evaluation: Evaluation,
+    signal: AbortSignal | undefined,
+  ): Promise<string | undefined> {
+    const { pick } = this.#deps;
+    if (!pick.compare || evaluation.offers.length < 2) return undefined;
+    const releases = new Map(found.map(({ release }) => [release.id, release]));
+    const limits = new Map(evaluation.releases.map(({ id, maxSizeBytes }) => [id, maxSizeBytes]));
+    const offers = evaluation.offers.flatMap((offer): OfferCandidate[] => {
+      const release = releases.get(offer.entry.releaseId);
+      if (!release) return [];
+      const maxSizeBytes =
+        offer.kind === 'over_size' ? offer.maxBytes : limits.get(offer.entry.releaseId);
+      return [
+        {
+          release: toPickRelease(release),
+          entry: offer.entry,
+          kind: offer.kind,
+          ...(maxSizeBytes !== undefined && { maxSizeBytes: Math.round(maxSizeBytes) }),
+        },
+      ];
+    });
+    try {
+      return await pick.compare({ mediaType, offers }, signal ? { signal } : {});
+    } catch (error) {
+      signal?.throwIfAborted();
+      this.#deps.log?.warn({ err: error }, 'the offer comparison failed');
+      return undefined;
+    }
   }
 
   async #decide(
     loaded: Loaded,
     found: readonly Found[],
     evaluation: Evaluation,
-    options: { raise: boolean; signal?: AbortSignal },
+    options: { raise: boolean; signal?: AbortSignal; language?: LanguageCheck | undefined },
   ): Promise<AutomaticOutcome> {
-    const { store, pick } = this.#deps;
+    const { store } = this.#deps;
+    const pick = options.language ? options.language.guard(this.#deps.pick) : this.#deps.pick;
     const { title } = loaded.item;
     if (found.length === 0) return { outcome: 'nothing_found' };
     const { entries, rejected } = evaluation;
@@ -393,11 +532,13 @@ export class SearchOrchestrator {
     if (entries.length === 0) {
       const offers = evaluation.offers.map(({ entry }) => entry);
       const near = offers.length > 0 ? 'The nearest are offered' : 'Nothing comes close';
+      const comparison = await this.#compare(title.mediaType, found, evaluation, options.signal);
+      const message = `None of the ${String(found.length)} releases found meets the requirements. ${near}`;
       this.#attention(title, evaluation, {
         titleId: title.id,
         kind: 'nothing_meets_requirements',
         shortlistId: shortlist.id,
-        message: `None of the ${String(found.length)} releases found meets the requirements. ${near}`,
+        message: comparison ? `${message}. ${comparison}` : message,
         offers,
       });
       return { outcome: 'needs_attention' };
@@ -415,13 +556,18 @@ export class SearchOrchestrator {
         shortlistId: shortlist.id,
         message: decision.reason,
         ...(decision.confidence !== undefined && { confidence: decision.confidence }),
+        ...(decision.releaseId && { releaseId: decision.releaseId }),
+        ...(decision.verdict && { verdict: decision.verdict }),
         offers: entries,
       });
       return { outcome: 'needs_attention' };
     }
 
     const release = found.find((f) => f.release.id === decision.releaseId)?.release;
-    if (!release) return { outcome: 'grab_failed', message: 'The pick is not in the shortlist' };
+    if (!release) {
+      await this.#deps.downloads.dropHeld?.(decision.releaseId).catch(() => undefined);
+      return { outcome: 'grab_failed', message: 'The pick is not in the shortlist' };
+    }
     try {
       const grab = await this.#grab(loaded, release, options.signal, () =>
         store.picks.create({
@@ -431,6 +577,7 @@ export class SearchOrchestrator {
           reason: decision.reason,
           pickedBy: decision.pickedBy,
           ...(decision.confidence !== undefined && { confidence: decision.confidence }),
+          ...(decision.verdict && { verdict: decision.verdict }),
         }),
       );
       return { outcome: 'grabbed', grab };
@@ -442,30 +589,21 @@ export class SearchOrchestrator {
     }
   }
 
-  /** Adds an item to Needs attention, or refreshes the open one of the same kind. */
+  /** Adds an item to Needs attention, or refreshes the open one that asks the same question. */
   #attention(
     title: Title,
     evaluation: Evaluation,
     input: NewAttention & { titleId: TitleId },
   ): void {
-    const { store, events } = this.#deps;
-    const open = store.attention.listOpen(title.id).find(({ kind }) => kind === input.kind);
-    if (open && input.shortlistId) {
-      const { message, offers, shortlistId } = input;
-      store.attention.update(open.id, { message, offers, shortlistId });
-      return;
-    }
-    const item = store.attention.create(input);
-    const ids = new Set(input.offers.map(({ releaseId }) => releaseId));
-    events.publish({
-      type: 'attention_added',
-      item: {
-        ...item,
-        titleName: title.title,
-        releases: evaluation.releases.filter(({ id }) => ids.has(id)),
-      },
-      openCount: store.attention.countOpen(),
-    });
+    const ids = new Set([
+      ...input.offers.map(({ releaseId }) => releaseId),
+      ...(input.releaseId ? [input.releaseId] : []),
+    ]);
+    const details: EntryDetails = {
+      titleName: title.title,
+      releases: evaluation.releases.filter(({ id }) => ids.has(id)),
+    };
+    this.#attentionList.raise(input, details);
   }
 
   /**
@@ -481,17 +619,26 @@ export class SearchOrchestrator {
     const { store, downloads, indexers, events } = this.#deps;
     const { title } = item;
     const options = signal ? { signal } : {};
-    const client = downloads.client() ?? fail('conflict', 'No download client is set up');
-    const active = store.grabs
-      .list({ titleId: title.id })
-      .some((g) => g.releaseId === release.id && (g.status === 'pending' || g.status === 'sent'));
-    if (active) fail('conflict', 'This release has already been grabbed');
-    const provider =
-      indexers.list().find(({ indexerId }) => indexerId === release.indexerId) ??
-      fail('conflict', 'The indexer that found this release is no longer set up');
-    const check = await downloads.beforeGrab(options);
-    if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
+    let client: DownloadClient;
+    let provider: IndexerProvider;
+    try {
+      client = downloads.client() ?? fail('conflict', 'No download client is set up');
+      const active = store.grabs
+        .list({ titleId: title.id })
+        .some((g) => g.releaseId === release.id && (g.status === 'pending' || g.status === 'sent'));
+      if (active) fail('conflict', 'This release has already been grabbed');
+      provider =
+        indexers.list().find(({ indexerId }) => indexerId === release.indexerId) ??
+        fail('conflict', 'The indexer that found this release is no longer set up');
+      const check = await downloads.beforeGrab(options);
+      if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
+    } catch (error) {
+      // A torrent the language check held for this grab would otherwise wait out its hold.
+      await downloads.dropHeld?.(release.id).catch(() => undefined);
+      throw error;
+    }
 
+    const held = downloads.takeHeld?.(release.id);
     const pick = makePick();
     const link = release.downloadUrl.startsWith('magnet:')
       ? { magnetUri: release.downloadUrl }
@@ -504,14 +651,23 @@ export class SearchOrchestrator {
       status: 'pending',
     });
     try {
-      const source = await provider.fetchTorrent(release.downloadUrl, options);
       const category = downloads.category(title.mediaType);
-      const added = await client.add(
-        { source, mode: 'start', ...(category && { category }), tags: [grabTag(grab.id)] },
-        options,
-      );
-      grab = store.grabs.update(grab.id, { status: 'sent', infoHash: added.infoHash }) ?? grab;
+      const tags = [grabTag(grab.id)];
+      let infoHash: InfoHash;
+      if (held) {
+        ({ infoHash } = held);
+        await adopt(client, infoHash, { tags, ...(category && { category }) }, options);
+      } else {
+        const source = await provider.fetchTorrent(release.downloadUrl, options);
+        const added = await client.add(
+          { source, mode: 'start', ...(category && { category }), tags },
+          options,
+        );
+        ({ infoHash } = added);
+      }
+      grab = store.grabs.update(grab.id, { status: 'sent', infoHash }) ?? grab;
     } catch (error) {
+      if (held) await client.remove(held.infoHash, { deleteData: true }).catch(() => undefined);
       grab = store.grabs.update(grab.id, { status: 'failed', error: messageOf(error) }) ?? grab;
       events.publish({ type: 'grab', grab: summaryOf(grab) });
       throw new OrchestratorError('unreachable', messageOf(error));
@@ -537,11 +693,14 @@ export class SearchOrchestrator {
     );
     const found = new Map<ReleaseId, Found>();
     const context = this.#context(loaded);
+    const language = this.#deps.language?.forSearch(item, scope);
+    const signal = options.signal ? { signal: options.signal } : {};
     let evaluation = evaluate([], context);
     const snapshot = (): Run => ({
       found: [...found.values()],
       indexers: [...statuses.values()],
       evaluation,
+      language,
     });
 
     const queries = module.buildQueries(item, scope);
@@ -565,7 +724,9 @@ export class SearchOrchestrator {
         const release = this.#record(result, parsed, item, match);
         if (!found.has(release.id)) found.set(release.id, { release, match });
       }
-      evaluation = evaluate([...found.values()], context);
+      evaluation = language
+        ? await language.evaluate([...found.values()], context, signal)
+        : evaluate([...found.values()], context);
       if (options.stopWhenFound && evaluation.entries.length > 0) break;
       if (!last) options.onProgress?.(snapshot());
     }
@@ -629,6 +790,7 @@ export class SearchOrchestrator {
       minSeeders: (id) => store.indexers.get(id)?.minSeeders ?? defaultMinSeeders,
       blocklist: store.blocklist.list(),
       indexerRank: this.#providersFor(item.title.mediaType).rank,
+      ...(this.#deps.reputation && { reputation: this.#deps.reputation }),
       now: this.#now,
     };
   }
@@ -677,10 +839,25 @@ export class SearchOrchestrator {
     return { kind: 'title' };
   }
 
+  /** The narrowest scope a release covers: its episode, its season, or the title. */
+  #scopeOfRelease(item: LibraryItem, release: Release): SearchScope {
+    const { seasons, episodes } = release.parsed;
+    if (seasons.length === 1 && episodes.length === 1) {
+      const episode = item.episodes.find(
+        (e) => e.seasonNumber === seasons[0] && e.episodeNumber === episodes[0],
+      );
+      if (episode) return { kind: 'episode', episode };
+    }
+    if (seasons.length === 1 && seasons[0] !== undefined) {
+      return { kind: 'season', seasonNumber: seasons[0] };
+    }
+    return { kind: 'title' };
+  }
+
   /** Whether the user is choosing for a title, or a grab for it is still downloading. */
   #busy(title: Title): boolean {
     const { store } = this.#deps;
-    if (store.attention.listOpen(title.id).some(({ kind }) => choiceKinds.has(kind))) return true;
+    if (this.#attentionList.hasOpen(title.id, choiceKinds)) return true;
     const now = this.#now.getTime();
     return store.grabs.list({ titleId: title.id }).some((grab) => {
       if (grab.status !== 'pending' && grab.status !== 'sent') return false;
@@ -689,6 +866,19 @@ export class SearchOrchestrator {
       return items.some(({ status }) => status !== 'imported' && status !== 'error');
     });
   }
+}
+
+/** Starts a torrent the language check left stopped, as the grab's own. */
+async function adopt(
+  client: DownloadClient,
+  infoHash: InfoHash,
+  { category, tags }: { category?: string; tags: string[] },
+  options: { signal?: AbortSignal },
+): Promise<void> {
+  await client.removeTags(infoHash, [fileListTag], options);
+  if (category) await client.setCategory(infoHash, category, options);
+  await client.addTags(infoHash, tags, options);
+  await client.start(infoHash, options);
 }
 
 function fail(kind: OrchestratorError['kind'], message: string): never {

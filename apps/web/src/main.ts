@@ -10,6 +10,7 @@ import './theme/theme.css';
 import { onSignedOut } from './api';
 import App from './app/App.vue';
 import { startUpdates } from './app/updates';
+import { startConnection } from './features/connection/connection';
 import { createAppRouter } from './router';
 import { startTheme } from './theme/theme';
 
@@ -29,5 +30,6 @@ onSignedOut(() => {
 });
 
 startUpdates(router);
+startConnection();
 
 createApp(App).use(createPinia()).use(router).mount('#app');

@@ -20,6 +20,7 @@ import type {
   TorrentStatus,
 } from '@arrhub/contracts';
 import { grabTag } from '@arrhub/search';
+import { isOurs } from './failures/ports.js';
 import { continueImport } from './hook.js';
 import type {
   ImportCandidate,
@@ -29,6 +30,7 @@ import type {
 } from './hook.js';
 import { inside, mapPath, strictlyInside } from './paths.js';
 import type { ImporterDeps, ImporterSettings } from './ports.js';
+import { queuePick } from './queue-pick.js';
 import { placeFile } from './transfer.js';
 
 /** A failed import is tried again after this long, in case the cause has gone. */
@@ -150,13 +152,14 @@ export class Importer {
       downloadBytesPerSecond: live?.downloadBytesPerSecond ?? 0,
       ...(live?.etaSeconds !== undefined && { etaSeconds: live.etaSeconds }),
       ...(record && 'result' in record && { importResult: record.result }),
+      ...queuePick(store, item),
     };
   }
 
   /**
    * Removes a download from qBittorrent with its data, and from the queue. The library keeps
-   * what was imported: those files are links or copies. Only a torrent that carries the grab's
-   * tag is touched, so one that Radarr or Sonarr added never is.
+   * what was imported: those files are links or copies. Only a torrent in an `arrhub-` category
+   * that carries the grab's tag is touched, so one that Radarr or Sonarr added never is.
    */
   async remove(
     downloadItemId: DownloadItemId,
@@ -170,7 +173,8 @@ export class Importer {
     if (client) {
       try {
         const tagged = await client.listByTag(grabTag(item.grabId), options);
-        if (tagged.some((torrent) => sameHash(torrent.infoHash, item.infoHash))) {
+        const ours = tagged.filter((torrent) => isOurs(torrent, item.grabId));
+        if (ours.some((torrent) => sameHash(torrent.infoHash, item.infoHash))) {
           await client.remove(item.infoHash, { ...options, deleteData: true });
         }
       } catch (error) {

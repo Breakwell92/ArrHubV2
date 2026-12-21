@@ -23,6 +23,8 @@ export interface ShortlistResult {
   rejected: ShortlistRejected[];
   /** Each entry's score by part. */
   scores: Map<ReleaseId, RuleScore>;
+  /** Each entry's language rank, which orders them before the score. */
+  languageRanks: Map<ReleaseId, number>;
 }
 
 export interface Scored {
@@ -45,7 +47,11 @@ export const toEntry = (
 ): ShortlistEntry => ({
   releaseId: release.id,
   score: score.total,
-  reasons: [...reasons, ...explainScore(release, score, options)],
+  reasons: [
+    ...reasons,
+    ...(check.languageNote ? [check.languageNote] : []),
+    ...explainScore(release, score, options),
+  ],
   ...(check.verdict && { verdict: check.verdict }),
   meetsRequirements: check.failures.length === 0,
   ...(release.parsed.quality !== undefined && { qualityName: release.parsed.quality }),
@@ -61,6 +67,10 @@ const toRejected = (releaseId: ReleaseId, { code, reason }: Rejection): Shortlis
   reason,
 });
 
+/** The language rank first, so a fallback language sits below every full match. */
+export const byLanguageThenScore = (left: Scored, right: Scored): number =>
+  left.check.languageRank - right.check.languageRank || byScore(left, right);
+
 /** Releases once each, by id, keeping the first. */
 export const uniqueReleases = <T extends ShortlistRelease>(releases: readonly T[]): T[] => {
   const seen = new Set<ReleaseId>();
@@ -72,7 +82,7 @@ export const uniqueReleases = <T extends ShortlistRelease>(releases: readonly T[
 };
 
 /**
- * The top ten releases that pass every hard filter, by rule score, and every release that failed,
+ * The top ten releases that pass every hard filter, by language rank then rule score, and every release that failed,
  * with the reason. Releases that pass but miss the top ten are left out.
  */
 export const buildShortlist = (
@@ -88,10 +98,11 @@ export const buildShortlist = (
     if (failure) rejected.push(toRejected(release.id, failure));
     else passed.push({ release, check, score: scoreRelease(release, title, options) });
   }
-  const top = passed.sort(byScore).slice(0, shortlistLength);
+  const top = passed.sort(byLanguageThenScore).slice(0, shortlistLength);
   return {
     entries: top.map((scored) => toEntry(scored, options)),
     rejected,
     scores: new Map(top.map(({ release, score }) => [release.id, score])),
+    languageRanks: new Map(top.map(({ release, check }) => [release.id, check.languageRank])),
   };
 };

@@ -18,7 +18,7 @@ const token = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJ0ZXN0In0.c2lnbmF0dXJl';
  * TMDB as a table of answers, by path, or by path and `append_to_response`. Anything else is a 404,
  * as TMDB answers it. A function answers with a status of its own.
  */
-const fakeTmdb = (answers: Record<string, unknown>) => {
+const fakeTmdb = (answers: Record<string, unknown>, imageUrl?: string) => {
   const requests: URL[] = [];
   const fetch = vi.fn((url: URL) => {
     requests.push(url);
@@ -34,6 +34,7 @@ const fakeTmdb = (answers: Record<string, unknown>) => {
   const provider = new TmdbMetadataProvider({
     credential: token,
     fetch: fetch as unknown as typeof globalThis.fetch,
+    ...(imageUrl !== undefined && { imageUrl }),
   });
   const paths = () => requests.map((url) => url.pathname.replace(/^\/3/, ''));
   return { provider, requests, paths };
@@ -121,6 +122,12 @@ describe('get', () => {
     expect(film?.alternativeTitles).toContain('Borilački klub');
     expect(film?.overview).toMatch(/^Princess Leia/);
     expect(requests[0]?.searchParams.get('append_to_response')).toBe('alternative_titles');
+  });
+
+  it('builds image addresses from the configured image address', async () => {
+    const { provider } = fakeTmdb({ '/movie/11': starWars }, 'http://127.0.0.1:5001/t/p');
+    const film = await provider.get({ mediaType: 'film', source: 'tmdb', id: '11' });
+    expect(film?.posterUrl).toBe('http://127.0.0.1:5001/t/p/w500/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg');
   });
 
   it('gets a series, with its runtime and other ids', async () => {

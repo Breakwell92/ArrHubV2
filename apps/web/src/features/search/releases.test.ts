@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { dualAudio, unsure } from '@/features/language-verdict/fixtures';
 import { makeSearch } from './fixtures';
 import {
   formatAge,
@@ -35,8 +36,26 @@ it("takes V2's pick as the top release, with its reason", () => {
   });
   expect(topReleaseId(picked)).toBe(second);
   const rows = shortlistRows(picked);
-  expect(rows[1]).toMatchObject({ isTop: true, pickReason: 'The dub you asked for' });
+  expect(rows[1]).toMatchObject({
+    isTop: true,
+    pickReason: 'The dub you asked for',
+    pickedBy: 'ai',
+  });
   expect(rows[0]).toMatchObject({ isTop: false, pickReason: undefined });
+});
+
+it("carries each release's language verdict, from the release or else its shortlist entry", () => {
+  const search = makeSearch();
+  const [first, second] = search.releases;
+  const [, entry] = search.entries;
+  if (!first || !second || !entry) throw new Error('fixture');
+  const judged = makeSearch({
+    releases: [{ ...first, verdict: dualAudio, languageMatch: 'match' }, second],
+    entries: [search.entries[0] ?? entry, { ...entry, verdict: unsure }],
+  });
+  const rows = shortlistRows(judged);
+  expect(rows[0]).toMatchObject({ verdict: dualAudio, languageMatch: 'match' });
+  expect(rows[1]).toMatchObject({ verdict: unsure, languageMatch: undefined });
 });
 
 it('prefers a release that meets every requirement when there is no pick', () => {

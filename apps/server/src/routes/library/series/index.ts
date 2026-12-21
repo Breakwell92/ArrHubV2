@@ -10,8 +10,10 @@ import {
   seasonsToStore,
   seriesStatus,
 } from '@arrhub/media-series';
+import { defaultPreference } from '@arrhub/language';
 import { fail } from '../../../app/problem.js';
 import type { Registry } from '../../../registry/registry.js';
+import { readLanguageSettings } from '../../language/settings.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
 import { refreshSeasons } from './refresh.js';
@@ -73,7 +75,11 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
     const withFiles = new Set(files.flatMap((file) => file.episodeIds));
     const statusOf = title.mediaType === 'anime' ? animeStatus : seriesStatus;
     return {
-      ...libraryTitle(database, title, statusOf(title, episodes, withFiles, localDate())),
+      ...libraryTitle(
+        { database, config },
+        title,
+        statusOf(title, episodes, withFiles, localDate()),
+      ),
       seasons: database.seasons.listByTitle(title.id),
       episodes,
       files,
@@ -172,7 +178,8 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
 
       const { found, children } = await lookUp(externalIds);
       const languagePreference =
-        body.languagePreference ?? database.settings.getLanguage()?.libraryDefault;
+        body.languagePreference ??
+        defaultPreference(body.mediaType, readLanguageSettings(database));
       const monitored = body.monitored ?? true;
       // Checked again with every id TMDB knows, in one go with the writes.
       const series = database.transaction(() => {
@@ -182,7 +189,7 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
             monitored,
             ...(qualityProfileId !== undefined && { qualityProfileId }),
             ...(rootFolder !== undefined && { rootFolder }),
-            ...(languagePreference !== undefined && { languagePreference }),
+            languagePreference,
           }),
         );
         if (children) {

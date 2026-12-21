@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { PluginError } from '@arrhub/contracts';
 import { describe, expect, it, vi } from 'vitest';
@@ -267,6 +269,27 @@ describe('AniListClient', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('posts to the configured address, such as a fake on loopback', async () => {
+    const seen: string[] = [];
+    const server = createServer((request, response) => {
+      seen.push(`${request.method ?? ''} ${request.url ?? ''}`);
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{"data":{"Media":{"id":1}}}');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const url = `http://127.0.0.1:${String(port)}/graphql`;
+      const client = new AniListClient({ url, clock: fakeClock().clock });
+      await expect(client.query('media', query, { id: 1 }, schema, 60)).resolves.toEqual({
+        Media: { id: 1 },
+      });
+      expect(seen).toEqual(['POST /graphql']);
+    } finally {
+      server.close();
     }
   });
 });

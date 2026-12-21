@@ -3,6 +3,8 @@ import {
   EpisodeIdSchema,
   GrabSchema,
   IndexerIdSchema,
+  LanguageMatchSchema,
+  LanguageVerdictSchema,
   NonEmptyStringSchema,
   ReleaseIdSchema,
   ReleasePickSchema,
@@ -31,6 +33,9 @@ export const SearchReleaseSchema = ReleaseSchema.omit({
 }).extend({
   // The most the title's quality profile allows for this release, when there is a limit.
   maxSizeBytes: z.number().int().min(0).optional(),
+  // The language engine's verdict, and how it meets the title's preference, once it is judged.
+  verdict: LanguageVerdictSchema.optional(),
+  languageMatch: LanguageMatchSchema.optional(),
 });
 export type SearchRelease = z.infer<typeof SearchReleaseSchema>;
 

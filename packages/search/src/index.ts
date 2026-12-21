@@ -54,6 +54,8 @@ export {
 export type { AutomaticOutcome } from './orchestrator/orchestrator.js';
 export { rulePick, toPickRelease } from './orchestrator/pick.js';
 export type {
+  CompareInput,
+  OfferCandidate,
   PickCandidate,
   PickDecision,
   PickInput,
@@ -66,9 +68,12 @@ export type {
   DownloadPort,
   FanOut,
   FanOutOutcome,
-  NewAttention,
+  LanguageCheck,
+  LanguagePort,
   OrchestratorDeps,
   OrchestratorLog,
   OrchestratorStore,
 } from './orchestrator/ports.js';
 export { wantedTargets } from './orchestrator/wanted.js';
+export * from './language-gate/index.js';
+export * from './attention/index.js';

@@ -349,6 +349,8 @@ export class FakeQbittorrent {
         save_path: '/downloads',
         content_path: '',
         inactive_seeding_time_limit: -2,
+        ratio: 0,
+        seeding_time: 0,
         ...(this.version === '5.3.1' && {
           share_limit_action: 'Default',
           share_limits_mode: 'Default',

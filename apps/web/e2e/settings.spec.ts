@@ -6,9 +6,12 @@ const pages = [
   ['/settings/indexers', 'Indexers'],
   ['/settings/download-client', 'Download client'],
   ['/settings/quality', 'Quality and size'],
+  ['/settings/language', 'Language'],
+  ['/settings/ai', 'AI'],
   ['/settings/media-folders', 'Media folders'],
   ['/settings/import', 'Import from *arr apps'],
   ['/settings/appearance', 'Appearance'],
+  ['/settings/remote-access', 'Remote access'],
   ['/settings/system', 'System status'],
 ] as const;
 
@@ -29,9 +32,12 @@ test('lists the pages, as a list on a phone and beside the page on a desktop', a
     'Indexers',
     'Download client',
     'Quality and size',
+    'Language',
+    'AI',
     'Media folders',
     'Import from *arr',
     'Appearance',
+    'Remote access',
     'System status',
   ]);
   const firstPage = page.getByRole('heading', { level: 2, name: 'Indexers' });
@@ -45,7 +51,7 @@ test('lists the pages, as a list on a phone and beside the page on a desktop', a
       .filter({ hasText: heading.replace(' apps', '') })
       .click();
     await expect(page).toHaveURL(path);
-    await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: heading, exact: true })).toBeVisible();
     // A phone shows the page alone, with a way back.
     if (isPhone()) {
       await expect(list).toBeHidden();
@@ -113,7 +119,7 @@ test('adds an indexer and tests it', async ({ page }) => {
 test('fits the screen, with controls big enough to touch', async ({ page }) => {
   for (const [path, heading] of pages) {
     await page.goto(path);
-    await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: heading, exact: true })).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

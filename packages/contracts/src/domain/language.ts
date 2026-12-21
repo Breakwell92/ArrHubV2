@@ -22,6 +22,10 @@ export const LanguagePreferenceSchema = z.enum([
 ]);
 export type LanguagePreference = z.infer<typeof LanguagePreferenceSchema>;
 
+// How a release's languages meet the title's preference: in full, only as its fallback, or not.
+export const LanguageMatchSchema = z.enum(['match', 'fallback', 'no_match']);
+export type LanguageMatch = z.infer<typeof LanguageMatchSchema>;
+
 export const LanguageStageSchema = z.enum([
   'release_name',
   'indexer_metadata',
@@ -50,5 +54,8 @@ export const LanguageVerdictSchema = z.strictObject({
   reasons: z.array(z.string().min(1)),
   signals: z.array(LanguageSignalSchema),
   checkedAt: IsoDateTimeSchema,
+  // The AI judge was wanted, as the other stages were unsure, but an AI that is set up gave no
+  // answer. The next judgement asks the judge again, and runs no other stage. Absent when final.
+  aiPending: z.literal(true).optional(),
 });
 export type LanguageVerdict = z.infer<typeof LanguageVerdictSchema>;

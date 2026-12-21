@@ -20,7 +20,11 @@ beforeEach(() => {
   vi.spyOn(api.queue, 'list').mockResolvedValue({
     items: [
       queueItem(2, { status: 'stalled', etaSeconds: undefined, error: 'No peers' }),
-      queueItem(1, { torrentName: 'Show.S01E03.1080p.WEB-DL-GRP', seeders: 40 }),
+      queueItem(1, {
+        torrentName: 'Show.S01E03.1080p.WEB-DL-GRP',
+        seeders: 40,
+        pick: { pickedBy: 'ai', reason: 'The only WEB-DL with enough seeders' },
+      }),
     ],
     total: 2,
   });
@@ -108,6 +112,19 @@ it('shows each download as a row with its title, episode, time left and speed', 
   expect(testId(header(2), 'eta')).toBe('');
 });
 
+it('marks a download waiting for a slot in qBittorrent as queued', async () => {
+  await open();
+  await emit({
+    type: 'queue_progress',
+    items: [queueItem(3, { status: 'queued', progress: 0, downloadedBytes: 0 })],
+    removed: [],
+  });
+  expect(testId(header(3), 'status')).toBe('Queued');
+  expect(testId(header(3), 'speed')).toBe('');
+  await toggle(3);
+  expect(testId(drawer(3), 'state')).toBe('Queued');
+});
+
 it('opens a drawer under the row with the rest, one at a time', async () => {
   await open();
   expect(isOpen(1)).toBe(false);
@@ -124,6 +141,9 @@ it('opens a drawer under the row with the rest, one at a time', async () => {
   expect(testId(details, 'release')).toBe('Show.S01E03.1080p.WEB-DL-GRP');
   expect(details.textContent).toContain('WEB-DL 1080p');
   expect(details.textContent).toContain('40');
+  expect(testId(details, 'pick-reason')).toBe(
+    'Picked by the AI modelThe only WEB-DL with enough seeders',
+  );
   expect(details.querySelector('a[href^="/library/"]')?.getAttribute('href')).toBe(
     `/library/${titleId(1)}`,
   );
@@ -135,6 +155,7 @@ it('opens a drawer under the row with the rest, one at a time', async () => {
   expect(isOpen(2)).toBe(true);
   expect(isOpen(1)).toBe(false);
   expect(testId(drawer(2), 'error')).toBe('No peers');
+  expect(drawer(2).querySelector('[data-testid="pick-reason"]')).toBeNull();
 
   await toggle(2);
   expect(isOpen(2)).toBe(false);
@@ -182,6 +203,13 @@ it('shows the import and the language check once they ran', async () => {
   expect(testId(header(2), 'status')).toBe('Language check failed');
   await toggle(2);
   expect(testId(drawer(2), 'language-check')).toBe('Failed · Audio ja');
+  // A small badge in the row, and the signals behind it in the drawer.
+  const badge = header(2).querySelector('[data-testid="language-badge"]');
+  expect(badge?.getAttribute('data-kind')).toBe('original');
+  expect(badge?.getAttribute('data-match')).toBe('no_match');
+  expect(badge?.textContent).toContain('Original 95%');
+  expect(drawer(2).querySelector('[data-testid="language-why"] [data-decided]')).not.toBeNull();
+  expect(header(1).querySelector('[data-testid="language-badge"]')).toBeNull();
 
   const done = queueItem(1, { status: 'complete', progress: 1, downloadedBytes: 2_000_000_000 });
   await emit({ type: 'queue_progress', items: [done], removed: [] });

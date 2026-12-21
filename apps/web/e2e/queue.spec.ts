@@ -6,7 +6,7 @@ const download = (page: Page, name: string) =>
 
 const openQueue = async (page: Page) => {
   await page.goto('/queue');
-  await expect(page.locator('[data-download]')).toHaveCount(3);
+  await expect(page.locator('[data-download]')).toHaveCount(4);
 };
 
 const openRow = async (page: Page, name: string) => {
@@ -59,12 +59,41 @@ test('follows downloads live in compact rows, through the language check', async
   await expect(drawer).toContainText('Audio ja');
   await expect(header).toHaveAttribute('aria-expanded', 'true');
   await expect(download(page, 'Dandadan').getByTestId('status')).toHaveText('Stalled');
+  await expect(download(page, 'Flow').getByTestId('status')).toHaveText('Queued');
 
   // One drawer at a time.
   await openRow(page, 'Dandadan');
   await expect(header).toHaveAttribute('aria-expanded', 'false');
   await expect(drawer).toBeHidden();
+  // Waiting for a download slot in qBittorrent.
+  await expect((await openRow(page, 'Flow')).getByTestId('state')).toHaveText('Queued');
   expect(problems).toEqual([]);
+});
+
+test('shows a small language badge once a download is checked, and why in its drawer', async ({
+  page,
+}) => {
+  await openQueue(page);
+  const frieren = download(page, 'Frieren');
+  await expect(frieren.getByTestId('language-badge')).toHaveCount(0);
+  // The check after the download finds Japanese audio with English subtitles.
+  const badge = frieren.getByTestId('language-badge');
+  await expect(badge).toHaveAttribute('data-kind', 'subtitles', { timeout: 20_000 });
+  await expect(badge).toHaveAttribute('data-match', 'no_match');
+  await expect(badge).toContainText('Subs only 99%');
+  // Small enough to keep the row compact.
+  expect((await badge.boundingBox())?.height).toBeLessThanOrEqual(24);
+
+  const drawer = await openRow(page, 'Frieren');
+  await expect(drawer.getByTestId('pick-reason')).toContainText('Picked by you');
+  const why = drawer.getByTestId('language-why');
+  await expect(why.locator('[data-stage]')).toHaveCount(5);
+  await expect(why.locator('[data-decided]')).toHaveAttribute(
+    'data-stage',
+    'downloaded_file_check',
+  );
+  await expect(why.locator('[data-decided]')).toContainText('Post-download check');
+  await expect(why.locator('[data-stage="ai_judge"]')).toContainText('Most likely Japanese');
 });
 
 test('removes and blocklists after asking, and history says so', async ({ page }) => {

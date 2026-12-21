@@ -44,7 +44,8 @@ sizes, seeders, indexer, dates and language verdicts. Never pass metadata into i
   by the profile), `checkReleaseSize` (`checkSize`'s answer, `unknown_episodes` included),
   `checkSeeders` (at least `minSeeders`, 1 by default; no count passes, as in Radarr),
   `checkBlocklist` (same release, torrent, or name at the entry's indexer) and `checkLanguage`.
-  Language is a hook: it passes everything until the language engine fills it in phase 2.
+  Language is a hook, which the language gate below fills. Without it, every language passes.
+  A pass can carry a rank, which orders the shortlist before the score.
   `checkRelease` runs them all and lists every failure.
 - **`scoreRelease`** gives up to 100 points, in parts that `explainScore` puts in words:
 
@@ -116,6 +117,32 @@ A grab runs the VPN check first, then fetches the torrent from its indexer and s
 media type's category and the tag `grabTag(grabId)`. It records the grab, as `failed` if the client
 refuses it, and publishes a `grab` event either way.
 
+### The language gate
+
+```ts
+const pipelines = languagePipelines({ stages, store: database.releases, threshold });
+const language = new LanguageGate({ ...pipelines, settings, autoGrab });
+new SearchOrchestrator({ ...deps, language });
+```
+
+It judges each release with the language engine by the title's effective preference: its own, else
+its type's default (anime: English preferred). Under "any language" nothing is judged.
+
+- **Filter.** Only releases that pass every other filter and make the shortlist or the offers are
+  judged, with the stages below cost tier 2 (the name and the indexer). `decide` from
+  `@arrhub/language` sorts each: a sure wrong language is rejected as `language`, with the verdict
+  in words; a full match ranks first, a fallback next, and an unsure release last. The search's
+  releases carry each `verdict` and `languageMatch`.
+- **Policy.** It wraps the pick step. Under "Always ask" every pick goes to Needs attention as
+  `approval_required`. Otherwise a sure pick is grabbed with its verdict, and an unsure one is
+  judged again with every stage, including the file list (tier 2) and the AI judge (tier 3), before
+  anything is sent. That runs only once the grab's VPN check (`checkVpn`) passes, since looking
+  inside a torrent joins its swarm; when it fails, nothing is added and the item says why. Sure then, it is grabbed; still unsure, it goes to Needs attention as
+  `low_confidence`; the wrong language, the pick step chooses again without it.
+- **Held torrent.** The file list stage keeps the torrent it added for an unsure pick stopped in the
+  client (`held`). If the pick is grabbed, `downloads.takeHeld` hands it over and the grab starts it
+  with its own category and tag instead of adding it again; otherwise it is removed.
+
 ### The pick step
 
 ```ts
@@ -133,3 +160,37 @@ its place.
 Its input holds release data only: names, parsed fields, size, seeders, indexer, date, and the
 shortlist entry with its rule score parts. `toPickRelease` copies just those fields. Never add the
 title, its overview or anything else from a metadata provider: TMDB's terms forbid it.
+
+## Needs attention
+
+```ts
+import { AttentionActions, AttentionList } from '@arrhub/search';
+
+const list = new AttentionList({ store: database.attention, events });
+list.raise({ titleId, kind: 'failed_check', releaseId, message, offers: [] });
+await new AttentionActions({ list, responder }).act(itemId, { action: 'keep_anyway' });
+```
+
+Everything that waits for the user's choice instead of a guess. The orchestrator keeps its own
+`AttentionList`, as `orchestrator.attention`, and the server shares it through `app.attention`.
+
+- **`raise`** adds an item, or refreshes the open one that asks the same question: its message,
+  offers, shortlist, release, confidence and verdict are all replaced, and absent ones cleared. A
+  title has one open item of each kind, and one choice (`nothing_meets_requirements`,
+  `approval_required`, `low_confidence`, `ai_unreachable`) at a time, so a newer choice resolves the
+  older one. A failed check is one for each release. Items about the server, such as the VPN, are one of each kind. Each raise sends
+  `attention_added` with the open count; a refreshed item keeps its id.
+- **`resolve`** keeps the item as history and sends `attention_resolved` once.
+- **`list`** pages open and resolved items, newest first, with the title's name and the releases.
+- **`act`** checks the item, does the action, then resolves it. If the action fails, the item stays
+  open. The kinds allow the actions in `attentionActions` from the contracts:
+
+  | Action           | What it does                                                                                                                                                                                                                                              |
+  | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `grab`           | Grabs the item's release or one of its offers as the user's choice. The VPN check applies; the language gate doesn't.                                                                                                                                     |
+  | `search_again`   | Searches for what the title still needs. First it blocklists a release the user turned down (`low_confidence`, `approval_required`), or fails a failed check's grab, which removes and blocklists it. For the server's VPN item, it checks the VPN again. |
+  | `keep_anyway`    | Resolves the item and keeps the file.                                                                                                                                                                                                                     |
+  | `wait_for_match` | Turns on the title's "wait for a match", so it keeps searching without asking.                                                                                                                                                                            |
+  | `dismiss`        | Resolves the item.                                                                                                                                                                                                                                        |
+
+  `actions.handle(kind, action, handler)` replaces what an action does for one kind.

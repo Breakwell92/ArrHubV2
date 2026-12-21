@@ -13,6 +13,8 @@ export interface HttpSettings {
   timeoutMs?: number | undefined;
   /** The largest answer to accept, after decompression. */
   maxBytes?: number | undefined;
+  /** More headers for each request and redirect, such as a Cloudflare clearance. */
+  headersFor?: ((url: URL) => Record<string, string> | undefined) | undefined;
 }
 
 export interface HttpResponse {
@@ -32,8 +34,10 @@ export class HttpClient {
   readonly #timeoutMs: number;
   readonly #maxBytes: number;
   readonly #limiter: RateLimiter;
+  readonly #headersFor: HttpSettings['headersFor'];
 
   constructor(settings: HttpSettings = {}) {
+    this.#headersFor = settings.headersFor;
     this.#secrets = settings.secrets ?? [];
     this.#timeoutMs = settings.timeoutMs ?? 30_000;
     this.#maxBytes = settings.maxBytes ?? 10 * 1024 * 1024;
@@ -60,7 +64,7 @@ export class HttpClient {
     const secrets = [...this.#secrets, ...secretsIn(start)];
     let url = new URL(start);
     for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
-      const response = await send(url, signal);
+      const response = await send(url, signal, this.#headersFor?.(url));
       const { status, headers } = response;
       if (![301, 302, 303, 307, 308].includes(status)) {
         return { status, headers, body: await readBody(response, this.#maxBytes) };
@@ -113,9 +117,9 @@ export function decodeText({ headers, body }: HttpResponse): string {
   }
 }
 
-function send(url: URL, signal: AbortSignal): Promise<Response> {
+function send(url: URL, signal: AbortSignal, extra?: Record<string, string>): Promise<Response> {
   const target = new URL(url);
-  const headers = new Headers({ 'user-agent': 'ArrHub' });
+  const headers = new Headers({ 'user-agent': 'ArrHub', ...extra });
   // fetch refuses a URL with a username or password in it.
   if (url.username || url.password) {
     const login = `${decode(url.username)}:${decode(url.password)}`;

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PluginError } from '@arrhub/contracts';
+import { LanguageCodeSchema, PluginError } from '@arrhub/contracts';
 import type { LibraryTitle, LibraryTitleDetail, MetadataTitle, Problem } from '@arrhub/contracts';
 import { FakeMetadataProvider } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -29,6 +29,7 @@ const heat: MetadataTitle = {
   mediaType: 'film',
   title: 'Heat',
   originalTitle: 'Heat',
+  originalLanguage: LanguageCodeSchema.parse('en'),
   year: 1995,
   externalIds: { tmdb: '949', imdb: 'tt0113277' },
   alternativeTitles: [],
@@ -126,10 +127,21 @@ describe('adding a film', () => {
     });
     expect(added).toMatchObject({
       status: 201,
-      body: { title: 'Heat', status: 'missing', languagePreference: 'original_preferred' },
+      body: {
+        title: 'Heat',
+        status: 'missing',
+        originalLanguage: 'en',
+        languagePreference: 'original_preferred',
+      },
     });
     expect(added.body).not.toHaveProperty('rootFolder');
     expect(added.body).not.toHaveProperty('posterUrl');
+  });
+
+  it('takes the built-in library default, Any, before the settings are saved', async () => {
+    const { add } = await start();
+    const added = await add({ mediaType: 'film', externalIds: { tmdb: '603' } });
+    expect(added.body).toMatchObject({ languagePreference: 'any' });
   });
 
   it("uses the film's default quality profile from the settings when none is given", async () => {

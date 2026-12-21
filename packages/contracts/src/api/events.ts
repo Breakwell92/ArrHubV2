@@ -40,7 +40,8 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
     passed: z.boolean(),
     verdict: LanguageVerdictSchema,
   }),
-  // openCount is the number of unresolved items, for the nav badge.
+  // openCount is the number of unresolved items, for the nav badge. An open item that is asked
+  // again comes again with the same id, refreshed: replace it.
   z.strictObject({ type: z.literal('attention_added'), item: AttentionEntrySchema, openCount }),
   z.strictObject({
     type: z.literal('attention_resolved'),

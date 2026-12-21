@@ -1,0 +1,78 @@
+name: Language accuracy
+
+# Measures the language engine on the golden set and posts the numbers on the pull request. Fails
+# when English-audio precision drops more than 2 points below packages/language/eval/baseline.json.
+on:
+  pull_request:
+    paths:
+      - packages/language/**
+      - packages/parser/**
+      - packages/contracts/src/testing/**
+      - fixtures/releases/**
+      - .github/workflows/language-accuracy.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: language-accuracy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  accuracy:
+    name: language engine accuracy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: eval
+        # The comment is posted either way; the last step fails the job.
+        continue-on-error: true
+        run: pnpm --filter @arrhub/language eval --out "$RUNNER_TEMP/language-accuracy.md"
+      - if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/language-accuracy.md" ]; then
+            cat "$RUNNER_TEMP/language-accuracy.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # A pull request from a fork gets a read-only token, so it has only the job summary.
+      - if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v8
+        env:
+          REPORT: ${{ runner.temp }}/language-accuracy.md
+        with:
+          script: |
+            const fs = require('node:fs');
+            const marker = '<!-- arrhub-language-accuracy -->';
+            const report = fs.existsSync(process.env.REPORT)
+              ? fs.readFileSync(process.env.REPORT, 'utf8')
+              : '## Language engine accuracy\n\nThe report did not run. See the job log.\n';
+            const body = `${marker}\n${report}`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const mine = comments.find(
+              (comment) => comment.user?.type === 'Bot' && comment.body?.startsWith(marker),
+            );
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+      - if: steps.eval.outcome == 'failure'
+        run: |
+          echo "::error::The language engine accuracy check failed. See the report above."
+          exit 1

@@ -15,12 +15,16 @@ import type {
   TorrentStatus,
 } from '@arrhub/contracts';
 import { grabTag } from '@arrhub/search';
+import { queuePick } from '../queue-pick.js';
 import { isOurs } from './ports.js';
 import type { FailureDeps, FailureStore } from './ports.js';
 
 /** How long a download may go wrong before it is given up on. */
 export interface FailureTimeouts {
-  /** A torrent with no file list yet, counted from the grab. */
+  /**
+   * A torrent with no file list yet, counted from the grab, or from when it was first seen out of
+   * qBittorrent's queue if that is later.
+   */
   noMetadataMs: number;
   /** A torrent that is downloading or stalled with no new bytes. */
   noProgressMs: number;
@@ -54,7 +58,10 @@ interface Problem {
 
 interface Watch {
   bytes: number;
+  /** When it last got new bytes, or last waited. */
   since: number;
+  /** When it was first seen out of the queue. Unset while queued. */
+  activeSince?: number;
   errorSince?: number;
 }
 
@@ -112,28 +119,41 @@ export class FailureHandler {
 
   /**
    * Fails a grab whose files turned out wrong: removes its torrents with their data, blocklists
-   * the release and searches again. The language engine calls this in phase 2 for a file in the
-   * wrong language. Imported library files stay.
+   * the release and searches again. The language engine calls this for a file in the wrong
+   * language, with `keepTorrent` so the files stay until the person chooses "keep anyway" or
+   * "search again". Imported library files stay.
    */
   async failRelease(
     grabId: GrabId,
     reason: string,
-    options: CallOptions & { blocklistReason?: BlocklistReason } = {},
+    options: CallOptions & { blocklistReason?: BlocklistReason; keepTorrent?: boolean } = {},
   ): Promise<void> {
-    const { blocklistReason = 'bad_language', ...callOptions } = options;
+    const { blocklistReason = 'bad_language', keepTorrent = false, ...callOptions } = options;
     const grab = this.#deps.store.grabs.get(grabId) ?? fail('not_found', 'There is no such grab');
     const problem: Problem = { reason: blocklistReason, message: reason, history: 'blocklisted' };
-    await this.#fail(grab, problem, this.#deps.client(), callOptions);
+    await this.#fail(grab, problem, keepTorrent ? undefined : this.#deps.client(), callOptions);
   }
 
   #problemOf(grab: Grab, torrent: TorrentStatus): Problem | undefined {
     const now = this.#now;
     const key = torrent.infoHash.toLowerCase();
     let watch = this.#watch.get(key);
-    if (watch?.bytes !== torrent.downloadedBytes) {
+    if (!watch) {
       watch = { bytes: torrent.downloadedBytes, since: now };
       this.#watch.set(key, watch);
+    } else if (watch.bytes !== torrent.downloadedBytes) {
+      watch.bytes = torrent.downloadedBytes;
+      watch.since = now;
+      delete watch.errorSince;
     }
+    // Waiting for a download slot is not stalling: both clocks wait with it.
+    if (torrent.status === 'queued') {
+      watch.since = now;
+      delete watch.activeSince;
+      delete watch.errorSince;
+      return undefined;
+    }
+    watch.activeSince ??= now;
     const { noMetadataMs, noProgressMs, errorMs } = this.#timeouts;
     if (torrent.status === 'error') {
       watch.errorSince ??= now;
@@ -149,7 +169,8 @@ export class FailureHandler {
     }
     // qBittorrent reports no size until the file list arrives.
     if (torrent.sizeBytes === 0) {
-      if (now - Date.parse(grab.createdAt) < noMetadataMs) return undefined;
+      const since = Math.max(Date.parse(grab.createdAt), watch.activeSince);
+      if (now - since < noMetadataMs) return undefined;
       const message = `No file list after ${describe(noMetadataMs)}`;
       return { reason: 'no_seeds', message, history: 'download_failed' };
     }
@@ -245,6 +266,7 @@ export const queueItem = (store: FailureStore, item: DownloadItem): QueueItem =>
     titleName: store.titles.get(item.titleId)?.title ?? item.torrentName,
     downloadBytesPerSecond: 0,
     ...(record && 'result' in record && { importResult: record.result }),
+    ...queuePick(store, item),
   };
 };
 

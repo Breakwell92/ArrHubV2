@@ -6,12 +6,12 @@ import type {
   Title,
   TitleStatus,
 } from '@arrhub/contracts';
-import type { Database } from '@arrhub/db';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { z } from 'zod';
 import type { FeatureContext } from '../../app/feature.js';
 import { ProblemError } from '../../app/problem.js';
 import { imagePath } from '../images/image-address.js';
+import type { ImageSources } from '../images/image-address.js';
 
 export type AddTitle = z.output<typeof AddTitleSchema>;
 
@@ -31,13 +31,13 @@ export type LibraryKindFactory = (context: FeatureContext) => LibraryKind;
 
 /** A title as the API gives it: its status, and images served by this server. */
 export const libraryTitle = (
-  database: Database,
+  sources: ImageSources,
   title: Title,
   status: TitleStatus,
 ): LibraryTitle => {
   const { posterUrl, backdropUrl, ...rest } = title;
-  const poster = imagePath(database, posterUrl);
-  const backdrop = imagePath(database, backdropUrl);
+  const poster = imagePath(sources, posterUrl);
+  const backdrop = imagePath(sources, backdropUrl);
   return {
     ...rest,
     status,

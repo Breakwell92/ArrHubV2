@@ -12,6 +12,7 @@ import {
   ImportResultSchema,
   type LibraryTitleDetail,
   type QueueItem,
+  type ReleasePick,
   QueueItemSchema,
   type Search,
   type SearchRelease,
@@ -60,7 +61,14 @@ export const createSimulation = (state: MockState) => {
     );
   };
 
-  const grab = (title: LibraryTitleDetail, release: SearchRelease): GrabSummary => {
+  const grab = (
+    title: LibraryTitleDetail,
+    release: SearchRelease,
+    pick: Pick<ReleasePick, 'pickedBy' | 'reason'> = {
+      pickedBy: 'user',
+      reason: 'You grabbed it yourself',
+    },
+  ): GrabSummary => {
     const shared = {
       titleId: title.id,
       releaseId: release.id,
@@ -80,6 +88,7 @@ export const createSimulation = (state: MockState) => {
       progress: 0,
       downloadBytesPerSecond: 0,
       status: 'downloading',
+      pick: { pickedBy: pick.pickedBy, reason: pick.reason },
     });
     state.queue.unshift(item);
     addHistory('grabbed', item, release.releaseName);
@@ -93,6 +102,26 @@ export const createSimulation = (state: MockState) => {
     const { titleId, titleName, releaseId } = item;
     const entry = state.shortlist.entries.find((candidate) => candidate.releaseId === releaseId);
     const passed = entry?.meetsRequirements !== false;
+    // The check on the file itself decides, and is surer than anything before the download.
+    const verdict = entry?.verdict && {
+      ...entry.verdict,
+      confidence: 0.99,
+      decidingStage: 'downloaded_file_check' as const,
+      reasons: ['Read the audio and subtitle tracks of the downloaded file'],
+      signals: [
+        ...entry.verdict.signals,
+        {
+          stage: 'downloaded_file_check' as const,
+          audioLanguages: entry.verdict.audioLanguages,
+          subtitleLanguages: entry.verdict.subtitleLanguages,
+          confidence: 0.99,
+          reasons: ['Read the audio and subtitle tracks of the downloaded file'],
+          evidence: `${item.torrentName}.mkv`,
+          checkedAt: now(),
+        },
+      ],
+      checkedAt: now(),
+    };
     const file = {
       sourcePath: `/downloads/${item.torrentName}.mkv`,
       destinationPath: `/media/${titleName}/${item.torrentName}.mkv`,
@@ -105,13 +134,13 @@ export const createSimulation = (state: MockState) => {
       titleId,
       status: passed ? 'imported' : 'rejected',
       files: passed ? [file] : [],
-      verdict: entry?.verdict,
+      verdict,
       createdAt: now(),
     });
     item.status = passed ? 'imported' : 'complete';
     item.downloadBytesPerSecond = 0;
-    if (entry?.verdict) {
-      emit({ type: 'language_check', titleId, releaseId, passed, verdict: entry.verdict });
+    if (verdict) {
+      emit({ type: 'language_check', titleId, releaseId, passed, verdict });
     }
     if (passed) addHistory('imported', item, item.torrentName);
     else {
@@ -123,7 +152,7 @@ export const createSimulation = (state: MockState) => {
         kind: 'failed_check',
         releaseId,
         message: 'The file has only Japanese audio, but its name promised English.',
-        verdict: entry.verdict,
+        verdict,
         offers: [],
         releases: state.releases.filter((release) => release.id === releaseId),
         resolved: false,
@@ -187,14 +216,16 @@ export const createSimulation = (state: MockState) => {
       .sort((left, right) => right.score - left.score);
     const done = search.indexers.every(({ status }) => status !== 'searching');
     const best = entries.find((entry) => entry.meetsRequirements);
+    const ai = best && state.aiPicks.find((one) => one.releaseId === best.releaseId);
     const pick = done &&
       best && {
         id: newId('pick'),
         titleId: search.titleId,
         releaseId: best.releaseId,
         shortlistId: search.id,
-        reason: best.reasons.join('. '),
-        pickedBy: 'rules',
+        reason: ai?.reason ?? best.reasons.join('. '),
+        pickedBy: ai ? 'ai' : 'rules',
+        ...(ai && { confidence: ai.confidence }),
         createdAt: now(),
       };
     const status = done ? 'done' : 'running';
