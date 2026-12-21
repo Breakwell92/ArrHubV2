@@ -22,20 +22,23 @@ import type {
   ReleaseMatch,
   ReleasePick,
   Search,
+  SearchRelease,
   SearchScope,
   SearchTarget,
   ShortlistId,
   Title,
   TitleId,
 } from '@arrhub/contracts';
+import { AttentionList, choiceKinds, releaseIdsOf } from '../attention/list.js';
+import type { EntryDetails, NewAttention } from '../attention/list.js';
 import { defaultMinSeeders } from '../filters/filters.js';
 import { defaultProfiles } from '../quality/defaults.js';
-import { evaluate } from './evaluate.js';
+import { evaluate, runtimeOf, toSearchRelease } from './evaluate.js';
 import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import { toPickRelease } from './pick.js';
 import type { OfferCandidate, PickCandidate } from './pick.js';
 import { OrchestratorError } from './ports.js';
-import type { LanguageCheck, NewAttention, OrchestratorDeps } from './ports.js';
+import type { LanguageCheck, OrchestratorDeps } from './ports.js';
 import { wantedTargets } from './wanted.js';
 
 /** The tag on every torrent ArrHub sends, which names its grab. */
@@ -47,14 +50,6 @@ export const maxSearches = 100;
 
 // A grab with nothing in the download queue after this long is taken as lost.
 const lostGrabMs = 24 * 60 * 60_000;
-
-// While one of these is open, the user is choosing, so the title isn't searched again.
-const choiceKinds = new Set([
-  'nothing_meets_requirements',
-  'approval_required',
-  'low_confidence',
-  'ai_unreachable',
-]);
 
 export type AutomaticOutcome =
   | { outcome: 'grabbed'; grab: GrabSummary }
@@ -100,9 +95,21 @@ export class SearchOrchestrator {
   readonly #searches = new Map<string, Session>();
   readonly #running = new Set<Promise<void>>();
   readonly #closing = new AbortController();
+  readonly #attentionList: AttentionList;
 
   constructor(deps: OrchestratorDeps) {
     this.#deps = deps;
+    this.#attentionList = new AttentionList({
+      store: deps.store.attention,
+      events: deps.events,
+      titleName: (titleId) => deps.store.titles.get(titleId)?.title,
+      releases: (item) => (item.titleId ? this.releasesOf(item.titleId, releaseIdsOf(item)) : []),
+    });
+  }
+
+  /** Needs attention, as the orchestrator adds to it. */
+  get attention(): AttentionList {
+    return this.#attentionList;
   }
 
   get #now(): Date {
@@ -164,6 +171,78 @@ export class SearchOrchestrator {
         pickedBy: 'user',
       }),
     );
+  }
+
+  /**
+   * Grabs a release for a title as the user's own choice, as from Needs attention. The VPN check
+   * applies; the language gate doesn't, since the user has seen the verdict. Throws `not_found`
+   * for an unknown title or release, and `conflict` for a release of another title.
+   */
+  async grabRelease(
+    titleId: TitleId,
+    releaseId: ReleaseId,
+    options: { reason: string; shortlistId?: ShortlistId; signal?: AbortSignal | undefined },
+  ): Promise<GrabSummary> {
+    const loaded = this.#load({ titleId });
+    const release =
+      this.#deps.store.releases.get(releaseId) ?? fail('not_found', 'No such release');
+    if (release.titleId !== undefined && release.titleId !== titleId) {
+      fail('conflict', 'That release is for another title');
+    }
+    return this.#grab(loaded, release, options.signal, () =>
+      this.#deps.store.picks.create({
+        titleId,
+        releaseId,
+        ...(options.shortlistId && { shortlistId: options.shortlistId }),
+        reason: options.reason,
+        pickedBy: 'user',
+      }),
+    );
+  }
+
+  /**
+   * Searches again, in the background, for everything a title still needs, or the whole title
+   * when it needs nothing by the usual measure. Throws `not_found` for an unknown title.
+   */
+  startTitle(titleId: TitleId): void {
+    const { item } = this.#load({ titleId });
+    const today = this.#now.toISOString().slice(0, 10);
+    const wanted = wantedTargets(item, this.#deps.store.files.listByTitle(titleId), today);
+    const targets = wanted.length > 0 ? wanted : [{ titleId }];
+    const signal = this.#closing.signal;
+    this.#background(
+      (async () => {
+        for (const target of targets) {
+          signal.throwIfAborted();
+          const result = await this.automatic(target, { signal });
+          this.#deps.log?.info({ ...target, ...result }, 'search again');
+        }
+      })(),
+    );
+  }
+
+  /**
+   * Releases as Needs attention shows them, with the most the title's profile allows. Unknown ids
+   * and releases of other titles are left out.
+   */
+  releasesOf(titleId: TitleId, releaseIds: readonly ReleaseId[]): SearchRelease[] {
+    const { store } = this.#deps;
+    const title = store.titles.get(titleId);
+    if (!title) return [];
+    const item = this.#itemOf(title);
+    const profile = this.#profileOf(title);
+    return releaseIds.flatMap((id) => {
+      const release = store.releases.get(id);
+      if (!release || (release.titleId !== undefined && release.titleId !== titleId)) return [];
+      const scope = this.#scopeOfRelease(item, release);
+      return [
+        toSearchRelease(release, {
+          profile,
+          runtime: runtimeOf(item, scope),
+          languagePreference: title.languagePreference,
+        }),
+      ];
+    });
   }
 
   /** Checks the target, then searches, picks and grabs in the background. */
@@ -507,30 +586,21 @@ export class SearchOrchestrator {
     }
   }
 
-  /** Adds an item to Needs attention, or refreshes the open one of the same kind. */
+  /** Adds an item to Needs attention, or refreshes the open one that asks the same question. */
   #attention(
     title: Title,
     evaluation: Evaluation,
     input: NewAttention & { titleId: TitleId },
   ): void {
-    const { store, events } = this.#deps;
-    const open = store.attention.listOpen(title.id).find(({ kind }) => kind === input.kind);
-    if (open && input.shortlistId) {
-      const { message, offers, shortlistId } = input;
-      store.attention.update(open.id, { message, offers, shortlistId });
-      return;
-    }
-    const item = store.attention.create(input);
-    const ids = new Set(input.offers.map(({ releaseId }) => releaseId));
-    events.publish({
-      type: 'attention_added',
-      item: {
-        ...item,
-        titleName: title.title,
-        releases: evaluation.releases.filter(({ id }) => ids.has(id)),
-      },
-      openCount: store.attention.countOpen(),
-    });
+    const ids = new Set([
+      ...input.offers.map(({ releaseId }) => releaseId),
+      ...(input.releaseId ? [input.releaseId] : []),
+    ]);
+    const details: EntryDetails = {
+      titleName: title.title,
+      releases: evaluation.releases.filter(({ id }) => ids.has(id)),
+    };
+    this.#attentionList.raise(input, details);
   }
 
   /**
@@ -757,10 +827,25 @@ export class SearchOrchestrator {
     return { kind: 'title' };
   }
 
+  /** The narrowest scope a release covers: its episode, its season, or the title. */
+  #scopeOfRelease(item: LibraryItem, release: Release): SearchScope {
+    const { seasons, episodes } = release.parsed;
+    if (seasons.length === 1 && episodes.length === 1) {
+      const episode = item.episodes.find(
+        (e) => e.seasonNumber === seasons[0] && e.episodeNumber === episodes[0],
+      );
+      if (episode) return { kind: 'episode', episode };
+    }
+    if (seasons.length === 1 && seasons[0] !== undefined) {
+      return { kind: 'season', seasonNumber: seasons[0] };
+    }
+    return { kind: 'title' };
+  }
+
   /** Whether the user is choosing for a title, or a grab for it is still downloading. */
   #busy(title: Title): boolean {
     const { store } = this.#deps;
-    if (store.attention.listOpen(title.id).some(({ kind }) => choiceKinds.has(kind))) return true;
+    if (this.#attentionList.hasOpen(title.id, choiceKinds)) return true;
     const now = this.#now.getTime();
     return store.grabs.list({ titleId: title.id }).some((grab) => {
       if (grab.status !== 'pending' && grab.status !== 'sent') return false;
