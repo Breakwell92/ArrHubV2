@@ -50,4 +50,8 @@ export const formatDate = (isoDate: string): string =>
 /** The last part of a path, which is the file's name. */
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
 
-export const today = (): string => new Date().toISOString().slice(0, 10);
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** Today in the browser's time zone, as YYYY-MM-DD. */
+export const today = (now = new Date()): string =>
+  `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
