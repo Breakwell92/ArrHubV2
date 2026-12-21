@@ -75,7 +75,7 @@ it('shows a series with its seasons, episodes and files', async () => {
   expect(wrapper.text()).toContain('Season 2');
   expect(wrapper.text()).toMatch(/S02E01/);
   expect(wrapper.text()).toMatch(/Files\s*\d+ files/);
-  expect(wrapper.find('[data-testid="language-preference-slot"]').exists()).toBe(true);
+  expect(wrapper.find('[data-testid="title-language-preference"]').exists()).toBe(true);
   expect(document.title).toBe('Severance · ArrHub');
 });
 
