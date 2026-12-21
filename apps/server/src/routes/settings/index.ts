@@ -54,7 +54,10 @@ export const createSettingsFeature = ({ listFolders }: SettingsOptions = {}): Fe
     route(settingsRoutes.update).handle(({ body }) => {
       const next = applySettingsUpdate(readSettings(database), body, {
         roots: configuredMediaRoots(config),
-        profileExists: (id) => database.qualityProfiles.get(id) !== undefined,
+        profileType: (id) => {
+          const profile = database.qualityProfiles.get(id);
+          return profile && (profile.mediaType ?? null);
+        },
       });
       database.settings.set(generalSettingsKey, next);
       check();

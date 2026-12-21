@@ -38,6 +38,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import ToggleSwitch from './ToggleSwitch.vue';
 import TitleLanguagePreference from '@/features/language-preferences/TitleLanguagePreference.vue';
 import { useResource } from '@/stores/_base/resource';
+import { profilesFor } from '@/stores/quality-profiles';
 import FileList from './FileList.vue';
 import { formatBytes, formatDate, mediaTypeLabels } from './format';
 import { useLibraryOptionsStore } from './options-store';
@@ -125,7 +126,15 @@ const filesSummary = computed(() => {
   return `${String(files.length)} ${files.length === 1 ? 'file' : 'files'}, ${formatBytes(bytes)}`;
 });
 
-const profiles = computed(() => options.data?.profiles ?? []);
+// Its type's profiles, and the one it has now even if that is for another type.
+const profiles = computed(() => {
+  const all = options.data?.profiles ?? [];
+  const value = detail.value;
+  if (!value) return [];
+  const own = profilesFor(all, value.mediaType);
+  const current = all.find(({ id }) => id === value.qualityProfileId);
+  return current && !own.includes(current) ? [...own, current] : own;
+});
 const facts = computed(() => {
   const value = detail.value;
   if (!value) return [];

@@ -8,9 +8,10 @@ import { useGeneralSettingsStore } from '../_shared/general-settings-store';
 import LoadState from '../_shared/LoadState.vue';
 import { mediaTypeNames, settingsMediaTypes, type SettingsMediaType } from '../_shared/media-types';
 import { problemMessage } from '../_shared/problem';
+import { profilesFor } from '@/stores/quality-profiles';
 
 /** Which profile a new title gets for each media type. Saved as soon as it is chosen. */
-defineProps<{ profiles: QualityProfile[] }>();
+const props = defineProps<{ profiles: QualityProfile[] }>();
 
 const settings = useGeneralSettingsStore();
 settings.keepFresh();
@@ -50,7 +51,11 @@ const choose = async (mediaType: SettingsMediaType, value: unknown) => {
               @update:model-value="choose(mediaType, $event)"
             >
               <NativeSelectOption value="">None</NativeSelectOption>
-              <NativeSelectOption v-for="profile in profiles" :key="profile.id" :value="profile.id">
+              <NativeSelectOption
+                v-for="profile in profilesFor(props.profiles, mediaType)"
+                :key="profile.id"
+                :value="profile.id"
+              >
                 {{ profile.name }}
               </NativeSelectOption>
             </NativeSelect>

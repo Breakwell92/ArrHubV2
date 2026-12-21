@@ -1,6 +1,11 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import { mergePatch, problemTypes, SettingsSchema } from '@arrhub/contracts';
-import type { QualityProfileId, Settings, UpdateSettingsSchema } from '@arrhub/contracts';
+import type {
+  MediaType,
+  QualityProfileId,
+  Settings,
+  UpdateSettingsSchema,
+} from '@arrhub/contracts';
 import type { Database } from '@arrhub/db';
 import { z } from 'zod';
 import { ProblemError } from '../../app/problem.js';
@@ -79,8 +84,12 @@ export const applySettingsUpdate = (
   body: SettingsUpdate,
   {
     roots,
-    profileExists,
-  }: { roots: readonly string[]; profileExists: (id: QualityProfileId) => boolean },
+    profileType,
+  }: {
+    roots: readonly string[];
+    /** A profile's media type, null when it has none, or undefined when there is no such profile. */
+    profileType: (id: QualityProfileId) => MediaType | null | undefined;
+  },
 ): Settings => {
   const result = SettingsSchema.safeParse(mergePatch(current, body));
   if (!result.success) {
@@ -112,10 +121,16 @@ export const applySettingsUpdate = (
     }
   });
   for (const [mediaType, id] of Object.entries(next.defaultQualityProfiles)) {
-    if (!profileExists(id)) {
+    const type = profileType(id);
+    if (type === undefined) {
       errors.push({
         path: `body.defaultQualityProfiles.${mediaType}`,
         message: 'no such quality profile',
+      });
+    } else if (type !== null && type !== mediaType) {
+      errors.push({
+        path: `body.defaultQualityProfiles.${mediaType}`,
+        message: `that quality profile is for ${type}`,
       });
     }
   }

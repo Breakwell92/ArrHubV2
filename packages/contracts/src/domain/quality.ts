@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema, NonEmptyStringSchema, UniqueStringsSchema } from './common.js';
 import { QualityProfileIdSchema } from './ids.js';
+import { MediaTypeSchema } from './media.js';
 
 export const QualitySchema = z.strictObject({
   name: NonEmptyStringSchema,
@@ -56,6 +57,9 @@ export const QualityProfileSchema = z
   .strictObject({
     id: QualityProfileIdSchema,
     name: NonEmptyStringSchema,
+    // The media type it is for. Pick lists for a title show only its type's profiles, and those
+    // with no type.
+    mediaType: MediaTypeSchema.optional(),
     // Ordered worst to best.
     allowedQualities: UniqueStringsSchema.min(1),
     preferredQualities: UniqueStringsSchema.optional(),

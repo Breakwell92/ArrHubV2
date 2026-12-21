@@ -17,6 +17,7 @@ export const CreateQualityProfileSchema = z
   .omit({ id: true, createdAt: true, updatedAt: true });
 
 export const UpdateQualityProfileSchema = CreateQualityProfileSchema.extend({
+  mediaType: CreateQualityProfileSchema.shape.mediaType.unwrap().nullable(),
   preferredQualities: CreateQualityProfileSchema.shape.preferredQualities.nullable(),
   upgradeUntilQuality: NonEmptyStringSchema.nullable(),
 }).partial();

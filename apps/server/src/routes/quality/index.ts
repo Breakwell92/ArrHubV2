@@ -74,6 +74,7 @@ export default defineFeature(({ route, database }) => {
     return (
       database.qualityProfiles.update(current.id, {
         name: next.name,
+        mediaType: next.mediaType ?? null,
         allowedQualities: next.allowedQualities,
         preferredQualities: next.preferredQualities ?? null,
         sizeLimits: next.sizeLimits,

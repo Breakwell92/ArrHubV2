@@ -21,6 +21,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import ToggleSwitch from './ToggleSwitch.vue';
 import NewTitleLanguagePreference from '@/features/language-preferences/NewTitleLanguagePreference.vue';
+import { profilesFor } from '@/stores/quality-profiles';
 import { useLibraryOptionsStore } from './options-store';
 
 /**
@@ -33,7 +34,7 @@ const emit = defineEmits<{ added: [title: LibraryTitleDetail] }>();
 const options = useLibraryOptionsStore();
 options.keepFresh();
 
-const profiles = computed(() => options.data?.profiles ?? []);
+const profiles = computed(() => profilesFor(options.data?.profiles ?? [], props.result.mediaType));
 const folders = computed(() => options.foldersFor(props.result.mediaType));
 
 const qualityProfileId = shallowRef<QualityProfileId | ''>('');
@@ -50,7 +51,7 @@ watchEffect(() => {
   if (qualityProfileId.value === '') {
     // The saved default, unless that profile is gone.
     const saved = data.defaultQualityProfiles[props.result.mediaType];
-    const fallback = data.profiles.find(({ id }) => id === saved) ?? data.profiles[0];
+    const fallback = profiles.value.find(({ id }) => id === saved) ?? profiles.value[0];
     qualityProfileId.value = fallback?.id ?? '';
   }
   if (rootFolder.value === '') rootFolder.value = folders.value[0] ?? '';
