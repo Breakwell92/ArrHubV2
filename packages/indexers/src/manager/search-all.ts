@@ -36,12 +36,16 @@ export interface SearchAllResult {
 
 export const defaultSearchTimeoutMs = 60_000;
 
-/** Whether any of the indexer's categories is for the query's media type and platform. */
+/**
+ * Whether any of the indexer's categories is for the query's media type and platform, or is one of
+ * the categories it names.
+ */
 export const supports = (capabilities: IndexerCapabilities, query: IndexerQuery): boolean =>
-  capabilities.categories.some(
-    ({ mediaTypes, platforms }) =>
-      mediaTypes.includes(query.mediaType) &&
-      (query.platform === undefined || platforms.includes(query.platform)),
+  capabilities.categories.some(({ id, mediaTypes, platforms }) =>
+    query.categories !== undefined
+      ? query.categories.includes(id)
+      : mediaTypes.includes(query.mediaType) &&
+        (query.platform === undefined || platforms.includes(query.platform)),
   );
 
 /** Any failure as a `PluginError`, whose message is safe to show. */

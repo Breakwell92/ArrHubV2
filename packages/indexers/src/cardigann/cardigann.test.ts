@@ -104,10 +104,13 @@ describe('built-in definitions', () => {
     expect(knaben.GameCube).toEqual(['gamecube']);
     expect(knaben.PS4).toEqual(['ps4']);
     expect(knaben.Games).toEqual(['windows', 'macos', 'linux']);
+    expect(knaben.Other).toEqual(expect.arrayContaining(['snes', 'ps5', 'other']));
+    expect(knaben.Other).not.toContain('switch');
     const tpb = await platformsOf('thepiratebay');
     expect(tpb.PSx).toEqual(['ps1', 'ps2', 'ps3', 'ps4', 'ps5']);
     expect(tpb.PC).toEqual(['windows']);
     expect(tpb.Mac).toEqual(['macos']);
+    expect(tpb.Wii).toEqual(['wii', 'wii_u', 'gamecube', 'switch', 'switch_2']);
     expect(tpb.Android).toEqual(['other']);
     expect(Object.keys(await platformsOf('nyaasi'))).toEqual(['Software - Games']);
     // These sites have no game categories.
@@ -272,9 +275,21 @@ describe('Knaben', () => {
       search_type: '100%',
       search_field: 'title',
       query: 'Homebrew "Collection"',
-      // Console, Switch and Other.
-      categories: [7000000, 7009000, 7015000],
+      // Console and Switch. Other is for consoles without a category.
+      categories: [7000000, 7009000],
     });
+  });
+
+  it('searches the categories chosen for it, in place of those for the platform', async () => {
+    const sent = serve(page('knaben.json'));
+    await indexer('knaben').search({
+      mediaType: 'game',
+      platform: 'switch',
+      kind: 'text',
+      text: 'Homebrew',
+      categories: [7010000, 7013000],
+    });
+    expect(JSON.parse(sent[0]?.body ?? '')).toMatchObject({ categories: [7010000, 7013000] });
   });
 
   it('reads hits with their links, hashes and subcategories', async () => {
