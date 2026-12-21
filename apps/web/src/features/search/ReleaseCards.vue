@@ -31,6 +31,10 @@ const emit = defineEmits<{ grab: [row: ReleaseRow] }>();
         </span>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
           <p class="font-medium break-words">{{ row.name }}</p>
+          <p v-if="row.encoding" class="flex flex-wrap items-center gap-2" data-encoding>
+            <span class="text-base font-bold">{{ row.encoding }}</span>
+            <Badge v-if="row.lossless" class="bg-primary/14 text-brand">Lossless</Badge>
+          </p>
           <div class="flex flex-wrap gap-1.5">
             <Badge v-if="row.isTop" class="bg-primary/14 text-brand">
               <SparklesIcon data-icon="inline-start" />V2's pick

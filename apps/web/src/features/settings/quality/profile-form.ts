@@ -19,12 +19,34 @@ export interface ProfileForm {
   preferredQualities: string[] | undefined;
 }
 
+/**
+ * The qualities a profile for this type can allow. Music's are its own, named by format and
+ * bitrate; every other type, and a profile for any type, has the video ones.
+ */
+export const qualitiesFor = (qualities: Quality[], mediaType: MediaType | ''): Quality[] =>
+  qualities.filter((quality) =>
+    mediaType === 'music'
+      ? quality.mediaType === 'music'
+      : quality.mediaType === undefined || quality.mediaType === mediaType,
+  );
+
+/** The form for another type: what it allowed that the type can't have goes, or all if nothing is left. */
+export const setMediaType = (
+  form: ProfileForm,
+  mediaType: MediaType | '',
+  qualities: Quality[],
+): ProfileForm => {
+  const fits = qualitiesFor(qualities, mediaType).map(({ name }) => name);
+  const kept = form.allowedQualities.filter((name) => fits.includes(name));
+  return setAllowed({ ...form, mediaType }, kept.length > 0 ? kept : fits, qualities);
+};
+
 export const toProfileForm = (
   profile: QualityProfile | undefined,
   qualities: Quality[],
 ): ProfileForm => {
   if (!profile) {
-    const all = qualities.map(({ name }) => name);
+    const all = qualitiesFor(qualities, '').map(({ name }) => name);
     return {
       name: '',
       mediaType: '',

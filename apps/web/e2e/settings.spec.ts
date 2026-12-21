@@ -4,6 +4,7 @@ const isPhone = () => test.info().project.name === 'phone';
 
 const pages = [
   ['/settings/indexers', 'Indexers'],
+  ['/settings/game-categories', 'Game categories'],
   ['/settings/download-client', 'Download client'],
   ['/settings/quality', 'Quality and size'],
   ['/settings/language', 'Language'],
@@ -33,6 +34,7 @@ test('lists the pages, as a list on a phone and beside the page on a desktop', a
   const list = page.getByRole('navigation', { name: 'Settings' });
   await expect(list.getByRole('link')).toHaveText([
     'Indexers',
+    'Game categories',
     'Download client',
     'Quality and size',
     'Language',

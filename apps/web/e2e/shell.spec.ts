@@ -3,6 +3,8 @@ import { expect, type Page, test } from '@playwright/test';
 const screens = [
   ['/films', 'Films'],
   ['/tv', 'TV shows'],
+  ['/music', 'Music'],
+  ['/games', 'Games'],
   ['/discover', 'Discover'],
   ['/search', 'Search'],
   ['/queue', 'Queue'],
