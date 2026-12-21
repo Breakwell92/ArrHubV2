@@ -11,6 +11,7 @@ import {
   entry,
   failedCheck,
   lowConfidence,
+  mediaFolderMissing,
   nothingMeets,
   releaseId,
   vpnFailed,
@@ -190,4 +191,17 @@ it('says when nothing needs a choice', async () => {
   vi.spyOn(api.attention, 'list').mockResolvedValue({ items: [], total: 0 });
   await open();
   expect(document.body.textContent).toContain('Nothing needs you');
+});
+
+it('links a missing library folder to the media folder settings', async () => {
+  vi.mocked(api.attention.list).mockResolvedValue({ items: [mediaFolderMissing], total: 1 });
+  await open();
+  const missing = card(mediaFolderMissing.id);
+  expect(missing?.querySelector('[data-testid="heading"]')?.textContent.trim()).toBe(
+    'A library folder is missing',
+  );
+  const link = missing?.querySelector<HTMLAnchorElement>('a[data-action="settings"]');
+  expect(link?.textContent.trim()).toBe('Choose folders');
+  expect(link?.getAttribute('href')).toBe('/settings/media-folders');
+  expect(button(missing, 'Dismiss')).toBeDefined();
 });

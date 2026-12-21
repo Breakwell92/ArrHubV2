@@ -483,7 +483,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LibraryTitleDetail"
+                  "$ref": "#/components/schemas/AddedTitle"
                 }
               }
             }
@@ -7348,6 +7348,128 @@
         ],
         "additionalProperties": false
       },
+      "AddedTitle": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TitleId"
+          },
+          "mediaType": {
+            "$ref": "#/components/schemas/MediaType"
+          },
+          "title": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "sortTitle": {
+            "type": "string",
+            "minLength": 1
+          },
+          "originalTitle": {
+            "type": "string",
+            "minLength": 1
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 9999
+          },
+          "releaseDate": {
+            "$ref": "#/components/schemas/IsoDate"
+          },
+          "runtimeMinutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "originalLanguage": {
+            "$ref": "#/components/schemas/LanguageCode"
+          },
+          "alternativeTitles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "overview": {
+            "type": "string"
+          },
+          "posterUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "backdropUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "externalIds": {
+            "$ref": "#/components/schemas/ExternalIds"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "waitForMatch": {
+            "type": "boolean"
+          },
+          "rootFolder": {
+            "type": "string",
+            "minLength": 1
+          },
+          "qualityProfileId": {
+            "$ref": "#/components/schemas/QualityProfileId"
+          },
+          "languagePreference": {
+            "$ref": "#/components/schemas/LanguagePreference"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TitleStatus"
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Season"
+            }
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Episode"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFile"
+            }
+          },
+          "warning": {
+            "type": "string",
+            "enum": [
+              "no_media_folder"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "mediaType",
+          "title",
+          "alternativeTitles",
+          "externalIds",
+          "monitored",
+          "waitForMatch",
+          "createdAt",
+          "updatedAt",
+          "status",
+          "seasons",
+          "episodes",
+          "files"
+        ],
+        "additionalProperties": false
+      },
       "AiConfig": {
         "type": "object",
         "properties": {
@@ -7907,7 +8029,8 @@
           "vpn_check_failed",
           "indexer_failing",
           "disk_space_low",
-          "library_mismatch"
+          "library_mismatch",
+          "media_folder_missing"
         ]
       },
       "BackupInfo": {

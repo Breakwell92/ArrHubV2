@@ -20,9 +20,24 @@ It is a separate install. It listens on port 4848, keeps its data in `/var/lib/a
 4. Open `http://<server>:4848`.
 5. To reach it from anywhere, with https so the phone app installs, see [tailscale.md](tailscale.md).
 
-`--media` names a folder ArrHub may read and write media in. Use test folders, not your real library, while this is a test install. The service runs as the user `arrhub`, so that user needs write access to them. If a group already owns them, add `--group <name>`. Other options: `--port`, and `--protect <folder>` for another folder the service must never see, such as a Docker app's config folder. `./install.sh --help` lists them.
+`--media` names a folder ArrHub may read and write media in. Use test folders, not your real library, while this is a test install. The service runs as the user `arrhub`, so that user needs write access to them. If a group already owns them, add `--group <name>`.
+
+The installer checks that `arrhub` can write to each `--media` folder. A folder it can't write to that is empty, such as one just made with `sudo mkdir`, is given to `arrhub`: that folder only, not what is inside. A folder that already holds files is never changed, as it may be another app's library. The install stops instead, and says which `--group` to add or that the folder's permissions need fixing. If an import still fails with "ArrHub can't write to ...", fix that folder's permissions the same way. Other options: `--port`, and `--protect <folder>` for another folder the service must never see, such as a Docker app's config folder. `./install.sh --help` lists them.
 
 Run `install.sh` again to change the options. Give every option again each time. It keeps the data.
+
+### Library folders
+
+`--media` only says where ArrHub may write. Each media type also needs a library folder, the one its downloads are imported into. They are under **Settings > Media folders**, and each must be inside a `--media` folder.
+
+When film, series or anime has no library folder, ArrHub looks for one each time it starts, and saves what it finds:
+
+- A `--media` folder whose own name says the type, such as `--media /srv/media/movies`.
+- Otherwise a folder directly inside a `--media` folder, such as `/srv/media/Movies` for `--media /srv/media`. It looks one level down and nowhere else.
+
+The names it knows, in any case: `Films`, `Movies`, `Film` or `Movie` for film; `TV`, `Series`, `Shows` or `TV Shows` for series; `Anime` for anime. If two folders could be the same type, it chooses neither. The log says what it chose and what it left.
+
+A type that still has no folder shows in **Needs attention** until you choose one in **Settings > Media folders**. Until then its titles can be added, but their downloads are not imported. A folder you save is never replaced, so change it there too.
 
 ## What goes where
 

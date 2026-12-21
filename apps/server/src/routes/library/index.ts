@@ -95,16 +95,23 @@ export default defineFeature((context) => {
     return kindOf(title.mediaType).detail(title);
   });
 
-  // Without a profile, the media type's default from the settings, if it still exists.
-  route(libraryRoutes.add).handle(({ body }) => {
-    const fallback = readSettings(database).defaultQualityProfiles[body.mediaType];
+  // Without a profile, the media type's default from the settings, if it still exists. Without a
+  // root folder or a media folder for its type, the title is still added, with a warning, as
+  // nothing can be imported for it until a folder is chosen.
+  route(libraryRoutes.add).handle(async ({ body }) => {
+    const settings = readSettings(database);
+    const fallback = settings.defaultQualityProfiles[body.mediaType];
     const qualityProfileId =
       body.qualityProfileId ??
       (fallback && database.qualityProfiles.get(fallback) ? fallback : undefined);
-    return kindOf(body.mediaType).add({
+    const added = await kindOf(body.mediaType).add({
       ...body,
       ...(qualityProfileId !== undefined && { qualityProfileId }),
     });
+    const noFolder =
+      added.rootFolder === undefined &&
+      !settings.mediaFolders.some(({ mediaType }) => mediaType === body.mediaType);
+    return noFolder ? { ...added, warning: 'no_media_folder' as const } : added;
   });
 
   route(libraryRoutes.update).handle(({ params, body }) => {

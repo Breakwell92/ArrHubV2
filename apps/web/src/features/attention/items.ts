@@ -28,7 +28,18 @@ export const kindDetails: Record<AttentionKind, { label: string; tone: Tone }> =
   indexer_failing: { label: 'An indexer is failing', tone: 'destructive' },
   disk_space_low: { label: 'Disk space is low', tone: 'warning' },
   library_mismatch: { label: 'A library file is the wrong language', tone: 'destructive' },
+  media_folder_missing: { label: 'A library folder is missing', tone: 'warning' },
 };
+
+/** Where in the app an item is answered, for kinds the server can't answer with an action. */
+const settingsLinks: Partial<Record<AttentionKind, { to: string; label: string }>> = {
+  media_folder_missing: { to: '/settings/media-folders', label: 'Choose folders' },
+};
+
+/** The link to the settings that answer the item, shown as its likely answer. */
+export const settingsLinkOf = (
+  item: Pick<AttentionEntry, 'kind'>,
+): { to: string; label: string } | undefined => settingsLinks[item.kind];
 
 /** Kinds that offer several releases, each with its own Grab button. */
 const offersToPick: ReadonlySet<AttentionKind> = new Set([
@@ -72,7 +83,7 @@ export const releaseOf = (item: AttentionEntry): ReleaseId | undefined =>
  * The buttons under an item, from what its kind allows, the likely answer first. A grab from several
  * offers sits on each offer instead. "Search again" checks the VPN again for an item about the
  * server, or tests a failing indexer, and an item that allows only "dismiss" makes it the likely
- * answer.
+ * answer, unless a link to the settings is.
  */
 export const cardActions = (item: AttentionEntry): CardAction[] => {
   const allowed = attentionActions[item.kind];
@@ -96,7 +107,8 @@ export const cardActions = (item: AttentionEntry): CardAction[] => {
           : undefined;
     const label = own ?? (name === 'search_again' && recheck ? 'Check again' : labels[name]);
     const primary =
-      (name === 'search_again' && recheck) || (name === 'dismiss' && allowed.length === 1);
+      (name === 'search_again' && recheck) ||
+      (name === 'dismiss' && allowed.length === 1 && settingsLinkOf(item) === undefined);
     return [{ name, action: { action: name }, label, primary }];
   });
   return [...actions.filter((one) => one.primary), ...actions.filter((one) => !one.primary)];

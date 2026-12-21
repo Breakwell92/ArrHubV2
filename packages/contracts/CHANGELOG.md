@@ -41,6 +41,11 @@ All notable changes to `@arrhub/contracts` are documented here.
 - `backup`: list backups, back up now, restore one, and the schedule's folder, interval and how many
   to keep. A passphrase is only ever in a request body; the overview says whether one is held for
   the session. Additive (DEV-384).
+- `media_folder_missing`: a Needs attention item about the server, raised while a film, series or
+  anime has no media folder in the settings, and resolved once one is saved. It allows only
+  `dismiss`; clients link to the media folder settings. `library.add` answers with `AddedTitle`,
+  whose optional `warning: 'no_media_folder'` says the title has no folder to import into yet.
+  Additive (DEV-416).
 
 ## Rules
 

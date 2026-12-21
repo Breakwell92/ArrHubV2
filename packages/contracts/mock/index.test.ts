@@ -127,6 +127,26 @@ describe('the mock', () => {
     ]);
   });
 
+  it('warns when a title has no media folder, and resolves that once each type has one', async () => {
+    const { results } = await client.metadata.search({ query: { query: 'arrival' } });
+    const [arrival] = results;
+    if (!arrival) throw new Error('no result');
+    const { mediaFolders } = await client.settings.get();
+    await client.settings.update({
+      body: { mediaFolders: mediaFolders.filter(({ mediaType }) => mediaType !== 'film') },
+    });
+    const body = { mediaType: arrival.mediaType, externalIds: arrival.externalIds };
+    const added = await client.library.add({ body });
+    expect(added.warning).toBe('no_media_folder');
+    expect(added.rootFolder).toBeUndefined();
+
+    const missing = () =>
+      client.attention.list({ query: { resolved: false, kind: ['media_folder_missing'] } });
+    expect((await missing()).total).toBe(1);
+    await client.settings.update({ body: { mediaFolders } });
+    expect((await missing()).total).toBe(0);
+  });
+
   it('filters, sorts and pages', async () => {
     const list = await client.library.list({
       query: { mediaType: ['film', 'anime'], sort: '-year', pageSize: 2 },
@@ -152,6 +172,7 @@ describe('the mock', () => {
       qualityProfileId: id('profile', 1),
       status: 'wanted',
     });
+    expect(added.warning).toBeUndefined();
     expect(await problemOf(client.library.add({ body }))).toMatchObject({
       status: 409,
       type: 'urn:arrhub:problem:already-in-library',
@@ -293,6 +314,7 @@ describe('the mock', () => {
         'indexer_failing',
         'disk_space_low',
         'library_mismatch',
+        'media_folder_missing',
       ]),
     );
     const of = (kind: string) => open.items.find((item) => item.kind === kind);
@@ -435,7 +457,7 @@ describe('the mock', () => {
     stop();
     for (const event of events) ServerEventSchema.parse(event);
     const added = events.find((event) => event.type === 'attention_added');
-    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 10 });
+    expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 11 });
   });
 
   it('replays missed events, or asks for a resync when it cannot', async () => {

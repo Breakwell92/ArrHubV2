@@ -37,6 +37,8 @@ export const attentionActions: Readonly<
   // "Search again" looks for a replacement, which the importer swaps in by its usual rules.
   // "Keep anyway" keeps the file, and the library scan stops asking about it.
   library_mismatch: ['search_again', 'keep_anyway', 'dismiss'],
+  // Answered by saving a folder in the settings, which resolves it. Clients link there.
+  media_folder_missing: ['dismiss'],
 };
 
 /** `releases` holds the details of `releaseId` and every offer. */
