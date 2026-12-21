@@ -1,5 +1,12 @@
 import { MetadataTitleSchema } from '@arrhub/contracts';
-import type { GamePlatform, MetadataTitle } from '@arrhub/contracts';
+import type {
+  GameDatePrecision,
+  GamePlatform,
+  GameRegion,
+  MetadataGamePlatform,
+  MetadataGameRelease,
+  MetadataTitle,
+} from '@arrhub/contracts';
 import type { IgdbGameAnswer, IgdbPlatformAnswer, IgdbReleaseDateAnswer } from './schemas.js';
 
 /** Where IGDB's images are. Tests give a fake's. */
@@ -47,7 +54,7 @@ const platformIds: Readonly<Record<number, GamePlatform>> = {
 /** ArrHub's name for an IGDB platform id. */
 export const platformOf = (igdbId: number): GamePlatform => platformIds[igdbId] ?? 'other';
 
-/** The regions IGDB dates releases in. */
+/** The regions IGDB dates releases in, in the order of its deprecated `region` numbers. */
 export const igdbRegions = [
   'europe',
   'north_america',
@@ -59,41 +66,14 @@ export const igdbRegions = [
   'worldwide',
   'korea',
   'brazil',
-] as const;
-export type IgdbRegion = (typeof igdbRegions)[number] | 'other';
-
-/** How exact a release date is. A quarter or a year is all IGDB knows of some. */
-export type IgdbDatePrecision = 'day' | 'month' | 'quarter' | 'year' | 'unknown';
-
-/** A platform a game came out on, with IGDB's name for it. */
-export interface IgdbPlatform {
-  igdbId: string;
-  /** ArrHub's platform, or `other`. */
-  platform: GamePlatform;
-  name?: string;
-  abbreviation?: string;
-}
-
-/** When a game came out, or comes out, on one platform in one region. */
-export interface IgdbReleaseDate {
-  platform?: IgdbPlatform;
-  region: IgdbRegion;
-  precision: IgdbDatePrecision;
-  /** The day, only when IGDB knows it to the day. */
-  date?: string;
-  year?: number;
-  /** Only when IGDB knows it to the month or the day. */
-  month?: number;
-  /** IGDB's own words for it, such as `Q3 2026` or `TBD`. */
-  human?: string;
-}
+] as const satisfies readonly GameRegion[];
 
 const regionNames: ReadonlySet<string> = new Set(igdbRegions);
 
 /** The deprecated `region` number is 1 to 10, in the order of `igdbRegions`. */
-const regionOf = (answer: IgdbReleaseDateAnswer): IgdbRegion => {
+const regionOf = (answer: IgdbReleaseDateAnswer): GameRegion => {
   const name = answer.release_region?.region;
-  if (name !== undefined) return regionNames.has(name) ? (name as IgdbRegion) : 'other';
+  if (name !== undefined) return regionNames.has(name) ? (name as GameRegion) : 'other';
   const number = answer.region;
   return number !== undefined ? (igdbRegions[number - 1] ?? 'other') : 'other';
 };
@@ -110,10 +90,12 @@ const categoryFormats = [
   'TBD',
 ];
 
-const precisionOf = (answer: IgdbReleaseDateAnswer): IgdbDatePrecision => {
-  const format =
-    answer.date_format?.format ??
-    (answer.category !== undefined ? categoryFormats[answer.category] : undefined);
+const formatOf = (answer: IgdbReleaseDateAnswer): string | undefined =>
+  answer.date_format?.format ??
+  (answer.category !== undefined ? categoryFormats[answer.category] : undefined);
+
+const precisionOf = (answer: IgdbReleaseDateAnswer): GameDatePrecision => {
+  const format = formatOf(answer);
   if (format === undefined) return answer.date !== undefined ? 'day' : 'unknown';
   if (format === 'YYYYMMMMDD') return 'day';
   if (format === 'YYYYMMMM') return 'month';
@@ -122,19 +104,25 @@ const precisionOf = (answer: IgdbReleaseDateAnswer): IgdbDatePrecision => {
   return 'unknown';
 };
 
+/** 1 to 4 for a date IGDB knows only to the quarter. */
+const quarterOf = (answer: IgdbReleaseDateAnswer): number | undefined => {
+  const quarter = /^YYYYQ([1-4])$/.exec(formatOf(answer) ?? '')?.[1];
+  return quarter !== undefined ? Number(quarter) : undefined;
+};
+
 /** The day in UTC. IGDB's dates are midnight UTC. */
 const isoDate = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
 const utcYear = (seconds: number) => new Date(seconds * 1000).getUTCFullYear();
 const utcMonth = (seconds: number) => new Date(seconds * 1000).getUTCMonth() + 1;
 
-export const platformOfAnswer = (answer: IgdbPlatformAnswer): IgdbPlatform => ({
-  igdbId: String(answer.id),
+export const platformOfAnswer = (answer: IgdbPlatformAnswer): MetadataGamePlatform => ({
+  providerId: String(answer.id),
   platform: platformOf(answer.id),
   ...(answer.name !== undefined && { name: answer.name }),
   ...(answer.abbreviation !== undefined && { abbreviation: answer.abbreviation }),
 });
 
-export const releaseDateOf = (answer: IgdbReleaseDateAnswer): IgdbReleaseDate => {
+export const releaseDateOf = (answer: IgdbReleaseDateAnswer): MetadataGameRelease => {
   const precision = precisionOf(answer);
   const { date } = answer;
   const known = precision !== 'unknown';
@@ -143,6 +131,7 @@ export const releaseDateOf = (answer: IgdbReleaseDateAnswer): IgdbReleaseDate =>
     precision === 'day' || precision === 'month'
       ? (answer.m ?? (date !== undefined ? utcMonth(date) : undefined))
       : undefined;
+  const quarter = precision === 'quarter' ? quarterOf(answer) : undefined;
   return {
     ...(answer.platform && { platform: platformOfAnswer(answer.platform) }),
     region: regionOf(answer),
@@ -150,13 +139,14 @@ export const releaseDateOf = (answer: IgdbReleaseDateAnswer): IgdbReleaseDate =>
     ...(precision === 'day' && date !== undefined && { date: isoDate(date) }),
     ...(known && year !== undefined && { year }),
     ...(month !== undefined && { month }),
+    ...(quarter !== undefined && { quarter }),
     ...(answer.human !== undefined && { human: answer.human }),
   };
 };
 
 /** Earliest first, with dates IGDB doesn't know last. Then by platform and region. */
-const byWhen = (left: IgdbReleaseDate, right: IgdbReleaseDate) => {
-  const when = (value: IgdbReleaseDate) =>
+const byWhen = (left: MetadataGameRelease, right: MetadataGameRelease) => {
+  const when = (value: MetadataGameRelease) =>
     value.date ??
     (value.year !== undefined
       ? `${String(value.year)}-${String(value.month ?? 13).padStart(2, '0')}`
@@ -170,10 +160,10 @@ const byWhen = (left: IgdbReleaseDate, right: IgdbReleaseDate) => {
   );
 };
 
-export const releaseDatesOf = (game: IgdbGameAnswer): IgdbReleaseDate[] =>
+export const releaseDatesOf = (game: IgdbGameAnswer): MetadataGameRelease[] =>
   (game.release_dates ?? []).map(releaseDateOf).sort(byWhen);
 
-export const platformsOf = (game: IgdbGameAnswer): IgdbPlatform[] =>
+export const platformsOf = (game: IgdbGameAnswer): MetadataGamePlatform[] =>
   (game.platforms ?? []).map(platformOfAnswer);
 
 export const coverUrl = (imageId: string, imageUrl = defaultImageUrl): string | undefined =>

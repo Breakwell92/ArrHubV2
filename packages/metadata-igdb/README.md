@@ -14,14 +14,14 @@ It answers for `game` only, by IGDB id.
 
 - **search** asks `/games` with `search "…"`, leaving out editions (`version_parent = null`) and games with IGDB's adult theme. A year limits it to games first released that year, in UTC. Quotes and backslashes are taken out of the text, so it can't end the Apicalypse string.
 - **get** gives the game as a `MetadataTitle`: name, first release date, summary, alternative names and the cover at `t_cover_big` (264 × 374).
-- **game** gives the same title, plus the platforms the game is on and its release dates per platform and region, earliest first. `MetadataTitle` has no place for these, so they are this package's own types for now (see below). Each platform has IGDB's id and name and ArrHub's `GamePlatform`, or `other` for one ArrHub doesn't list. Each release date says how exact it is: a day, month, quarter, year, or unknown (IGDB's TBD).
+- **game** gives the same title, plus the platforms the game is on and its release dates per platform and region, earliest first, as a `MetadataGame` from `@arrhub/contracts` (the provider is a `MetadataGameDescriber`). Each platform has IGDB's id and name and ArrHub's `GamePlatform`, or `other` for one ArrHub doesn't list. Each release date says how exact it is: a day, month, quarter, year, or unknown (IGDB's TBD), with the quarter's number for a quarter.
 - **getChildren** and **discover** answer nothing: games have no episodes or tracks, and IGDB has no Discover rows yet.
 
 One request answers both `get` and `game`: platforms, release dates and the cover are expanded in it, and the answer is cached once.
 
-## Platforms and release dates are not in the contract
+## Platforms and release dates
 
-`MetadataProvider` can express a game as a title, but not its platforms or its release dates per platform and region. Rather than change `@arrhub/contracts` inside this ticket, `IgdbGame`, `IgdbPlatform` and `IgdbReleaseDate` live here. Something that needs them, such as the games media module, should move them to a Contract ticket first.
+They are in the contract (DEV-428): a games module checks `canDescribeGames(provider)` and calls `provider.game(ref)`, without importing this package. IGDB's regions map one to one onto `GameRegion`, and a region IGDB adds later is `other`.
 
 ## The keys
 

@@ -4,6 +4,8 @@ import type {
   DiscoverRow,
   MediaType,
   MetadataChildren,
+  MetadataGame,
+  MetadataGameDescriber,
   MetadataProvider,
   MetadataRef,
   MetadataTitle,
@@ -11,7 +13,6 @@ import type {
 import { IgdbClient } from './client.js';
 import type { IgdbClientOptions } from './client.js';
 import { defaultImageUrl, gameTitle, gameTitles, platformsOf, releaseDatesOf } from './map.js';
-import type { IgdbPlatform, IgdbReleaseDate } from './map.js';
 import { GamesSchema } from './schemas.js';
 import type { IgdbGameAnswer } from './schemas.js';
 
@@ -49,14 +50,6 @@ const gameFields = [
   'release_dates.platform.abbreviation',
 ].join(',');
 
-/** A game, with the platforms it is on and when it came out on each, in each region. */
-export interface IgdbGame {
-  title: MetadataTitle;
-  platforms: IgdbPlatform[];
-  /** Earliest first. Dates IGDB doesn't know yet come last. */
-  releaseDates: IgdbReleaseDate[];
-}
-
 /**
  * A search text as an Apicalypse string. Quotes and backslashes would end or escape it, and
  * nothing a person searches for needs them.
@@ -86,9 +79,9 @@ export interface IgdbOptions extends IgdbClientOptions {
 /**
  * Games from IGDB, which signs in through Twitch. It answers for `game` only, by IGDB id. Games have
  * no children and no Discover rows yet. `game` adds platforms and release dates per platform and
- * region, which `MetadataTitle` has no place for.
+ * region, as `MetadataGameDescriber` asks.
  */
-export class IgdbMetadataProvider implements MetadataProvider {
+export class IgdbMetadataProvider implements MetadataProvider, MetadataGameDescriber {
   readonly id = 'igdb';
   readonly #client: IgdbClient;
   readonly #imageUrl: string;
@@ -136,7 +129,7 @@ export class IgdbMetadataProvider implements MetadataProvider {
   }
 
   /** A game by IGDB id, with its platforms and release dates. Nothing when IGDB has no such game. */
-  async game(ref: MetadataRef, options?: CallOptions): Promise<IgdbGame | undefined> {
+  async game(ref: MetadataRef, options?: CallOptions): Promise<MetadataGame | undefined> {
     const id = igdbId(ref);
     if (id === undefined) return undefined;
     const body = `fields ${gameFields}; where id = ${id}; limit 1;`;

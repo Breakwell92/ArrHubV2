@@ -107,3 +107,11 @@ All notable changes to `@arrhub/contracts` are documented here.
   failed with the reason. 409 when the import hasn't failed or the download hasn't finished, 502
   when qBittorrent didn't answer. The mock has a download whose import failed, for Andor
   (DEV-415). Additive only.
+- Games' platforms and release dates: `MetadataGame` is a game's `MetadataTitle` with its platforms
+  (`MetadataGamePlatform`: ArrHub's `GamePlatform` with the provider's id, name and abbreviation)
+  and its release dates per platform and region (`MetadataGameRelease`: a `GameRegion` and a
+  `GameDatePrecision` of day, month, quarter, year or unknown, with only the parts that precision
+  knows). A provider of games implements `MetadataGameDescriber.game(ref)`, found with
+  `canDescribeGames`, as details are with `MetadataDescriber`; `MetadataTitle` and the REST API are
+  unchanged. `FakeMetadataProvider` answers `game` from seeded `platforms` and `releaseDates`.
+  Additive (DEV-428).

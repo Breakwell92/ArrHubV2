@@ -38,6 +38,14 @@ describe('releaseDateOf', () => {
     });
   });
 
+  it('gives the quarter of a date known only to the quarter, from either field', () => {
+    const date = 1782864000; // 1 July 2026
+    expect(
+      releaseDateOf({ id: 1, date, region: 9, date_format: { id: 6, format: 'YYYYQ3' } }),
+    ).toEqual({ region: 'korea', precision: 'quarter', year: 2026, quarter: 3 });
+    expect(releaseDateOf({ id: 1, date, region: 9, category: 6 })).toMatchObject({ quarter: 4 });
+  });
+
   it('takes a date with no format as a day, and no date as unknown', () => {
     expect(releaseDateOf({ id: 1, date: 1431993600 })).toMatchObject({
       precision: 'day',
