@@ -22,6 +22,11 @@ const knownImages: readonly { host: string; path: RegExp }[] = [
     // Covers and banners, and the photos of characters and staff.
     path: /^\/file\/anilistcdn\/(?:media\/anime\/(?:cover\/(?:extraLarge|large|medium|small)|banner)|(?:character|staff)\/(?:large|medium))\/[\w-]+\.(?:jpe?g|png|webp)$/i,
   },
+  {
+    host: 'images.igdb.com',
+    // Game covers and screenshots, in IGDB's named sizes.
+    path: /^\/igdb\/image\/upload\/t_[a-z_0-9]+\/[\w-]+\.(?:jpe?g|png|webp)$/i,
+  },
 ];
 
 /**
