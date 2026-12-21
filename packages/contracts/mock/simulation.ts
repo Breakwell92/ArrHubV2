@@ -236,6 +236,26 @@ export const createSimulation = (state: MockState) => {
     emit({ type: 'search_progress', searchId: search.id });
   };
 
+  /** One copy at a time, a tenth a tick, as the server converts one at a time. */
+  const moveCopies = () => {
+    const copy =
+      state.copies.find(({ status }) => status === 'converting') ??
+      state.copies.findLast(({ status }) => status === 'queued');
+    if (!copy) return;
+    copy.status = 'converting';
+    copy.progress = Math.min(1, Math.round((copy.progress + 0.1) * 10) / 10);
+    if (copy.progress === 1) {
+      const keepMs = state.copySettings.keepDays * 86_400_000;
+      Object.assign(copy, {
+        status: 'ready',
+        sizeBytes: copy.estimatedSizeBytes,
+        expiresAt: new Date(Date.now() + keepMs).toISOString(),
+      });
+    }
+    const { fileId, id: copyId, status, progress } = copy;
+    emit({ type: 'copy_progress', fileId, copyId, status, progress });
+  };
+
   return {
     emit,
     newId,
@@ -300,6 +320,7 @@ export const createSimulation = (state: MockState) => {
       ticks += 1;
       for (const search of state.searches) moveSearch(search);
       moveQueue();
+      moveCopies();
       if (ticks % 15 === 0) {
         send(eventStreamHeartbeat);
         emit({ type: 'disk_space', disks: state.disks });

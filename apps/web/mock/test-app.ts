@@ -43,7 +43,12 @@ export const useTestApp = () => {
     return { wrapper, router };
   };
 
-  return { server, open };
+  /** Moves the mock's simulation on a step, such as a copy's progress. */
+  const tick = () => {
+    mock?.tick();
+  };
+
+  return { server, open, tick };
 };
 
 /** Waits until something is there, for answers that take a few turns. */

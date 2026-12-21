@@ -4,13 +4,16 @@ import { DownloadIcon } from '@lucide/vue';
 import { Button, type ButtonVariants } from '@/components/ui/button';
 import { isExpired, saveFile } from './links';
 
+/** What saving needs: a file's links, or a ready smaller copy's. */
+type SavableLinks = Pick<FileLinks, 'downloadUrl' | 'fileName' | 'expiresAt'>;
+
 /**
  * A real `<a download>`, so the browser's download manager takes the file. Links that have run
  * out are asked for again first, with `renew`.
  */
 const props = defineProps<{
-  links: FileLinks;
-  renew: () => Promise<FileLinks | undefined>;
+  links: SavableLinks;
+  renew: () => Promise<SavableLinks | undefined>;
   label?: string;
   variant?: ButtonVariants['variant'];
   size?: ButtonVariants['size'];
