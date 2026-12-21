@@ -32,6 +32,9 @@ jobs:
       - run: pnpm -w build
       - run: pnpm -w typecheck
       - run: pnpm -w lint
+        env:
+          # Typed linting of the whole repo needs more than Node's default heap.
+          NODE_OPTIONS: --max-old-space-size=6144
       - run: pnpm -w test
 
   e2e:
