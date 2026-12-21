@@ -1,4 +1,6 @@
 import {
+  type ChatEvent,
+  ChatEventSchema,
   type LibraryTitle,
   type Route,
   routes,
@@ -9,6 +11,7 @@ import {
 import { ApiError, createClient } from '@arrhub/contracts/client';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { createMockApi, type MockApi } from './index.js';
 import { id } from './seed.js';
 
@@ -42,6 +45,37 @@ const problemOf = async (call: Promise<unknown>) => {
 
 const frieren = id('title', 7);
 
+/** Sends a chat message and reads the whole stream. `onEvent` can answer as events come. */
+const chat = async (
+  message: string,
+  conversationId?: string,
+  onEvent: (event: ChatEvent) => void = () => undefined,
+) => {
+  const response = await fetch(`${baseUrl}${routes.chat.send.path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, ...(conversationId && { conversationId }) }),
+  });
+  expect(response.headers.get('content-type')).toBe('text/event-stream');
+  const events: ChatEvent[] = [];
+  const reader = response.body?.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const read = await reader?.read();
+    if (!read || read.done) break;
+    buffer += decoder.decode(read.value as Uint8Array, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop() ?? '';
+    for (const part of parts) {
+      const event = ChatEventSchema.parse(JSON.parse(part.replace(/^data: /, '')));
+      events.push(event);
+      onEvent(event);
+    }
+  }
+  return events;
+};
+
 describe('the mock', () => {
   // A response that breaks its schema turns into a 500, so a 200 here means the data is valid.
   it('answers every GET with data that fits its schema', async () => {
@@ -50,6 +84,9 @@ describe('the mock', () => {
       fileId: id('file', 1000),
       imageId: 'title-7',
       searchId: (await client.search.start({ body: { titleId: frieren } })).id,
+      conversationId: z
+        .object({ conversationId: z.string() })
+        .parse((await chat('hello')).find(({ type }) => type === 'start')).conversationId,
     };
     const queries: Record<string, string> = {
       [routes.calendar.list.path]: '?from=2000-01-01&to=2100-01-01&pageSize=200',
@@ -396,5 +433,58 @@ describe('the *arr import mock', () => {
     const result = await client.migrate.arrImport({ body: { connections } });
     expect(result.added).toMatchObject({ titles: 2, mediaFolders: 1, files: 1 });
     expect(result.updated.qualityProfiles).toBe(1);
+  });
+});
+
+describe('the mock chat', () => {
+  it('answers in pieces, and keeps the conversation for the device', async () => {
+    const events = await chat('what is in my library?');
+    expect(events[0]?.type).toBe('start');
+    expect(events.map(({ type }) => type)).toContain('tool_call');
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'answered' });
+    const { conversationId } = events[0] as { conversationId: string };
+    const kept = z
+      .object({ entries: z.array(z.object({ role: z.string() })) })
+      .parse(await (await fetch(`${baseUrl}/api/chat/${conversationId}`)).json());
+    expect(kept.entries.map(({ role }) => role)).toEqual([
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+    ]);
+    const other = await fetch(`${baseUrl}/api/chat/${conversationId}`, {
+      headers: { Authorization: 'Bearer another-device' },
+    });
+    expect(other.status).toBe(404);
+  });
+
+  it('waits for a confirmation before a grab, and changes nothing on a no', async () => {
+    for (const confirm of [true, false]) {
+      let conversationId = '';
+      const events = await chat('grab the first film', undefined, (event) => {
+        if (event.type === 'start') conversationId = event.conversationId;
+        if (event.type === 'confirm') {
+          void fetch(`${baseUrl}/api/chat/${conversationId}/confirm`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirmId: event.confirmId, confirm }),
+          });
+        }
+      });
+      expect(events.find(({ type }) => type === 'confirm_closed')).toMatchObject({
+        outcome: confirm ? 'accepted' : 'declined',
+      });
+      const result = events.filter((event) => event.type === 'tool_result').at(-1);
+      expect(result && 'content' in result && result.content).toMatch(
+        confirm ? /"grabbed":true/ : /nothing changed/,
+      );
+    }
+  });
+
+  it('says AI is unavailable when no model is set up', async () => {
+    await client.ai.updateSettings({ body: { local: null } });
+    expect(await client.chat.status()).toEqual({ available: false, reason: 'No AI is set up' });
+    const events = await chat('hello');
+    expect(events.map(({ type }) => type)).toEqual(['start', 'unavailable', 'done']);
   });
 });
