@@ -1,0 +1,91 @@
+# Packages the desktop app: `pnpm --filter @arrhub/desktop dist` on the system to build for.
+# Adapted from v1's electron-builder.yml. Not run in CI yet.
+appId: app.arrhub.desktop
+# No spaces: Chromium's Linux zygote splits the executable's path on them (v1, DAN-36).
+productName: ArrHub
+copyright: Copyright © ArrHub contributors. GPL-3.0-only.
+
+directories:
+  output: release
+  buildResources: build
+
+# tsc's output, the icon and the runtime dependencies. electron-builder adds production
+# node_modules itself.
+files:
+  - dist/**/*.js
+  - dist/**/*.cjs
+  - assets/**
+  - package.json
+  - '!**/*.map'
+  - '!**/*.d.ts'
+  - '!**/*.d.cts'
+
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/icon.png
+  artifactName: ${productName}-Setup-${version}.${ext}
+
+# Per-user, so installing needs no administrator rights. The server this app installs goes in
+# the user's own app data folder too.
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ${productName}
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  icon: assets/icon.png
+  executableName: arrhub-desktop
+  # The sandbox flag must be on the command line before Chromium starts (v1, DAN-36).
+  executableArgs:
+    - --no-sandbox
+  category: Network
+  synopsis: Window onto ArrHub, and its installer
+  description: >-
+    Installs the ArrHub server on this computer, or connects to one that is already running, and
+    opens its web UI in a window.
+  artifactName: ${productName}-${version}.${ext}
+
+deb:
+  # electron-builder's own default, repeated so the tray works on GNOME-based desktops.
+  recommends:
+    - libappindicator3-1
+
+# A dmg to install, and a zip, which electron-updater needs on macOS. Unsigned, as in v1, so
+# Gatekeeper's own check is skipped while building.
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  icon: assets/icon.png
+  category: public.app-category.utilities
+  gatekeeperAssess: false
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+dmg:
+  # Unique per arch and without spaces, so both images can be mounted in one build (v1).
+  title: ${productName}-${version}-${arch}
+
+# electron-updater reads latest.yml, latest-linux.yml and latest-mac.yml from the repository's
+# GitHub releases. A plain build uploads nothing; `electron-builder --publish always` with a
+# GH_TOKEN does.
+publish:
+  - provider: github
+    owner: Breakwell92
+    repo: ArrHubV2
+    releaseType: release

@@ -3,6 +3,8 @@ packages:
   - packages/*
   - e2e
 
-# Dependencies that may run install scripts. esbuild works without its script.
+# Dependencies that may run install scripts. esbuild works without its script. electron-winstaller
+# only picks a 7-Zip for Squirrel installers, and the desktop app builds NSIS ones.
 allowBuilds:
   esbuild: false
+  electron-winstaller: false
