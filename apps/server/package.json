@@ -21,6 +21,7 @@
     "@arrhub/importer": "workspace:*",
     "@arrhub/indexers": "workspace:*",
     "@arrhub/language": "workspace:*",
+    "@arrhub/mcp": "workspace:*",
     "@arrhub/media-anime": "workspace:*",
     "@arrhub/media-files": "workspace:*",
     "@arrhub/media-film": "workspace:*",
@@ -34,5 +35,8 @@
     "pino": "^10.4.0",
     "pino-roll": "^4.0.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0"
   }
 }

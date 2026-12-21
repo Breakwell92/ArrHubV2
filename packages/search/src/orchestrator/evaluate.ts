@@ -13,7 +13,7 @@ import type {
   ShortlistRejected,
 } from '@arrhub/contracts';
 import { checkSeeders } from '../filters/filters.js';
-import type { BlockedRelease, ShortlistTitle } from '../filters/filters.js';
+import type { BlockedRelease, LanguageHook, ShortlistTitle } from '../filters/filters.js';
 import { checkSize } from '../quality/size.js';
 import type { Runtime } from '../quality/size.js';
 import type { RuleScore } from '../score/score.js';
@@ -35,6 +35,8 @@ export interface EvaluateContext {
   blocklist: readonly BlockedRelease[];
   /** Each indexer's place in the media type's order. Ties in score go to the lower. */
   indexerRank?: (indexerId: IndexerId) => number;
+  /** The language filter. Without it, every language passes. */
+  language?: LanguageHook;
   now?: Date;
 }
 
@@ -134,7 +136,12 @@ export const evaluate = (found: readonly Found[], context: EvaluateContext): Eva
     kept.push(release);
   }
   // Seeders are checked above, against each indexer's own minimum.
-  const options = { minSeeders: 0, blocklist, ...(context.now && { now: context.now }) };
+  const options = {
+    minSeeders: 0,
+    blocklist,
+    ...(context.now && { now: context.now }),
+    ...(context.language && { language: context.language }),
+  };
   const shortlist = buildShortlist(kept, title, options);
   const { indexerRank } = context;
   const indexerOf = new Map(kept.map((release) => [release.id, release.indexerId]));
@@ -142,8 +149,11 @@ export const evaluate = (found: readonly Found[], context: EvaluateContext): Eva
     const indexerId = indexerOf.get(entry.releaseId);
     return indexerRank && indexerId ? indexerRank(indexerId) : 0;
   };
+  const languageRank = (entry: ShortlistEntry) => shortlist.languageRanks.get(entry.releaseId) ?? 0;
   // Stable, so the shortlist's own order holds among equals.
-  const entries = shortlist.entries.toSorted((a, b) => b.score - a.score || rank(a) - rank(b));
+  const entries = shortlist.entries.toSorted(
+    (a, b) => languageRank(a) - languageRank(b) || b.score - a.score || rank(a) - rank(b),
+  );
   const releases = found
     .filter(({ release }, index) => found.findIndex((f) => f.release.id === release.id) === index)
     .map(({ release }) => toSearchRelease(release, title));

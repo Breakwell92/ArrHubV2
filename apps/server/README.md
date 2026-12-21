@@ -8,24 +8,27 @@ The running server: the API, background jobs, live events and the built web UI. 
 
 Every setting can be an environment variable or a key in a JSON file. The variable wins. The file is `config.json` in the data folder, or the one `ARRHUB_CONFIG` names.
 
-| Variable                  | In the file       | Default                                             | What it is                                                                                         |
-| ------------------------- | ----------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `ARRHUB_DATA_DIR`         | `dataDir`         | `~/.local/share/arrhub`, or `%LOCALAPPDATA%\ArrHub` | Holds `arrhub.db`, `logs` and `cache`                                                              |
-| `ARRHUB_HOST`             | `host`            | `0.0.0.0`                                           | The address to listen on                                                                           |
-| `ARRHUB_PORT`             | `port`            | `4848`                                              | The port to listen on                                                                              |
-| `ARRHUB_MEDIA_ROOTS`      | `mediaRoots`      | None                                                | The folders media may live in. In the variable, put `:` between them on Linux and `;` on Windows   |
-| `ARRHUB_WEB_DIR`          | `webDir`          | `apps/web/dist`                                     | The built web UI. The server also starts without one                                               |
-| `ARRHUB_LOG_LEVEL`        | `logLevel`        | `info`                                              | `trace`, `debug`, `info`, `warn` or `error`                                                        |
-| `ARRHUB_ADMIN_TOKEN`      | `adminToken`      | None                                                | Turns sign-in on, and signs in without pairing. At least 16 characters                             |
-| `ARRHUB_SECRET_<NAME>`    | `secrets.name`    | None                                                | A key for an outside service. `ARRHUB_SECRET_TMDB` is `config.secrets.tmdb`. At least 8 characters |
-| `ARRHUB_TMDB_URL`         | `tmdbUrl`         | `https://api.themoviedb.org/3`                      | TMDB's API. Change it only to test against a fake                                                  |
-| `ARRHUB_TMDB_IMAGE_URL`   | `tmdbImageUrl`    | `https://image.tmdb.org/t/p/`                       | Where TMDB's images are. The image route fetches TMDB images from here and nowhere else            |
-| `ARRHUB_ANILIST_URL`      | `anilistUrl`      | `https://graphql.anilist.co`                        | AniList's GraphQL API. Change it only to test against a fake                                       |
-| `ARRHUB_DEFAULT_INDEXERS` | `defaultIndexers` | `true`                                              | `false` starts a new install with no indexers, instead of the public ones                          |
+| Variable                   | In the file       | Default                                             | What it is                                                                                          |
+| -------------------------- | ----------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `ARRHUB_DATA_DIR`          | `dataDir`         | `~/.local/share/arrhub`, or `%LOCALAPPDATA%\ArrHub` | Holds `arrhub.db`, `logs` and `cache`                                                               |
+| `ARRHUB_HOST`              | `host`            | `0.0.0.0`                                           | The address to listen on                                                                            |
+| `ARRHUB_PORT`              | `port`            | `4848`                                              | The port to listen on                                                                               |
+| `ARRHUB_MEDIA_ROOTS`       | `mediaRoots`      | None                                                | The folders media may live in. In the variable, put `:` between them on Linux and `;` on Windows    |
+| `ARRHUB_WEB_DIR`           | `webDir`          | `apps/web/dist`                                     | The built web UI. The server also starts without one                                                |
+| `ARRHUB_LOG_LEVEL`         | `logLevel`        | `info`                                              | `trace`, `debug`, `info`, `warn` or `error`                                                         |
+| `ARRHUB_ADMIN_TOKEN`       | `adminToken`      | None                                                | Turns sign-in on, and signs in without pairing. At least 16 characters                              |
+| `ARRHUB_SECRET_<NAME>`     | `secrets.name`    | None                                                | A key for an outside service. `ARRHUB_SECRET_TMDB` is `config.secrets.tmdb`. At least 8 characters  |
+| `ARRHUB_TMDB_URL`          | `tmdbUrl`         | `https://api.themoviedb.org/3`                      | TMDB's API. Change it only to test against a fake                                                   |
+| `ARRHUB_TMDB_IMAGE_URL`    | `tmdbImageUrl`    | `https://image.tmdb.org/t/p/`                       | Where TMDB's images are. The image route fetches TMDB images from here and nowhere else             |
+| `ARRHUB_ANILIST_URL`       | `anilistUrl`      | `https://graphql.anilist.co`                        | AniList's GraphQL API. Change it only to test against a fake                                        |
+| `ARRHUB_DEFAULT_INDEXERS`  | `defaultIndexers` | `true`                                              | `false` starts a new install with no indexers, instead of the public ones                           |
+| `ARRHUB_MCP_HOME_NETWORKS` | `mcpHomeNetworks` | Loopback, private LANs and Tailscale                | Where `/mcp` answers while it is limited to the home network. In the variable, put `,` between them |
 
 Without `adminToken`, the server needs no sign-in: whoever can reach it can use it. That suits a server reached at home or over Tailscale. Keep it off the public internet, or set a token. At start, the server warns if it has no token and listens on an address outside loopback, the private ranges and Tailscale.
 
 The service addresses take http as well as https, for a fake on the same computer. The TMDB key goes to whatever `tmdbUrl` names. `defaultIndexers` only matters on the first start: the public indexers are added once, to an install with none, while it is `true`.
+
+MCP has its own token and settings, made in the web UI. See `packages/mcp/README.md`.
 
 A relative path in the file starts from the file's folder. Give the file and the data folder to the server's user only, because they hold secrets.
 

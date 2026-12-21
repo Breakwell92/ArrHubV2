@@ -44,7 +44,8 @@ sizes, seeders, indexer, dates and language verdicts. Never pass metadata into i
   by the profile), `checkReleaseSize` (`checkSize`'s answer, `unknown_episodes` included),
   `checkSeeders` (at least `minSeeders`, 1 by default; no count passes, as in Radarr),
   `checkBlocklist` (same release, torrent, or name at the entry's indexer) and `checkLanguage`.
-  Language is a hook: it passes everything until the language engine fills it in phase 2.
+  Language is a hook, which the language gate below fills. Without it, every language passes.
+  A pass can carry a rank, which orders the shortlist before the score.
   `checkRelease` runs them all and lists every failure.
 - **`scoreRelease`** gives up to 100 points, in parts that `explainScore` puts in words:
 
@@ -115,6 +116,32 @@ HD-1080p default.
 A grab runs the VPN check first, then fetches the torrent from its indexer and sends it with the
 media type's category and the tag `grabTag(grabId)`. It records the grab, as `failed` if the client
 refuses it, and publishes a `grab` event either way.
+
+### The language gate
+
+```ts
+const pipelines = languagePipelines({ stages, store: database.releases, threshold });
+const language = new LanguageGate({ ...pipelines, settings, autoGrab });
+new SearchOrchestrator({ ...deps, language });
+```
+
+It judges each release with the language engine by the title's effective preference: its own, else
+its type's default (anime: English preferred). Under "any language" nothing is judged.
+
+- **Filter.** Only releases that pass every other filter and make the shortlist or the offers are
+  judged, with the stages below cost tier 2 (the name and the indexer). `decide` from
+  `@arrhub/language` sorts each: a sure wrong language is rejected as `language`, with the verdict
+  in words; a full match ranks first, a fallback next, and an unsure release last. The search's
+  releases carry each `verdict` and `languageMatch`.
+- **Policy.** It wraps the pick step. Under "Always ask" every pick goes to Needs attention as
+  `approval_required`. Otherwise a sure pick is grabbed with its verdict, and an unsure one is
+  judged again with every stage, including the file list (tier 2) and the AI judge (tier 3), before
+  anything is sent. That runs only once the grab's VPN check (`checkVpn`) passes, since looking
+  inside a torrent joins its swarm; when it fails, nothing is added and the item says why. Sure then, it is grabbed; still unsure, it goes to Needs attention as
+  `low_confidence`; the wrong language, the pick step chooses again without it.
+- **Held torrent.** The file list stage keeps the torrent it added for an unsure pick stopped in the
+  client (`held`). If the pick is grabbed, `downloads.takeHeld` hands it over and the grab starts it
+  with its own category and tag instead of adding it again; otherwise it is removed.
 
 ### The pick step
 
