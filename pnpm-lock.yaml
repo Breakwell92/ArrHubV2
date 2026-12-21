@@ -236,6 +236,9 @@ importers:
       '@arrhub/access':
         specifier: workspace:*
         version: link:../../packages/access
+      '@arrhub/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -375,6 +378,9 @@ importers:
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/contracts:
     dependencies:
