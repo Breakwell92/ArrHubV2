@@ -22,4 +22,5 @@ export type {
   IndexerMetadataStageOptions,
 } from './stages/details/details-stage.js';
 export * from './stages/name/index.js';
+export * from './stages/ai/index.js';
 export * from './stages/filelist/index.js';

@@ -1,7 +1,13 @@
 import { problemTypes } from '@arrhub/contracts';
 import type { CallOptions, CheckResult } from '@arrhub/contracts';
 import { searchAll } from '@arrhub/indexers';
-import { IndexerMetadataStage, ReleaseNameStage, TorrentFileListStage } from '@arrhub/language';
+import {
+  AiJudgeStage,
+  IndexerMetadataStage,
+  ReleaseNameStage,
+  TorrentFileListStage,
+} from '@arrhub/language';
+import type { AiClient } from '@arrhub/contracts';
 import { preferAnimeIndexers } from '@arrhub/media-anime';
 import {
   LanguageGate,
@@ -61,7 +67,8 @@ export const orchestratorOf = (
       new IndexerMetadataStage({ provider: (indexerId) => registry.indexers.get(indexerId) }),
       // Its cost tier keeps it for the grab, where it checks only an unsure pick.
       fileList,
-      // Stage 4, the AI judge, goes here.
+      // Only asked when the cheaper stages are unsure or disagree. Its prompt holds no TMDB data.
+      new AiJudgeStage({ ai: currentAi(registry) }),
     ],
     store: database.releases,
     threshold: () => settings().confidenceThreshold,
@@ -113,3 +120,11 @@ export const answerRefusal = (error: unknown): never => {
       return fail(502, error.message);
   }
 };
+
+const noAi = { reachable: false, reason: 'No AI model is set up' } as const;
+
+/** The AI client of the moment: settings changes replace `registry.ai`, so look it up per call. */
+const currentAi = (registry: { ai: AiClient | undefined }): AiClient => ({
+  complete: (request, options) => registry.ai?.complete(request, options) ?? Promise.resolve(noAi),
+  getStatus: (options) => registry.ai?.getStatus(options) ?? Promise.resolve(noAi),
+});

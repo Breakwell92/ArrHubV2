@@ -472,6 +472,9 @@ importers:
 
   packages/language:
     dependencies:
+      '@arrhub/ai':
+        specifier: workspace:*
+        version: link:../ai
       '@arrhub/contracts':
         specifier: workspace:*
         version: link:../contracts
