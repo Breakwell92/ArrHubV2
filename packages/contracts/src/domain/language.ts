@@ -54,5 +54,8 @@ export const LanguageVerdictSchema = z.strictObject({
   reasons: z.array(z.string().min(1)),
   signals: z.array(LanguageSignalSchema),
   checkedAt: IsoDateTimeSchema,
+  // The AI judge was wanted, as the other stages were unsure, but an AI that is set up gave no
+  // answer. The next judgement asks the judge again, and runs no other stage. Absent when final.
+  aiPending: z.literal(true).optional(),
 });
 export type LanguageVerdict = z.infer<typeof LanguageVerdictSchema>;

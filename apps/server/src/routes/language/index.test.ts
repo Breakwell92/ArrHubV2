@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { LanguageSettings, MediaType, Problem, Reputation } from '@arrhub/contracts';
+import { IndexerIdSchema, LanguageSignalSchema, LanguageVerdictSchema } from '@arrhub/contracts';
+import type {
+  LanguageSettings,
+  LanguageVerdict,
+  MediaType,
+  Problem,
+  Reputation,
+} from '@arrhub/contracts';
+import { FakeAiClient } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { FeatureContext } from '../../app/feature.js';
 import { asAdmin, createTestApp } from '../../testing/app.js';
 import language from './index.js';
 import { finishRecheck, recheckRequests, requestRecheck } from './recheck.js';
@@ -13,8 +22,18 @@ afterEach(async () => {
 });
 
 const start = async () => {
-  const server = await createTestApp({ features: { language } });
+  let context: FeatureContext | undefined;
+  const server = await createTestApp({
+    features: {
+      language: (feature) => {
+        context = feature;
+        return language(feature);
+      },
+    },
+  });
   cleanups.push(() => server.app.close());
+  if (!context) throw new Error('the language feature did not load');
+  const { registry } = context;
   const { database } = server;
   const send = async (method: 'GET' | 'PATCH' | 'PUT' | 'POST', url: string, payload?: object) => {
     const response = await server.app.inject({
@@ -38,7 +57,7 @@ const start = async () => {
       waitForMatch: false,
       languagePreference: 'english_required',
     });
-  return { ...server, send, title };
+  return { ...server, registry, send, title };
 };
 
 const errorPaths = (body: unknown) => (body as Problem).errors?.map(({ path }) => path);
@@ -168,6 +187,111 @@ describe('re-checking a title', () => {
     expect(recheckRequests(database)).toEqual([
       { titleId: heat.id, requestedAt: '2026-12-21T10:00:00.000Z' },
     ]);
+  });
+});
+
+describe('re-judging a release', () => {
+  const at = '2026-12-21T10:00:00.000Z';
+  const releaseName = 'Frieren.S01.1080p.WEB.Dual-Audio-GRP';
+  const unsure: LanguageVerdict = LanguageVerdictSchema.parse({
+    audioLanguages: ['ja'],
+    subtitleLanguages: [],
+    confidence: 0.4,
+    decidingStage: 'release_name',
+    reasons: ['Japanese named'],
+    signals: [
+      LanguageSignalSchema.parse({
+        stage: 'release_name',
+        audioLanguages: ['ja'],
+        subtitleLanguages: [],
+        confidence: 0.4,
+        reasons: ['Japanese named'],
+        checkedAt: at,
+      }),
+    ],
+    checkedAt: at,
+  });
+  const answer = { audio: ['ja', 'en'], subtitles: ['en'], confidence: 0.85, reason: 'Dual audio' };
+
+  const setUp = async (verdict?: LanguageVerdict) => {
+    const server = await start();
+    const frieren = server.title('anime', 'Zorblax Tmdb Title');
+    const release = server.database.releases.record({
+      parsed: {
+        rawTitle: releaseName,
+        alternativeTitles: [],
+        seasons: [1],
+        episodes: [],
+        absoluteEpisodes: [],
+        complete: true,
+        audioLanguages: [],
+        subtitleLanguages: [],
+        languageTokens: ['Dual-Audio'],
+        proper: false,
+        repack: false,
+      },
+      titleId: frieren.id,
+      releaseName,
+      indexerId: IndexerIdSchema.parse(randomUUID()),
+      downloadUrl: 'https://indexer.example/download/1.torrent',
+      sizeBytes: 10,
+      categories: [5070],
+      attributes: {},
+    });
+    if (verdict) server.database.releases.saveVerdict(release.id, verdict);
+    const rejudge = () => server.send('POST', `/api/language/releases/${release.id}/rejudge`);
+    return { ...server, release, rejudge };
+  };
+
+  it('asks only the AI judge about a pending verdict once the AI is back', async () => {
+    const { registry, database, release, rejudge } = await setUp({ ...unsure, aiPending: true });
+    const ai = new FakeAiClient(() => answer);
+    registry.ai = ai;
+    const judged = await rejudge();
+    expect(judged.status).toBe(200);
+    expect(judged.body).toMatchObject({ decidingStage: 'ai_judge', audioLanguages: ['ja', 'en'] });
+    expect(judged.body).not.toHaveProperty('aiPending');
+    expect(database.releases.getVerdict(release.id)).toEqual(judged.body);
+    expect(ai.calls).toHaveLength(1);
+    // The title can come from TMDB, so the model never sees it.
+    expect(JSON.stringify(ai.calls[0]?.args)).not.toContain('Zorblax');
+
+    // Final now: asking again changes nothing.
+    expect((await rejudge()).body).toEqual(judged.body);
+    expect(ai.calls).toHaveLength(1);
+  });
+
+  it('keeps the verdict pending while the AI is still out of reach', async () => {
+    const { registry, database, release, rejudge } = await setUp({ ...unsure, aiPending: true });
+    const ai = new FakeAiClient();
+    registry.ai = ai;
+    const judged = await rejudge();
+    expect(judged).toEqual({ status: 200, body: { ...unsure, aiPending: true } });
+    expect(ai.calls).toHaveLength(1);
+    expect(database.releases.getVerdict(release.id)?.aiPending).toBe(true);
+  });
+
+  it('makes a pending verdict final once no AI is set up', async () => {
+    const { database, release, rejudge } = await setUp({ ...unsure, aiPending: true });
+    const judged = await rejudge();
+    expect(judged.status).toBe(200);
+    expect(judged.body).toMatchObject({ decidingStage: 'release_name', confidence: 0.4 });
+    expect(judged.body).not.toHaveProperty('aiPending');
+    expect(database.releases.getVerdict(release.id)?.aiPending).toBeUndefined();
+  });
+
+  it('returns a final verdict as it is, without asking the AI', async () => {
+    const { registry, rejudge } = await setUp(unsure);
+    const ai = new FakeAiClient(() => answer);
+    registry.ai = ai;
+    expect(await rejudge()).toEqual({ status: 200, body: unsure });
+    expect(ai.calls).toHaveLength(0);
+  });
+
+  it('refuses a release that is unknown or not judged yet', async () => {
+    const { send, rejudge } = await setUp();
+    expect((await rejudge()).status).toBe(404);
+    expect((await send('POST', `/api/language/releases/${randomUUID()}/rejudge`)).status).toBe(404);
   });
 });
 

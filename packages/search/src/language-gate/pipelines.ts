@@ -21,7 +21,9 @@ export interface LanguagePipelinesOptions {
 /**
  * `search` runs the stages below `grabTier`. `grab` runs them all, and sees a stored verdict only
  * when it is sure, since the pipeline runs no stage once a verdict is stored: an unsure one is
- * judged again, so the grab stages can run. The cheaper stages keep their own caches.
+ * judged again, so the grab stages can run. The cheaper stages keep their own caches. The one
+ * exception is a verdict waiting on the AI judge (`aiPending`). The grab stages already ran for it,
+ * so `grab` sees it and the pipeline asks only the judge again.
  */
 export const languagePipelines = (
   options: LanguagePipelinesOptions,
@@ -34,7 +36,7 @@ export const languagePipelines = (
   const sureOnly: VerdictStore = {
     getVerdict: (id) => {
       const verdict = store.getVerdict(id);
-      return verdict && sure(verdict) ? verdict : undefined;
+      return verdict && (sure(verdict) || verdict.aiPending) ? verdict : undefined;
     },
     saveVerdict: (id, verdict) => store.saveVerdict(id, verdict),
   };
