@@ -107,4 +107,20 @@ describe('the language filter in a search', () => {
     // The torrent added for the look is gone again.
     expect(client.calls.map(({ method }) => method)).toContain('remove');
   });
+
+  it('adds nothing to qBittorrent to look inside a torrent while the VPN check fails', async () => {
+    const { send, database, client, world, anime, episode } = await start();
+    client.setFiles(dualHash, [{ path: 'Frieren - 01.mkv', sizeBytes: gb }]);
+    await send('PATCH', '/api/download-client', { vpnInterface: 'wg0' });
+    world.binding = { ...world.binding, interfaceId: '' };
+    await send('POST', '/api/searches/automatic', { titleId: anime.id, episodeId: episode.id });
+    await vi.waitFor(() => {
+      expect(database.attention.listOpen(anime.id)).toEqual([
+        expect.objectContaining({ kind: 'low_confidence', confidence: 0.7 }),
+      ]);
+    });
+    const [item] = database.attention.listOpen(anime.id);
+    expect(item?.message).toContain('The torrent was not checked, as the VPN check failed: ');
+    expect(client.calls.map(({ method }) => method)).not.toContain('add');
+  });
 });

@@ -3,6 +3,7 @@
 import type {
   AiSettings,
   CallOptions,
+  CheckResult,
   LanguageCode,
   LanguagePreference,
   LanguageSettings,
@@ -49,6 +50,11 @@ export interface LanguageGateOptions {
    * `TorrentFileListStage` from `@arrhub/language` fits. The grab takes it through `DownloadPort`.
    */
   held?: HeldTorrents;
+  /**
+   * The VPN check the grab runs, `DownloadPort.beforeGrab`. The grab stages run only once it
+   * passes, since looking inside a torrent joins its swarm.
+   */
+  checkVpn: (options?: CallOptions) => Promise<CheckResult>;
 }
 
 export interface HeldTorrents {
@@ -242,25 +248,32 @@ export class LanguageSearch implements LanguageCheck {
     }
     if (this.preference === 'any') return decision;
     let known = this.decision(releaseId);
+    let unchecked = '';
     if (known.action === 'hold' && release) {
-      const grab = this.#options.grab ?? this.#options.search;
-      const { held } = this.#options;
-      held?.hold(releaseId);
-      try {
-        this.#verdicts.set(releaseId, await this.#judge(grab, release, options));
-        known = this.decision(releaseId);
-      } finally {
-        // Kept only for a grab, which takes it.
-        if (known.action !== 'grab') await held?.drop(releaseId);
+      const vpn = await this.#checkVpn(options);
+      if (vpn.ok) {
+        const grab = this.#options.grab ?? this.#options.search;
+        const { held } = this.#options;
+        held?.hold(releaseId);
+        try {
+          this.#verdicts.set(releaseId, await this.#judge(grab, release, options));
+          known = this.decision(releaseId);
+        } finally {
+          // Kept only for a grab, which takes it.
+          if (known.action !== 'grab') await held?.drop(releaseId);
+        }
+      } else {
+        unchecked = `. The torrent was not checked, as the VPN check failed: ${vpn.message}`;
       }
     }
     const { action, verdict } = known;
     if (action === 'skip') return 'wrong_language';
     if (action === 'hold') {
+      const said = describeVerdict(verdict);
       return {
         action: 'ask',
         kind: 'low_confidence',
-        reason: `Not sure enough of the language of ${name} to grab it: ${describeVerdict(verdict)}`,
+        reason: `Not sure enough of the language of ${name} to grab it: ${said}${unchecked}`,
         confidence: verdict?.confidence ?? 0,
         releaseId,
         ...(verdict && { verdict }),
@@ -271,6 +284,18 @@ export class LanguageSearch implements LanguageCheck {
       reason: `${decision.reason}. Language: ${describeVerdict(verdict)}`,
       ...(verdict && { verdict }),
     };
+  }
+
+  /** The VPN check, as failed when it can't run. */
+  async #checkVpn(options: CallOptions): Promise<{ ok: true } | { ok: false; message: string }> {
+    try {
+      const result = await this.#options.checkVpn(options);
+      return result.ok ? { ok: true } : { ok: false, message: result.message ?? 'no reason given' };
+    } catch (error) {
+      options.signal?.throwIfAborted();
+      const reason = error instanceof Error ? error.message : 'unknown error';
+      return { ok: false, message: `it could not run (${reason})` };
+    }
   }
 
   /** A judgement that fails says nothing, so the release counts as unsure. */

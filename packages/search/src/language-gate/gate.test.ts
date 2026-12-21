@@ -129,6 +129,7 @@ const setUp = (
     fileList?: Says;
     autoGrab?: AutoGrab;
     item?: LibraryItem;
+    vpn?: () => Promise<{ ok: boolean; message?: string }>;
   } = {},
 ) => {
   const held: string[] = [];
@@ -141,6 +142,7 @@ const setUp = (
   const gate = new LanguageGate({
     ...pipelines,
     ...(options.autoGrab && { autoGrab: () => options.autoGrab }),
+    checkVpn: options.vpn ?? (() => Promise.resolve({ ok: true })),
     held: {
       hold: (id) => held.push(`hold ${id}`),
       drop: (id) => Promise.resolve(void held.push(`drop ${id}`)),
@@ -273,6 +275,27 @@ describe('the confidence policy', () => {
       releaseId: all[0]?.release.id,
       verdict: { audioLanguages: ['en'] },
     });
+  });
+
+  it('looks inside no torrent unless the VPN check passes, and says why', async () => {
+    const fileList: Says = { Unsure: [['en'], [], 0.95] };
+    const failing = () => Promise.resolve({ ok: false, message: 'wg0 is down' });
+    const broken = () => Promise.reject(new Error('no answer'));
+    for (const [vpn, why] of [
+      [failing, 'wg0 is down'],
+      [broken, 'it could not run (no answer)'],
+    ] as const) {
+      const { search, context, files, held } = setUp({ fileList, vpn });
+      const all = found(release('Unsure', 10));
+      const evaluation = await search.evaluate(all, context);
+      const decision = await search.guard(rulePick()).pick(pickInput(all, evaluation));
+      expect(files.read).toEqual([]);
+      expect(held).toEqual([]);
+      expect(decision).toMatchObject({ action: 'ask', kind: 'low_confidence', confidence: 0.5 });
+      expect(decision.reason).toContain(
+        `The torrent was not checked, as the VPN check failed: ${why}`,
+      );
+    }
   });
 
   it('passes over a pick the file list shows is the wrong language', async () => {

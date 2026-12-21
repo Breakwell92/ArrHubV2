@@ -136,7 +136,8 @@ its type's default (anime: English preferred). Under "any language" nothing is j
 - **Policy.** It wraps the pick step. Under "Always ask" every pick goes to Needs attention as
   `approval_required`. Otherwise a sure pick is grabbed with its verdict, and an unsure one is
   judged again with every stage, including the file list (tier 2) and the AI judge (tier 3), before
-  anything is sent. Sure then, it is grabbed; still unsure, it goes to Needs attention as
+  anything is sent. That runs only once the grab's VPN check (`checkVpn`) passes, since looking
+  inside a torrent joins its swarm; when it fails, nothing is added and the item says why. Sure then, it is grabbed; still unsure, it goes to Needs attention as
   `low_confidence`; the wrong language, the pick step chooses again without it.
 - **Held torrent.** The file list stage keeps the torrent it added for an unsure pick stopped in the
   client (`held`). If the pick is grabbed, `downloads.takeHeld` hands it over and the grab starts it

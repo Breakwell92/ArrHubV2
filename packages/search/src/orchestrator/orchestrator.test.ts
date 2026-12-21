@@ -639,7 +639,10 @@ describe('the language hooks', () => {
       getVerdict: (id: string) => verdicts.get(id),
       saveVerdict: (id: string, verdict: LanguageVerdict) => Boolean(verdicts.set(id, verdict)),
     };
-    return new LanguageGate(languagePipelines({ stages: [stage], store, now }));
+    return new LanguageGate({
+      ...languagePipelines({ stages: [stage], store, now }),
+      checkVpn: () => Promise.resolve({ ok: true }),
+    });
   };
 
   it('rejects the wrong language in an interactive search, with the reason', async () => {

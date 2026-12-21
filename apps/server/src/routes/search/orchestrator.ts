@@ -1,4 +1,5 @@
 import { problemTypes } from '@arrhub/contracts';
+import type { CallOptions, CheckResult } from '@arrhub/contracts';
 import { searchAll } from '@arrhub/indexers';
 import { IndexerMetadataStage, ReleaseNameStage, TorrentFileListStage } from '@arrhub/language';
 import { preferAnimeIndexers } from '@arrhub/media-anime';
@@ -17,6 +18,9 @@ import { readLanguageSettings } from '../language/settings.js';
 
 const instances = new WeakMap<FeatureContext['registry'], SearchOrchestrator>();
 
+/** How long a passed VPN check lets the file list stage reach the download client. */
+const vpnPassLastsMs = 60_000;
+
 /**
  * The one orchestrator of a server, shared by the search and grab features. `pick` is for tests:
  * by default it is the phase 1 rule pick, which the AI pick replaces in phase 2.
@@ -28,8 +32,23 @@ export const orchestratorOf = (
   const existing = instances.get(registry);
   if (existing) return existing;
   const settings = () => readLanguageSettings(database);
+  // The grab's VPN check. The language check runs it too, before the file list stage looks inside
+  // a torrent, since that joins the swarm.
+  let vpnPassedAt: number | undefined;
+  const beforeGrab = async (options?: CallOptions): Promise<CheckResult> => {
+    vpnPassedAt = undefined;
+    const result = app.hasDecorator('downloadClientChecks')
+      ? await app.downloadClientChecks.beforeGrab(options)
+      : { ok: false, message: 'No download client is set up' };
+    if (result.ok) vpnPassedAt = Date.now();
+    return result;
+  };
   const fileList = new TorrentFileListStage({
-    client: () => registry.downloadClient,
+    // A second guard: no client unless the VPN check passed just now.
+    client: () =>
+      vpnPassedAt !== undefined && Date.now() - vpnPassedAt < vpnPassLastsMs
+        ? registry.downloadClient
+        : undefined,
     torrent: async (release, options) => {
       const url = database.releases.get(release.id)?.downloadUrl;
       const provider = registry.indexers.get(release.indexerId);
@@ -57,10 +76,7 @@ export const orchestratorOf = (
     store: database,
     downloads: {
       client: () => registry.downloadClient,
-      beforeGrab: async (options) =>
-        app.hasDecorator('downloadClientChecks')
-          ? app.downloadClientChecks.beforeGrab(options)
-          : { ok: false, message: 'No download client is set up' },
+      beforeGrab,
       category: (mediaType) =>
         database.downloadClient.get()?.categories[mediaType] ?? defaultCategories[mediaType],
       takeHeld: (releaseId) => fileList.take(releaseId),
@@ -71,6 +87,7 @@ export const orchestratorOf = (
       settings,
       autoGrab: () => database.ai.get()?.autoGrab,
       held: fileList,
+      checkVpn: beforeGrab,
     }),
     events,
     log: log.child({ part: 'search' }),
