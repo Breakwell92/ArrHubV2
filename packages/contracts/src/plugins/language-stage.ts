@@ -23,6 +23,10 @@ export interface LanguageFindings {
 }
 
 export interface LanguageStageContext {
+  /**
+   * Comes from the metadata provider, often TMDB. Never put it in a model's input: build the AI
+   * judge's prompt from the release, indexer data, file lists and the preference.
+   */
   title: Pick<Title, 'mediaType' | 'title' | 'originalTitle' | 'year' | 'originalLanguage'>;
   preference: LanguagePreference;
   /** How many episodes the release should hold. Absent for anything without episodes. */
