@@ -1,21 +1,9 @@
 import { metadataRoutes, PluginError } from '@arrhub/contracts';
-import type {
-  DiscoverRow,
-  MediaType,
-  MetadataResult,
-  MetadataTitle,
-  Title,
-  TitleStatus,
-} from '@arrhub/contracts';
-import type { Database } from '@arrhub/db';
-import { animeStatus } from '@arrhub/media-anime';
-import { filmStatus } from '@arrhub/media-film';
-import { seriesStatus } from '@arrhub/media-series';
+import type { DiscoverRow, MediaType, Title } from '@arrhub/contracts';
 import { defineFeature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
-import { imagePath } from '../images/image-address.js';
-import { localDate } from '../library/series/today.js';
-import { libraryIndex, toSections } from './sections.js';
+import { resultMaker } from '../metadata-result.js';
+import { toSections } from './sections.js';
 import type { TypeRows } from './sections.js';
 
 /** The media types Discover suggests, in the order their titles come in a mixed row. */
@@ -33,16 +21,6 @@ interface Cached {
   /** Undefined when the provider failed. */
   rows: Promise<readonly DiscoverRow[] | undefined>;
 }
-
-/** A library title's status, as the library routes give it. */
-const statusOf = (database: Database, title: Title): TitleStatus => {
-  const files = database.files.listByTitle(title.id);
-  if (title.mediaType === 'film') return filmStatus(title, files.length);
-  const episodes = database.episodes.listByTitle(title.id);
-  const withFiles = new Set(files.flatMap((file) => file.episodeIds));
-  const status = title.mediaType === 'anime' ? animeStatus : seriesStatus;
-  return status(title, episodes, withFiles, localDate());
-};
 
 /**
  * Rows of titles to browse from each media module's metadata provider, kept in memory for a
@@ -97,27 +75,7 @@ export default defineFeature(({ route, registry, database, config, log }) => {
     const found = answers.filter((answer) => answer !== undefined);
     if (found.length === 0) fail(502, 'No metadata provider could suggest anything');
 
-    const inLibrary = libraryIndex(titles);
-    const statuses = new Map<Title['id'], TitleStatus>();
-    const status = (title: Title) => {
-      const known = statuses.get(title.id) ?? statusOf(database, title);
-      statuses.set(title.id, known);
-      return known;
-    };
-    const toResult = (title: MetadataTitle): MetadataResult => {
-      const owned = inLibrary(title);
-      const posterUrl = imagePath({ database, config }, title.posterUrl);
-      return {
-        mediaType: title.mediaType,
-        externalIds: title.externalIds,
-        title: title.title,
-        ...(title.year !== undefined && { year: title.year }),
-        ...(title.releaseDate !== undefined && { releaseDate: title.releaseDate }),
-        ...(title.overview !== undefined && { overview: title.overview }),
-        ...(posterUrl !== undefined && { posterUrl }),
-        ...(owned && { library: { titleId: owned.id, status: status(owned) } }),
-      };
-    };
+    const toResult = resultMaker({ database, config });
     return { rows: toSections(found, toResult) };
   });
 });
