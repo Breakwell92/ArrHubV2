@@ -132,3 +132,30 @@ it('says when the title is not in the library', async () => {
   const { wrapper } = await openApp('/library/00000000-0000-4000-8000-0000000000ff');
   await waitFor(() => wrapper.text().includes('Not in the library'));
 });
+
+it('removes the title from its menu, then says so in the library', async () => {
+  const { wrapper, router } = await openTitle('Severance');
+  const menu = wrapper.find('button[aria-label="More actions"]');
+  await menu.trigger('keydown', { key: 'Enter' });
+  const item = await waitFor(() =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((candidate) =>
+      candidate.textContent.includes('Remove from library'),
+    ),
+  );
+  item.click();
+  const dialog = await waitFor(() => document.querySelector('[role="alertdialog"]'));
+  expect(dialog.textContent).toContain('Remove Severance?');
+  const confirm = [...dialog.querySelectorAll('button')].find(
+    (candidate) => candidate.textContent.trim() === 'Remove from library',
+  );
+  confirm?.click();
+
+  await waitFor(() => router.currentRoute.value.path === '/library');
+  await waitFor(() =>
+    document
+      .querySelector('[data-testid="announcement"]')
+      ?.textContent.includes('Removed Severance from the library'),
+  );
+  const { items } = await api.library.list({ query: { search: 'Severance' } });
+  expect(items.some((title) => title.title === 'Severance')).toBe(false);
+});

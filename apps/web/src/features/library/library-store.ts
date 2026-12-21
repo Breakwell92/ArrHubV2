@@ -1,4 +1,4 @@
-import type { LibraryTitle, TitleStatus } from '@arrhub/contracts';
+import type { LibraryTitle, TitleId, TitleStatus } from '@arrhub/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 import { api } from '@/api';
@@ -68,5 +68,22 @@ export const useLibraryStore = defineStore('library', () => {
     void resource.refresh();
   };
 
-  return { ...resource, filters, setFilters, showMore };
+  /** What the library screen says once, after a title is removed. Taken by `takeNotice`. */
+  const notice = shallowRef('');
+  const takeNotice = () => {
+    const text = notice.value;
+    notice.value = '';
+    return text;
+  };
+
+  /** Removes a title, and its files from disk when `deleteFiles`, then loads the list again. */
+  const remove = async (title: { id: TitleId; title: string }, deleteFiles: boolean) => {
+    await api.library.remove({ params: { titleId: title.id }, query: { deleteFiles } });
+    notice.value = deleteFiles
+      ? `Removed ${title.title} and deleted its files`
+      : `Removed ${title.title} from the library`;
+    void resource.refresh();
+  };
+
+  return { ...resource, filters, setFilters, showMore, notice, takeNotice, remove };
 });
