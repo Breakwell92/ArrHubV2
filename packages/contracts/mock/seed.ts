@@ -1004,6 +1004,18 @@ export const createSeed = (now: Date) => {
       resolved: false,
       ...stamps(20),
     },
+    {
+      // To show the kind. The server resolves it once each type has a folder, as the mock does on
+      // the next settings change.
+      id: id('attention', 11),
+      kind: 'media_folder_missing',
+      message:
+        'Choose an anime folder in Settings > Media folders. Anime downloads are not imported until there is one.',
+      offers: [],
+      releases: [],
+      resolved: false,
+      ...stamps(25),
+    },
   ]);
 
   const history = z.array(HistoryEntrySchema).parse(

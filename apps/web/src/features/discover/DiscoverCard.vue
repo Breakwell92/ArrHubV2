@@ -8,13 +8,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { mediaTypeLabels } from '@/features/library/format';
 import PosterImage from '@/features/library/PosterImage.vue';
 import { keyOf, useDiscoverStore } from './discover-store';
+import { detailPath } from './links';
 
 /**
- * A poster in a row. Tapping it opens the title, or the add sheet when it is new. The plus adds it
- * straight away with the default settings.
+ * A poster in a row. Tapping it opens the title's detail view, or the library title when there is
+ * none. The plus adds it straight away with the default settings.
  */
 const props = defineProps<{ result: MetadataResult }>();
-const emit = defineEmits<{ open: [result: MetadataResult] }>();
 
 const store = useDiscoverStore();
 
@@ -49,6 +49,12 @@ const standings: Record<Standing, { label: string; dot: string; description: str
   },
 };
 
+const to = computed(() => {
+  const path = detailPath(props.result);
+  if (path) return path;
+  return library.value ? `/library/${library.value.titleId}` : undefined;
+});
+
 const detail = computed(() =>
   [props.result.year, mediaTypeLabels[props.result.mediaType]].filter(Boolean).join(' · '),
 );
@@ -57,10 +63,10 @@ const detail = computed(() =>
 <template>
   <li class="relative w-30 shrink-0 snap-start md:w-36" :data-card="standing">
     <component
-      :is="library ? RouterLink : 'button'"
-      v-bind="library ? { to: `/library/${library.titleId}` } : { type: 'button' }"
-      class="group flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      @click="library || emit('open', result)"
+      :is="to ? RouterLink : 'div'"
+      v-bind="to ? { to } : {}"
+      class="group flex w-full min-w-0 flex-col gap-1.5 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      :class="to && 'cursor-pointer'"
     >
       <PosterImage :src="result.posterUrl" class="transition-colors group-hover:border-brand/50">
         <span

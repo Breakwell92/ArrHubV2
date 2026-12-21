@@ -1,7 +1,9 @@
 import {
   IsoDateSchema,
   LanguageCodeSchema,
+  MetadataDetailsSchema,
   MetadataEpisodeSchema,
+  MetadataPersonSchema,
   MetadataSeasonSchema,
   MetadataTitleSchema,
 } from '@arrhub/contracts';
@@ -9,16 +11,31 @@ import type {
   IsoDate,
   LanguageCode,
   MediaType,
+  MetadataCastMember,
+  MetadataDetails,
   MetadataEpisode,
+  MetadataPerson,
+  MetadataPersonCredit,
   MetadataSeason,
   MetadataTitle,
 } from '@arrhub/contracts';
 import { defaultImageUrl } from './client.js';
-import type { TmdbMovie, TmdbMovieDetails, TmdbSeason, TmdbTv, TmdbTvDetails } from './schemas.js';
+import type {
+  TmdbCredit,
+  TmdbMovie,
+  TmdbMovieDetails,
+  TmdbMovieDetailsPage,
+  TmdbPerson,
+  TmdbSeason,
+  TmdbTv,
+  TmdbTvDetails,
+  TmdbTvDetailsPage,
+} from './schemas.js';
 
 // Big enough for a phone's screen at 3x. TMDB scales these, and `original` can be huge.
 const posterSize = 'w500';
 const backdropSize = 'w1280';
+const profileSize = 'w185';
 
 /** `base` ends in a slash. */
 const imageAddress = (base: string, size: string, path: string | null | undefined) =>
@@ -189,3 +206,145 @@ export const episodesOf = (season: TmdbSeason): MetadataEpisode[] =>
         }),
       ),
     );
+
+// The detail and person views. Display only: none of this may reach a model.
+
+/** How many of the cast, and of titles like it, a detail view shows. */
+const castShown = 20;
+const recommendationsShown = 20;
+/** How many titles a person is best known for. */
+const knownForShown = 8;
+
+const genresOf = (genres: readonly ({ name: string } | null)[] | null | undefined) => [
+  ...new Set((genres ?? []).flatMap((genre) => (genre?.name.trim() ? [genre.name.trim()] : []))),
+];
+
+const ratingOf = (value: number | null | undefined) =>
+  value !== null && value !== undefined && value > 0 && value <= 10
+    ? Math.round(value * 10) / 10
+    : undefined;
+
+const castMember = (
+  person: { id: number; name: string; profile_path?: string | null | undefined },
+  character: string | null | undefined,
+  imageUrl: string,
+): MetadataCastMember[] => {
+  const name = person.name.trim();
+  if (name === '') return [];
+  return [
+    defined({
+      personId: String(person.id),
+      name,
+      character: nonEmpty(character),
+      photoUrl: imageAddress(imageUrl, profileSize, person.profile_path),
+    }),
+  ];
+};
+
+const byOrder = <T extends { order?: number | null | undefined }>(items: readonly (T | null)[]) =>
+  items
+    .filter((item): item is T => item !== null)
+    .sort((left, right) => (left.order ?? Infinity) - (right.order ?? Infinity));
+
+export const movieDetails = (
+  movie: TmdbMovieDetailsPage,
+  imageUrl = defaultImageUrl,
+): MetadataDetails =>
+  MetadataDetailsSchema.parse({
+    title: movieTitle(movie, imageUrl),
+    genres: genresOf(movie.genres),
+    ...defined({ rating: ratingOf(movie.vote_average) }),
+    cast: byOrder(movie.credits?.cast ?? [])
+      .flatMap((person) => castMember(person, person.character, imageUrl))
+      .slice(0, castShown),
+    characters: [],
+    recommendations: titlesOf(movie.recommendations?.results ?? [], (item) =>
+      movieTitle(item, imageUrl),
+    ).slice(0, recommendationsShown),
+  });
+
+export const tvDetails = (tv: TmdbTvDetailsPage, imageUrl = defaultImageUrl): MetadataDetails =>
+  MetadataDetailsSchema.parse({
+    title: tvTitle(tv, imageUrl),
+    genres: genresOf(tv.genres),
+    ...defined({
+      rating: ratingOf(tv.vote_average),
+      // Specials are season 0, which isn't counted.
+      seasonCount:
+        tv.number_of_seasons ??
+        tv.seasons?.filter((season) => season.season_number > 0).length ??
+        undefined,
+    }),
+    cast: byOrder(tv.aggregate_credits?.cast ?? [])
+      .flatMap((person) => {
+        // The part they played most.
+        const [role] = [...(person.roles ?? [])].sort(
+          (left, right) => (right.episode_count ?? 0) - (left.episode_count ?? 0),
+        );
+        return castMember(person, role?.character, imageUrl);
+      })
+      .slice(0, castShown),
+    characters: [],
+    recommendations: titlesOf(tv.recommendations?.results ?? [], (item) =>
+      tvTitle(item, imageUrl),
+    ).slice(0, recommendationsShown),
+  });
+
+const creditTitle = (credit: TmdbCredit, imageUrl: string): MetadataTitle | undefined => {
+  if (credit.adult) return undefined;
+  try {
+    return credit.media_type === 'movie' ? movieTitle(credit, imageUrl) : tvTitle(credit, imageUrl);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * A person, with each title once: those they are best known for first, by how many people rated
+ * them, then the rest, newest first and undated last. Acting before crew work on the same title.
+ */
+export const personOf = (person: TmdbPerson, imageUrl = defaultImageUrl): MetadataPerson => {
+  const credits = person.combined_credits;
+  const all = [
+    ...(credits?.cast ?? []).map((credit) => ({ credit, role: credit?.character })),
+    ...(credits?.crew ?? []).map((credit) => ({ credit, role: credit?.job })),
+  ];
+  const seen = new Map<string, { title: MetadataTitle; role?: string; votes: number }>();
+  for (const { credit, role } of all) {
+    if (!credit) continue;
+    const key = `${credit.media_type}:${String(credit.id)}`;
+    if (seen.has(key)) continue;
+    const title = creditTitle(credit, imageUrl);
+    if (!title) continue;
+    const named = nonEmpty(role);
+    seen.set(key, { title, ...(named && { role: named }), votes: credit.vote_count ?? 0 });
+  }
+  const entries = [...seen.values()];
+  // In order, the most rated first.
+  const known = new Set(
+    entries
+      .filter((entry) => entry.votes > 0)
+      .sort((left, right) => right.votes - left.votes)
+      .slice(0, knownForShown),
+  );
+  const newestFirst = (left: { title: MetadataTitle }, right: { title: MetadataTitle }) =>
+    (right.title.releaseDate ?? '').localeCompare(left.title.releaseDate ?? '');
+  const ordered: MetadataPersonCredit[] = [
+    ...[...known].map(({ title, role }) => defined({ title, role, knownFor: true })),
+    ...entries
+      .filter((entry) => !known.has(entry))
+      .sort(newestFirst)
+      .map(({ title, role }) => defined({ title, role, knownFor: false })),
+  ];
+  return MetadataPersonSchema.parse(
+    defined({
+      personId: String(person.id),
+      name: person.name.trim(),
+      biography: nonEmpty(person.biography),
+      photoUrl: imageAddress(imageUrl, profileSize, person.profile_path),
+      birthday: dateOf(person.birthday),
+      department: nonEmpty(person.known_for_department),
+      credits: ordered,
+    }),
+  );
+};

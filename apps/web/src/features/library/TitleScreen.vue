@@ -42,9 +42,11 @@ import FileList from './FileList.vue';
 import { formatBytes, formatDate, mediaTypeLabels } from './format';
 import { useLibraryOptionsStore } from './options-store';
 import PosterImage from './PosterImage.vue';
+import RemoveTitleDialog from './RemoveTitleDialog.vue';
 import SeasonList from './SeasonList.vue';
 import StatusBadge from './StatusBadge.vue';
 import TitleActions from './TitleActions.vue';
+import TitleMoreMenu from './TitleMoreMenu.vue';
 
 const props = defineProps<{ titleId: string }>();
 const id = computed(() => props.titleId as TitleId);
@@ -138,24 +140,29 @@ const facts = computed(() => {
 });
 
 const router = useRouter();
-// Back to the library as it was left, filters included, when that is where this came from.
-const goBack = () => {
+// Back to the library as it was left, filters included, when that is where this came from. After a
+// removal the title's page is replaced, as it would only say the title is gone.
+const goBack = (afterRemoval = false) => {
   const state = window.history.state as { back?: unknown } | null;
   const back = state?.back;
   if (typeof back === 'string' && back.startsWith('/library')) router.back();
+  else if (afterRemoval) void router.replace('/library');
   else void router.push('/library');
 };
+
+const removing = shallowRef(false);
 </script>
 
 <template>
   <div
     class="flex flex-1 flex-col gap-5 px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-6 md:gap-6 md:px-8 md:pt-5 md:pb-8"
   >
-    <div>
-      <Button variant="ghost" class="-ml-2.5 text-muted-foreground" @click="goBack">
+    <div class="flex items-center justify-between gap-2">
+      <Button variant="ghost" class="-ml-2.5 text-muted-foreground" @click="goBack()">
         <ChevronLeftIcon data-icon="inline-start" />
         Library
       </Button>
+      <TitleMoreMenu v-if="detail && !notFound" @remove="removing = true" />
     </div>
 
     <div v-if="title.state.value === 'loading'" class="flex gap-4" aria-busy="true">
@@ -377,6 +384,7 @@ const goBack = () => {
           </CardContent>
         </Card>
       </div>
+      <RemoveTitleDialog v-model:open="removing" :title="detail" @removed="goBack(true)" />
     </template>
   </div>
 </template>

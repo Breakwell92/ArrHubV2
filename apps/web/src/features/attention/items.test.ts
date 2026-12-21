@@ -7,11 +7,19 @@ import {
   indexerFailing,
   libraryMismatch,
   lowConfidence,
+  mediaFolderMissing,
   nothingMeets,
   releaseId,
   vpnFailed,
 } from './fixtures';
-import { cardActions, failureMessage, offerViews, splitComparison, subjectView } from './items';
+import {
+  cardActions,
+  failureMessage,
+  offerViews,
+  settingsLinkOf,
+  splitComparison,
+  subjectView,
+} from './items';
 
 const problem = (status: number, title: string, type = 'about:blank') =>
   new ApiError({ status, title, type });
@@ -26,6 +34,7 @@ describe('cardActions', () => {
       vpnFailed,
       indexerFailing,
       libraryMismatch,
+      mediaFolderMissing,
     ]) {
       for (const action of cardActions(item)) {
         expect(attentionActions[item.kind]).toContain(action.name);
@@ -75,6 +84,17 @@ describe('cardActions', () => {
       ['Try again', true],
       ['Dismiss', false],
     ]);
+  });
+
+  it('links a missing library folder to the media folder settings, ahead of Dismiss', () => {
+    expect(settingsLinkOf(mediaFolderMissing)).toEqual({
+      to: '/settings/media-folders',
+      label: 'Choose folders',
+    });
+    expect(cardActions(mediaFolderMissing).map(({ label, primary }) => [label, primary])).toEqual([
+      ['Dismiss', false],
+    ]);
+    expect(settingsLinkOf(vpnFailed)).toBeUndefined();
   });
 });
 

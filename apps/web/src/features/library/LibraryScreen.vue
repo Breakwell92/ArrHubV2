@@ -13,6 +13,8 @@ import {
 import { useDebounceFn, useLocalStorage } from '@vueuse/core';
 import { computed, shallowRef, watch } from 'vue';
 import { type LocationQuery, RouterLink, useRoute, useRouter } from 'vue-router';
+import FilterChoice from '@/components/FilterChoice.vue';
+import type { FilterOption } from '@/components/filter-choice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,6 +38,7 @@ import {
   librarySorts,
   useLibraryStore,
 } from './library-store';
+import RemovedNotice from './RemovedNotice.vue';
 import TitleCard from './TitleCard.vue';
 import TitleRow from './TitleRow.vue';
 
@@ -112,8 +115,15 @@ const typeLabels: Record<LibraryMediaType, string> = {
   series: 'Series',
   anime: 'Anime',
 };
-const chipClass =
-  'h-9 rounded-full px-3.5 text-muted-foreground data-[state=on]:border-brand/50 data-[state=on]:bg-primary/14 data-[state=on]:text-brand';
+const typeOptions: FilterOption<LibraryMediaType>[] = libraryMediaTypes.map((type) => ({
+  value: type,
+  label: typeLabels[type],
+}));
+const statusOptions: FilterOption<TitleStatus>[] = titleStatuses.map((status) => ({
+  value: status,
+  label: statusDetails[status].label,
+  description: statusDetails[status].description,
+}));
 
 const items = computed(() => store.data?.items ?? []);
 const total = computed(() => store.data?.total ?? 0);
@@ -133,6 +143,8 @@ const countLabel = computed(
       </Button>
     </template>
 
+    <RemovedNotice />
+
     <div class="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-4">
       <div class="relative md:w-72">
         <SearchIcon
@@ -148,42 +160,23 @@ const countLabel = computed(
         />
       </div>
 
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          :spacing="2"
-          aria-label="Media type"
+      <div
+        class="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center md:gap-x-4 md:gap-y-2"
+      >
+        <FilterChoice
+          label="Media type"
+          all-label="All types"
+          :options="typeOptions"
           :model-value="filters.mediaType"
-          @update:model-value="change({ mediaType: oneOf(libraryMediaTypes, $event) })"
-        >
-          <ToggleGroupItem
-            v-for="type in libraryMediaTypes"
-            :key="type"
-            :value="type"
-            :class="chipClass"
-          >
-            {{ typeLabels[type] }}
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          :spacing="2"
-          aria-label="Status"
+          @update:model-value="change({ mediaType: $event })"
+        />
+        <FilterChoice
+          label="Status"
+          all-label="All statuses"
+          :options="statusOptions"
           :model-value="filters.status"
-          @update:model-value="change({ status: oneOf<TitleStatus>(titleStatuses, $event) })"
-        >
-          <ToggleGroupItem
-            v-for="status in titleStatuses"
-            :key="status"
-            :value="status"
-            :class="chipClass"
-            :title="statusDetails[status].description"
-          >
-            {{ statusDetails[status].label }}
-          </ToggleGroupItem>
-        </ToggleGroup>
+          @update:model-value="change({ status: $event })"
+        />
       </div>
 
       <div class="flex items-center justify-between gap-2 md:w-full">

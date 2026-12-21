@@ -6,18 +6,33 @@ import type {
   DiscoverRow,
   MediaType,
   MetadataChildren,
+  MetadataDescriber,
+  MetadataDetails,
   MetadataEpisode,
+  MetadataPerson,
   MetadataProvider,
   MetadataRef,
   MetadataTitle,
 } from '@arrhub/contracts';
 import { TmdbClient, defaultImageUrl } from './client.js';
 import type { Query, TmdbClientOptions } from './client.js';
-import { episodesOf, movieTitle, seasonOf, titlesOf, tvTitle } from './map.js';
+import {
+  episodesOf,
+  movieDetails,
+  movieTitle,
+  personOf,
+  seasonOf,
+  titlesOf,
+  tvDetails,
+  tvTitle,
+} from './map.js';
 import {
   FindSchema,
+  MovieDetailsPageSchema,
   MovieDetailsSchema,
   MoviePageSchema,
+  PersonSchema,
+  TvDetailsPageSchema,
   TvDetailsSchema,
   TvPageSchema,
   seasonBatchSchema,
@@ -30,6 +45,8 @@ export const cacheTtl = {
   details: 24 * hour,
   lists: 6 * hour,
   find: 7 * 24 * hour,
+  /** The detail and person views, as long as Discover's lists. */
+  views: 6 * hour,
 };
 
 /** TMDB appends at most 20 sub-requests to one. */
@@ -64,7 +81,7 @@ export interface TmdbOptions extends TmdbClientOptions {
 }
 
 /** Films and TV series from TMDB. */
-export class TmdbMetadataProvider implements MetadataProvider {
+export class TmdbMetadataProvider implements MetadataProvider, MetadataDescriber {
   readonly id = 'tmdb';
   readonly #client: TmdbClient;
   readonly #imageUrl: string;
@@ -189,6 +206,57 @@ export class TmdbMetadataProvider implements MetadataProvider {
     const failure = settled.find((result) => result.status === 'rejected');
     if (found.length === 0 && failure) throw failure.reason;
     return found;
+  }
+
+  /**
+   * A film or series for its detail view, with its cast and titles like it, in one request.
+   * Display only: none of it may reach a model.
+   */
+  async details(ref: MetadataRef, options?: CallOptions): Promise<MetadataDetails | undefined> {
+    const kind = kindOf(ref.mediaType);
+    if (!kind) return undefined;
+    return unlessMissing(
+      (async () => {
+        const id = await this.#tmdbId(kind, ref, options);
+        if (id === undefined) return undefined;
+        if (kind === 'movie') {
+          const movie = await this.#client.get(
+            `/movie/${String(id)}`,
+            { append_to_response: 'credits,recommendations' },
+            MovieDetailsPageSchema,
+            cacheTtl.views,
+            options,
+          );
+          return movieDetails(movie, this.#imageUrl);
+        }
+        // A series' cast across every season is in aggregate_credits.
+        const tv = await this.#client.get(
+          `/tv/${String(id)}`,
+          { append_to_response: 'aggregate_credits,recommendations,external_ids' },
+          TvDetailsPageSchema,
+          cacheTtl.views,
+          options,
+        );
+        return tvDetails(tv, this.#imageUrl);
+      })(),
+    );
+  }
+
+  /** A person, with their films and series. Display only: none of it may reach a model. */
+  async person(personId: string, options?: CallOptions): Promise<MetadataPerson | undefined> {
+    if (!/^[1-9]\d{0,9}$/.test(personId)) return undefined;
+    return unlessMissing(
+      (async () => {
+        const person = await this.#client.get(
+          `/person/${personId}`,
+          { append_to_response: 'combined_credits' },
+          PersonSchema,
+          cacheTtl.views,
+          options,
+        );
+        return personOf(person, this.#imageUrl);
+      })(),
+    );
   }
 
   async #list(

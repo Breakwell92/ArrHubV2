@@ -1,0 +1,47 @@
+{
+  "id": 900002,
+  "name": "Harbour Lights",
+  "original_name": "Harbour Lights",
+  "original_language": "en",
+  "overview": "A made-up series for tests about a harbour town.",
+  "first_air_date": "2020-01-05",
+  "poster_path": "/harbourPoster.jpg",
+  "backdrop_path": "/harbourBackdrop.jpg",
+  "episode_run_time": [44],
+  "number_of_episodes": 20,
+  "number_of_seasons": 2,
+  "vote_average": 8.1,
+  "genres": [{ "id": 18, "name": "Drama" }],
+  "seasons": [
+    { "season_number": 0, "episode_count": 1 },
+    { "season_number": 1, "episode_count": 10 },
+    { "season_number": 2, "episode_count": 10 }
+  ],
+  "external_ids": { "imdb_id": "tt9900002", "tvdb_id": 990002 },
+  "aggregate_credits": {
+    "cast": [
+      {
+        "id": 910001,
+        "name": "Ada Fernwood",
+        "profile_path": "/adaFernwood.jpg",
+        "roles": [
+          { "character": "Young Nell", "episode_count": 2 },
+          { "character": "Nell Harper", "episode_count": 18 }
+        ],
+        "total_episode_count": 20,
+        "order": 0
+      }
+    ]
+  },
+  "recommendations": {
+    "results": [
+      {
+        "id": 900005,
+        "name": "Tidewater",
+        "first_air_date": "2018-04-02",
+        "poster_path": "/tidewater.jpg",
+        "adult": false
+      }
+    ]
+  }
+}

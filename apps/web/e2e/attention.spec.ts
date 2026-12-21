@@ -6,16 +6,16 @@ const badge = (page: Page) => page.getByRole('link', { name: /attention/i });
 
 const openAttention = async (page: Page) => {
   await page.goto('/attention');
-  // The mock has one open item of each of the nine kinds.
-  await expect(page.locator('[data-attention]')).toHaveCount(9);
+  // The mock has one open item of each of the ten kinds.
+  await expect(page.locator('[data-attention]')).toHaveCount(10);
 };
 
 test('counts what needs a choice on the nav, and follows each answer', async ({ page }) => {
   await openAttention(page);
-  await expect(badge(page)).toHaveText(/9$/);
+  await expect(badge(page)).toHaveText(/10$/);
   await card(page, 'disk_space_low').getByRole('button', { name: 'Dismiss' }).click();
   await expect(card(page, 'disk_space_low')).toHaveCount(0);
-  await expect(badge(page)).toHaveText(/8$/);
+  await expect(badge(page)).toHaveText(/9$/);
   await expect(page.getByTestId('announcement')).toHaveText('Dismissed: Disk space is low');
 });
 
@@ -33,6 +33,7 @@ test('resolves each kind with one tap on its own action', async ({ page }) => {
     ['indexer_failing', 'Try again'],
     ['disk_space_low', 'Dismiss'],
     ['library_mismatch', 'Search for a replacement'],
+    ['media_folder_missing', 'Dismiss'],
   ];
   for (const [kind, action] of answers) {
     const item = card(page, kind);
@@ -90,7 +91,7 @@ test('picks from the shortlist when the AI model did not answer', async ({ page 
   await grabbed.locator('button[aria-expanded]').click();
   await expect(page.getByText(name)).toBeVisible();
   await page.getByRole('link', { name: /attention/i }).click();
-  await expect(page.locator('[data-attention]')).toHaveCount(8);
+  await expect(page.locator('[data-attention]')).toHaveCount(9);
 });
 
 test('keeps an item and says why when its action fails', async ({ page }) => {
@@ -102,7 +103,7 @@ test('keeps an item and says why when its action fails', async ({ page }) => {
     "It couldn't be done: The download is no longer in qBittorrent, so there is nothing to import",
   );
   await expect(check).toHaveCount(1);
-  await expect(badge(page)).toHaveText(/9$/);
+  await expect(badge(page)).toHaveText(/10$/);
   // The other answers still work.
   await check.getByRole('button', { name: 'Search again' }).click();
   await expect(check).toHaveCount(0);
@@ -131,4 +132,12 @@ test('fits the screen, with controls big enough to touch', async ({ page }) => {
     expect(box?.height, name ?? '').toBeGreaterThanOrEqual(44);
     expect(box?.width, name ?? '').toBeGreaterThanOrEqual(44);
   }
+});
+
+test('takes a missing library folder to the media folder settings', async ({ page }) => {
+  await openAttention(page);
+  const missing = card(page, 'media_folder_missing');
+  await expect(missing.getByTestId('message')).toHaveText(/^Choose an anime folder/);
+  await missing.getByRole('link', { name: 'Choose folders' }).click();
+  await expect(page).toHaveURL(/\/settings\/media-folders$/);
 });

@@ -72,7 +72,7 @@ const onOpenChange = (open: boolean) => {
     <AlertDialogContent v-if="shown" class="max-w-[calc(100%-2rem)]! gap-4 sm:max-w-lg!">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ queueActions[shown.action].title }}</AlertDialogTitle>
-        <AlertDialogDescription class="break-words">
+        <AlertDialogDescription class="wrap-anywhere">
           {{ shown.item.titleName }}: {{ shown.item.torrentName }}
         </AlertDialogDescription>
       </AlertDialogHeader>

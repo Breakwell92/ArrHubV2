@@ -233,6 +233,25 @@ describe('Importer.poll', () => {
     expect((await stat(libraryFile())).ino).not.toBe((await stat(source)).ino);
   });
 
+  it('says which folder it may not write to', async () => {
+    const denied: FileSystem = {
+      link: (_, path) =>
+        Promise.reject(
+          Object.assign(new Error(`EACCES: permission denied, link -> '${path}'`), {
+            code: 'EACCES',
+            syscall: 'link',
+            dest: path,
+          }),
+        ),
+    };
+    finish();
+    await make({ fileSystem: denied }).poll();
+    expect(ofType('import_done')[0]?.result).toMatchObject({
+      status: 'failed',
+      error: `ArrHub can't write to ${dirname(libraryFile())}. Give the user ArrHub runs as write access to the media folder.`,
+    });
+  });
+
   it('replaces the file of an older release', async () => {
     const old = join(library, 'Films', 'The Matrix (1999)', 'The Matrix (1999) DVD.mkv');
     await write(old, 'old');

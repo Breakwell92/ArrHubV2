@@ -376,3 +376,80 @@ describe('browse', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+// Made-up anime and people, in AniList's shape. No real names or images.
+describe('details', () => {
+  it('reads an anime with its characters, their voices and recommendations', async () => {
+    const { provider, bodies } = fakeAniList(() => 'view-900010');
+    const details = await provider.details(anime('900010'));
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.variables).toEqual({ id: 900010 });
+    expect(bodies[0]?.query).toContain('voiceActors(language: JAPANESE');
+    expect(details?.title).toMatchObject({
+      title: 'The Cloud Traveller',
+      overview: 'A made-up anime for tests.\nA girl walks above the clouds.',
+      externalIds: { anilist: '900010' },
+      backdropUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/900010-made.jpg',
+    });
+    expect(details?.genres).toEqual(['Adventure', 'Fantasy']);
+    expect(details?.rating).toBe(8.4);
+    expect(details?.cast).toEqual([]);
+    expect(details?.characters).toEqual([
+      {
+        name: 'Sora Hanabi',
+        role: 'main',
+        photoUrl: 'https://s4.anilist.co/file/anilistcdn/character/large/b920001-made.png',
+        // The first in each language. An image from elsewhere is left out.
+        voiceActors: [
+          {
+            personId: '930001',
+            name: 'Mio Takarada',
+            language: 'japanese',
+            photoUrl: 'https://s4.anilist.co/file/anilistcdn/staff/large/n930001-made.png',
+          },
+          { personId: '930002', name: 'Jo Pennant', language: 'english' },
+        ],
+      },
+      { name: 'Old Kite', role: 'supporting', voiceActors: [] },
+    ]);
+    expect(details?.recommendations.map(({ title }) => title)).toEqual(['Hoshi no Uta']);
+  });
+
+  it('is nothing for an anime AniList lacks, or another source', async () => {
+    const { provider, bodies } = fakeAniList(() => undefined);
+    expect(await provider.details(anime('1'))).toBeUndefined();
+    expect(await provider.details({ mediaType: 'film', source: 'tmdb', id: '1' })).toBeUndefined();
+    expect(bodies).toHaveLength(1);
+  });
+});
+
+describe('person', () => {
+  it("lists a voice actor's anime, best known first, then newest, each once", async () => {
+    const { provider, bodies } = fakeAniList(() => 'staff-930001');
+    const person = await provider.person('930001');
+    expect(bodies[0]?.variables).toEqual({ id: 930001 });
+    expect(person).toMatchObject({
+      personId: '930001',
+      name: 'Mio Takarada',
+      biography: 'A made-up voice actor for tests. Known for Sora Hanabi. Bold',
+      birthday: '1995-02-14',
+      department: 'Voice Actor',
+      photoUrl: 'https://s4.anilist.co/file/anilistcdn/staff/large/n930001-made.png',
+    });
+    // No manga, no adult anime.
+    expect(
+      person?.credits.map(({ title, role, knownFor }) => [title.title, role, knownFor]),
+    ).toEqual([
+      ['The Cloud Traveller', 'Sora Hanabi', true],
+      ['Uta Machi', 'Theme Song Performance (OP)', false],
+      ['Small Extra', 'Shop Girl, Crowd', false],
+    ]);
+  });
+
+  it('is nothing for an id that is not one, or someone AniList lacks', async () => {
+    const { provider, bodies } = fakeAniList(() => undefined);
+    expect(await provider.person('abc')).toBeUndefined();
+    expect(bodies).toHaveLength(0);
+    expect(await provider.person('5')).toBeUndefined();
+  });
+});

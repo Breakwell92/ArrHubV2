@@ -21,6 +21,8 @@ export const AttentionKindSchema = z.enum([
   'disk_space_low',
   // A file already in the library fails the title's language preference. No download waits on it.
   'library_mismatch',
+  // A media type has no library folder, so its imports would fail. Saving one resolves it.
+  'media_folder_missing',
 ]);
 export type AttentionKind = z.infer<typeof AttentionKindSchema>;
 
@@ -28,6 +30,7 @@ const aboutTheServer: readonly AttentionKind[] = [
   'vpn_check_failed',
   'indexer_failing',
   'disk_space_low',
+  'media_folder_missing',
 ];
 
 export const AttentionItemSchema = z
