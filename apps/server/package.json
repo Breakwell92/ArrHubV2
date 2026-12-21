@@ -34,6 +34,7 @@
     "@arrhub/metadata-anilist": "workspace:*",
     "@arrhub/metadata-tmdb": "workspace:*",
     "@arrhub/migrate-arr": "workspace:*",
+    "@arrhub/parser": "workspace:*",
     "@arrhub/search": "workspace:*",
     "@fastify/static": "^11.0.0",
     "better-sqlite3": "^13.2.0",

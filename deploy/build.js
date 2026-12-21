@@ -102,7 +102,14 @@ writeFileSync(join(out, 'app', 'package.json'), `${JSON.stringify(serverManifest
 
 // The server looks for the web UI at web/dist beside its app folder.
 cpSync(join(root, 'apps', 'web', 'dist'), join(out, 'web', 'dist'), { recursive: true });
-for (const file of ['server.js', 'check.js', 'install.sh', 'update.sh', 'README.md']) {
+for (const file of [
+  'server.js',
+  'check.js',
+  'install.sh',
+  'update.sh',
+  'qbittorrent.sh',
+  'README.md',
+]) {
   cpSync(join(here, file), join(out, file));
 }
 cpSync(join(root, 'LICENSE'), join(out, 'LICENSE'));
