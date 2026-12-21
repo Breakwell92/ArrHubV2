@@ -32,7 +32,7 @@ Run `install.sh` again to change the options. Give every option again each time.
 | `/etc/arrhub/arrhub.env`             | The admin token and keys for outside services. Root only      |
 | `/etc/systemd/system/arrhub.service` | The service                                                   |
 
-Without a token, anyone who can reach the port can use ArrHub. That suits a server reached at home or over Tailscale. To turn sign-in on, set `ARRHUB_ADMIN_TOKEN` in `/etc/arrhub/arrhub.env` and restart. The other settings are listed in `apps/server/README.md` in the repository.
+Without a token, anyone who can reach the port can use ArrHub. That suits a server reached at home or over Tailscale. To turn sign-in on, set `ARRHUB_ADMIN_TOKEN` in `/etc/arrhub/arrhub.env` and restart. The other settings are listed in `apps/server/README.md` in the repository. Among them, `ARRHUB_DEFAULT_INDEXERS=false` starts a new install with no indexers, and `ARRHUB_TMDB_URL`, `ARRHUB_TMDB_IMAGE_URL` and `ARRHUB_ANILIST_URL` point ArrHub at fakes for testing. Leave those unset on a real install.
 
 ## Check, logs, stop
 

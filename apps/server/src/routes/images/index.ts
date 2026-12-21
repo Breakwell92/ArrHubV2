@@ -55,7 +55,7 @@ export const createImagesFeature = (options: ImagesOptions = {}): Feature =>
 
     route(metadataRoutes.image).handle(async ({ params }, _request, reply) => {
       const { imageId } = params;
-      const url = imageUrlOf(database, imageId) ?? fail(404, 'There is no such image');
+      const url = imageUrlOf({ database, config }, imageId) ?? fail(404, 'There is no such image');
       let image: StoredImage;
       try {
         image = (await store.read(imageId)) ?? (await fetchImage(imageId, url));

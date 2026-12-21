@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { PluginError } from '@arrhub/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -152,5 +154,24 @@ describe('TmdbClient', () => {
     await expect(other.get('/x', {}, schema, 60, { signal: controller.signal })).rejects.toBe(
       reason,
     );
+  });
+
+  it('calls the configured address, such as a fake on loopback', async () => {
+    const seen: string[] = [];
+    const server = createServer((request, response) => {
+      seen.push(request.url ?? '');
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{"id":11}');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const apiUrl = `http://127.0.0.1:${String(port)}/3/`;
+      const client = new TmdbClient({ credential: v4Token, apiUrl });
+      await expect(client.get('/movie/11', {}, schema, 60)).resolves.toEqual({ id: 11 });
+      expect(seen).toEqual(['/3/movie/11?language=en-US']);
+    } finally {
+      server.close();
+    }
   });
 });

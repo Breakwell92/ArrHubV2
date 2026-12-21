@@ -68,9 +68,9 @@ const healthStore = (database: Database): HealthStore => ({
   },
 });
 
-export default defineFeature(async ({ route, database, registry, log }) => {
+export default defineFeature(async ({ route, config, database, registry, log }) => {
   const definitions = await builtInDefinitions();
-  addDefaultIndexers(database, definitions);
+  if (config.defaultIndexers) addDefaultIndexers(database, definitions);
   const manager = new IndexerManager({
     definitions,
     health: healthStore(database),
