@@ -10,6 +10,8 @@ it('leads somewhere from every navigation entry and settings section', () => {
   expect(navEntries.map((entry) => entry.label)).toEqual([
     'Films',
     'TV shows',
+    'Music',
+    'Games',
     'Discover',
     'Search',
     'Queue',

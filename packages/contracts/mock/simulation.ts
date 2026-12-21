@@ -188,9 +188,11 @@ export const createSimulation = (state: MockState) => {
     if (lastError === undefined) indexer.status = 'done';
     else Object.assign(indexer, { status: 'failed', error: lastError });
 
+    const platform = state.searchPlatforms.get(search.id);
     const releases = state.releases.filter(
       (release) =>
         release.titleId === search.titleId &&
+        (platform === undefined || release.parsed.platform === platform) &&
         search.indexers.some((one) => one.indexerId === release.indexerId && one.status === 'done'),
     );
     const found = new Set<string>(releases.map((release) => release.id));

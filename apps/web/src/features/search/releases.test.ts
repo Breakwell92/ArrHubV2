@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { dualAudio, unsure } from '@/features/language-verdict/fixtures';
-import { makeSearch } from './fixtures';
+import { makeSearch, release } from './fixtures';
 import {
   formatAge,
   formatSize,
@@ -94,4 +94,36 @@ it('knows when a release is over the size limit', () => {
   expect(isOverLimit({ sizeBytes: 5, maxSizeBytes: 4 })).toBe(true);
   expect(isOverLimit({ sizeBytes: 4, maxSizeBytes: 4 })).toBe(false);
   expect(isOverLimit({ sizeBytes: 5 })).toBe(false);
+});
+
+it("puts a music release's format and bitrate on its row", () => {
+  const search = makeSearch({
+    releases: [
+      release(1, 'Artist - Album (2019) [FLAC 24-96]', {
+        parsed: {
+          ...release(1, 'x').parsed,
+          music: {
+            discography: false,
+            format: 'flac',
+            lossless: true,
+            bitDepth: 24,
+            sampleRateKhz: 96,
+          },
+        },
+      }),
+      release(2, 'Artist - Album (2019) [MP3 320]', {
+        parsed: {
+          ...release(2, 'x').parsed,
+          music: { discography: false, format: 'mp3', lossless: false, bitrateKbps: 320 },
+        },
+      }),
+    ],
+  });
+  const rows = shortlistRows(search);
+  expect(rows.map(({ encoding, lossless }) => [encoding, lossless])).toEqual([
+    ['FLAC · 24-bit/96 kHz', true],
+    ['MP3 · 320 kbps', false],
+  ]);
+  // Video releases have none.
+  expect(shortlistRows(makeSearch())[0]?.encoding).toBeUndefined();
 });

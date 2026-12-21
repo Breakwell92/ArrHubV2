@@ -11,7 +11,7 @@ import {
   NativeSelectOption,
 } from '@/components/ui/native-select';
 import { profileGroups } from '@/stores/quality-profiles';
-import { mediaTypeNames, settingsMediaTypes } from '../_shared/media-types';
+import { mediaTypeNames, qualityMediaTypes } from '../_shared/media-types';
 import LoadState from '../_shared/LoadState.vue';
 import DefaultProfilesCard from './DefaultProfilesCard.vue';
 import ProfileEditor from './ProfileEditor.vue';
@@ -22,7 +22,7 @@ store.keepFresh();
 
 const profiles = computed(() => store.data?.profiles ?? []);
 const qualities = computed(() => store.data?.qualities ?? []);
-const groups = computed(() => profileGroups(profiles.value, settingsMediaTypes));
+const groups = computed(() => profileGroups(profiles.value, qualityMediaTypes));
 
 /** The profile being changed, or 'new' for one being made. */
 const chosen = shallowRef<QualityProfileId | 'new' | ''>('');

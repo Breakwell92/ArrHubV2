@@ -152,6 +152,12 @@ const facts = computed(() => {
 });
 
 const router = useRouter();
+// Albums and games have screens of their own. Links that only know the id lead here first.
+const ownScreens: Partial<Record<string, string>> = { music: '/music/albums', game: '/games' };
+watch(detail, (value) => {
+  const screen = value && ownScreens[value.mediaType];
+  if (screen && value.id === id.value) void router.replace(`${screen}/${value.id}`);
+});
 const cameFrom = () => sectionAt((window.history.state as { back?: unknown } | null)?.back);
 // The title's part of the library. Until it loads, the one this came from.
 const section = computed(() => {

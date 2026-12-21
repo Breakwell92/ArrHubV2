@@ -31,9 +31,10 @@ const defaults: readonly Omit<GameCategory, 'platforms' | 'changed'>[] = [
 /** Games' platforms and category maps, kept in memory. */
 export const createMockGames = (deps: {
   detail: (titleId: string) => LibraryTitleDetail;
+  /** The stored title, which keeps its platforms. */
+  title: (titleId: string) => LibraryTitleDetail;
   indexers: () => readonly IndexerEntry[];
 }) => {
-  const wanted = new Map<string, { platform: GamePlatform; monitored: boolean }[]>();
   const changed = new Map<string, Map<number, GamePlatform[]>>();
 
   const indexerEntry = ({ id, name }: IndexerEntry): GameCategoryIndexer => ({
@@ -51,18 +52,19 @@ export const createMockGames = (deps: {
       if (title.mediaType !== 'game') {
         fail(400, 'Only a game has platforms', problemTypes.validationFailed);
       }
-      const chosen = body.platforms.map(({ platform, monitored }) => ({
-        platform,
-        monitored: monitored ?? true,
-      }));
-      wanted.set(title.id, chosen);
-      return {
-        ...title,
-        platforms: chosen.map((one) => ({
-          ...one,
-          status: one.monitored ? ('wanted' as const) : ('missing' as const),
-        })),
-      };
+      // A platform keeps its file. A new one has none yet.
+      const before = title.platforms ?? [];
+      deps.title(title.id).platforms = body.platforms.map(({ platform, monitored = true }) => {
+        const downloaded = before.some(
+          (one) => one.platform === platform && one.status === 'downloaded',
+        );
+        return {
+          platform,
+          monitored,
+          status: downloaded ? 'downloaded' : monitored ? 'wanted' : 'missing',
+        };
+      });
+      return deps.detail(title.id);
     },
     categories: () => ({ platforms, indexers: deps.indexers().map(indexerEntry) }),
     setCategories: ({ params, body }: Input<'setCategories'>): GameCategoryIndexer => {

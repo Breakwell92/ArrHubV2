@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SearchTarget } from '@arrhub/contracts';
 import { computed, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api';
 import ScreenPage from '@/layouts/ScreenPage.vue';
 import { useResource } from '@/stores/_base/resource';
@@ -45,6 +45,23 @@ watch(
   () => target.value?.titleId,
   () => void title.refresh(),
 );
+
+// A game is searched for one platform at a time, which its own search screen asks for first.
+// Nothing is searched for until the title shows it isn't one.
+const waitsForPlatform = computed(() => {
+  const found = title.data.value;
+  if (found?.id !== target.value?.titleId) return title.state.value === 'loading';
+  return found?.mediaType === 'game';
+});
+const router = useRouter();
+watch(
+  () => title.data.value,
+  (found) => {
+    if (found?.mediaType === 'game' && found.id === target.value?.titleId) {
+      void router.replace(`/games/${found.id}/search`);
+    }
+  },
+);
 </script>
 
 <template>
@@ -57,7 +74,8 @@ watch(
         :season-id="target.seasonId"
         :episode-id="target.episodeId"
       />
-      <SearchResults :key="targetKey" :target />
+      <!-- A game waits for its platform, which its own search screen asks for. -->
+      <SearchResults v-if="!waitsForPlatform" :key="targetKey" :target />
     </template>
     <TitlePicker v-else />
   </ScreenPage>

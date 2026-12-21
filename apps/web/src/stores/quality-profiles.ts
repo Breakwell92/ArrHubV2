@@ -1,9 +1,12 @@
 import type { MediaType, QualityProfile } from '@arrhub/contracts';
 
-/** The profiles a title of this type can use: its type's, then those with no type. */
+/**
+ * The profiles a title of this type can use: its type's, then those with no type. Music has
+ * qualities of its own, and a profile with no type holds video ones, so music gets only its own.
+ */
 export const profilesFor = (profiles: readonly QualityProfile[], mediaType: MediaType) => [
   ...profiles.filter((profile) => profile.mediaType === mediaType),
-  ...profiles.filter((profile) => profile.mediaType === undefined),
+  ...(mediaType === 'music' ? [] : profiles.filter((profile) => profile.mediaType === undefined)),
 ];
 
 /** The profiles grouped by type, in the order given, with untyped ones last. Empty groups are left out. */
