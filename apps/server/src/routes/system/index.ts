@@ -1,0 +1,82 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { systemRoutes } from '@arrhub/contracts';
+import type { AiSettings, SystemStatus } from '@arrhub/contracts';
+import { z } from 'zod';
+import { defineFeature } from '../../app/feature.js';
+import type { Feature } from '../../app/feature.js';
+import { readSettings } from '../settings/general.js';
+import { measureDisks } from './disks.js';
+import { createToolChecks } from './tools.js';
+import type { ToolChecks, ToolOptions } from './tools.js';
+
+export const diskSpaceEveryMs = 10 * 60_000;
+
+// The same from src/routes/system and dist/routes/system.
+const readVersion = () =>
+  z
+    .object({ version: z.string().min(1) })
+    .parse(JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf8')))
+    .version;
+
+/** What the AI settings say will be used. Whether the model answers is the AI feature's to say. */
+const aiStatus = (settings: AiSettings | undefined): SystemStatus['ai'] => {
+  if (settings?.local) return { inUse: 'local' };
+  if (settings?.fallback === 'frontier' && settings.frontier) {
+    return { inUse: 'frontier', message: 'No local model is set up' };
+  }
+  return { inUse: 'none', message: 'No model is set up' };
+};
+
+export interface SystemOptions {
+  tools?: ToolOptions;
+  version?: string;
+}
+
+/** The system status, and the `disk_space` event. */
+export const createSystemFeature = ({ tools = {}, version }: SystemOptions = {}): Feature =>
+  defineFeature(({ route, app, database, config, events, jobs, log }) => {
+    const startedAt = new Date().toISOString();
+    const serverVersion = version ?? readVersion();
+    const checkTools = createToolChecks(tools);
+    let lastTools: ToolChecks | undefined;
+
+    const disks = () =>
+      measureDisks([
+        config.dataDir,
+        ...config.mediaRoots,
+        ...readSettings(database).mediaFolders.map(({ path }) => path),
+      ]);
+
+    jobs.every(diskSpaceEveryMs, {
+      name: 'system.disk-space',
+      run: async () => {
+        events.publish({ type: 'disk_space', disks: await disks() });
+      },
+    });
+
+    route(systemRoutes.status).handle(async () => {
+      const found = await checkTools();
+      // Not in the contract's status yet, so a missing tool is logged when it changes.
+      if (found !== lastTools) {
+        for (const [name, result] of Object.entries(found)) {
+          if (!result.ok && lastTools?.[name as keyof ToolChecks].ok !== false) {
+            log.warn({ tool: name }, result.message ?? `${name} is missing`);
+          }
+        }
+        lastTools = found;
+      }
+      const checks = app.hasDecorator('downloadClientChecks')
+        ? app.downloadClientChecks.status()
+        : {};
+      return {
+        version: serverVersion,
+        startedAt,
+        ...checks,
+        ai: aiStatus(database.ai.get()),
+        disks: await disks(),
+      };
+    });
+  });
+
+export default createSystemFeature();
