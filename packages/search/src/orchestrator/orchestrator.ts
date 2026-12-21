@@ -7,9 +7,11 @@ import type {
   GrabId,
   GrabSummary,
   IndexerId,
+  IndexerProvider,
   IndexerResult,
   IndexerSearch,
   LibraryItem,
+  MediaType,
   MediaTypeModule,
   ParsedRelease,
   Release,
@@ -109,7 +111,7 @@ export class SearchOrchestrator {
    */
   startInteractive(target: SearchTarget): Search {
     const loaded = this.#load(target);
-    const providers = this.#deps.indexers.list();
+    const { providers } = this.#providersFor(loaded.item.title.mediaType);
     const search: Search = {
       id: ShortlistIdSchema.parse(randomUUID()),
       titleId: target.titleId,
@@ -213,12 +215,12 @@ export class SearchOrchestrator {
    * many it grabbed.
    */
   async syncRecent(options: { signal?: AbortSignal } = {}): Promise<number> {
-    const { store, modules, indexers, fanOut } = this.#deps;
-    const providers = indexers.list();
-    if (providers.length === 0) return 0;
+    const { store, modules, fanOut } = this.#deps;
     const today = this.#now.toISOString().slice(0, 10);
     let grabbed = 0;
     for (const module of modules.list()) {
+      const { providers } = this.#providersFor(module.id);
+      if (providers.length === 0) continue;
       const wanted = store.titles
         .list({ mediaType: module.id, monitored: true })
         .filter((title) => !this.#busy(title))
@@ -528,8 +530,8 @@ export class SearchOrchestrator {
     },
   ): Promise<Run> {
     const { item, module, scope } = loaded;
-    const { indexers, fanOut } = this.#deps;
-    const providers = indexers.list();
+    const { fanOut } = this.#deps;
+    const { providers } = this.#providersFor(item.title.mediaType);
     const statuses = new Map(
       providers.map(({ indexerId }) => [indexerId, this.#indexerSearch(indexerId)]),
     );
@@ -590,6 +592,29 @@ export class SearchOrchestrator {
     });
   }
 
+  /**
+   * The indexers to search for a media type, in its order, and each one's place in it. Without an
+   * order for the type, they keep the registry's order and all share one place.
+   */
+  #providersFor(mediaType: MediaType): {
+    providers: IndexerProvider[];
+    rank: (indexerId: IndexerId) => number;
+  } {
+    const { indexers, store, indexerOrder } = this.#deps;
+    const providers = indexers.list();
+    const stored = providers.flatMap(({ indexerId }) => store.indexers.get(indexerId) ?? []);
+    const order = indexerOrder?.(mediaType, stored)?.map(({ id }) => id);
+    if (!order) return { providers, rank: () => 0 };
+    const rank = (indexerId: IndexerId) => {
+      const place = order.indexOf(indexerId);
+      return place === -1 ? order.length : place;
+    };
+    return {
+      providers: providers.toSorted((a, b) => rank(a.indexerId) - rank(b.indexerId)),
+      rank,
+    };
+  }
+
   #indexerSearch(indexerId: IndexerId): IndexerSearch {
     const name = this.#deps.store.indexers.get(indexerId)?.name ?? indexerId;
     return { indexerId, name, status: 'searching' };
@@ -603,6 +628,7 @@ export class SearchOrchestrator {
       profile: this.#profileOf(item.title),
       minSeeders: (id) => store.indexers.get(id)?.minSeeders ?? defaultMinSeeders,
       blocklist: store.blocklist.list(),
+      indexerRank: this.#providersFor(item.title.mediaType).rank,
       now: this.#now,
     };
   }

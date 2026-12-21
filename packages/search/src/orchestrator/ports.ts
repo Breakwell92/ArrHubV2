@@ -112,6 +112,14 @@ export interface OrchestratorDeps {
   modules: { get(id: MediaType): MediaTypeModule | undefined; list(): MediaTypeModule[] };
   /** The registry's indexer providers. */
   indexers: { list(): IndexerProvider[] };
+  /**
+   * A media type's indexers in the order to search them, best first. A release from an earlier
+   * one wins a tie in score. Undefined, or not given, keeps the registry's order and no tie-break.
+   */
+  indexerOrder?: (
+    mediaType: MediaType,
+    indexers: readonly Indexer[],
+  ) => readonly Indexer[] | undefined;
   fanOut: FanOut;
   store: OrchestratorStore;
   downloads: DownloadPort;

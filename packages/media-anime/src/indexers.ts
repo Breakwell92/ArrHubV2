@@ -12,7 +12,7 @@ const rank = (indexer: Pick<Indexer, 'definitionId'>) => {
 
 /**
  * Indexers in the order an anime search should use them: Nyaa and nekoBT first, then the rest by
- * priority. Nothing calls it yet, as the contracts give a module no say in indexer order.
+ * priority. The server passes it to the search orchestrator as its anime indexer order.
  */
 export const preferAnimeIndexers = <T extends Pick<Indexer, 'definitionId' | 'priority'>>(
   indexers: readonly T[],
