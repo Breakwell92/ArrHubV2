@@ -11,7 +11,12 @@ import type {
 } from '@arrhub/contracts';
 import { FakeDownloadClient } from '@arrhub/contracts/fakes';
 import type { ReleaseCase } from '@arrhub/contracts/testing';
-import { animeReleaseParser, filmReleaseParser, seriesReleaseParser } from '@arrhub/parser';
+import {
+  animeReleaseParser,
+  filmReleaseParser,
+  gameReleaseParser,
+  seriesReleaseParser,
+} from '@arrhub/parser';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { LanguagePipeline, type VerdictStore } from '../src/pipeline/pipeline.js';
@@ -31,6 +36,7 @@ const parsers: Record<ReleaseCase['mediaType'], ReleaseParser> = {
   film: filmReleaseParser,
   series: seriesReleaseParser,
   anime: animeReleaseParser,
+  game: gameReleaseParser,
 };
 
 /** What the AI judge said about one case: its signal without stage and time, or null for nothing. */

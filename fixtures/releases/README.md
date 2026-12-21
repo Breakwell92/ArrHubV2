@@ -1,7 +1,8 @@
 # Golden release names
 
-1256 film, series and anime release names with the answers the parser and the language engine should
-give. One case per line in `film.jsonl`, `series.jsonl` and `anime.jsonl`. Tests read them with:
+1357 film, series, anime and game release names with the answers the parser and the language engine
+should give. One case per line in `film.jsonl`, `series.jsonl`, `anime.jsonl` and `games.jsonl`.
+Tests read them with:
 
 ```ts
 import { loadReleaseCases } from '@arrhub/contracts/testing';
@@ -86,6 +87,7 @@ The other tags mark odd names, such as `number_in_title` and `chinese_group`.
 | [Nyaa](https://nyaa.si)                    | 187   | Names, categories, descriptions, file lists    |
 | [Knaben](https://knaben.org)               | 82    | Names only                                     |
 | [RuTor](https://rutor.info)                | 59    | Names and descriptions                         |
+| Invented for ArrHub                        | 101   | Game names after real habits, listings made up |
 
 The upstream names and expected values are by the Radarr and Sonarr contributors, under the GPL-3.0,
 like this repository. `source.tests` gives the file and test of each. Many of their names are
@@ -94,6 +96,19 @@ invented.
 The listings were read on 2026-12-20 from public pages. nekoBT's `robots.txt` refuses AI crawlers, and
 The Pirate Bay and YTS could not be reached, so nothing comes from them directly. Some Knaben names
 are YTS releases.
+
+### Games
+
+`games.jsonl` is invented: no real listing is behind it, and the titles are made up. Each name
+follows a real habit, which `source.pattern` names: scene PC names that are English unless a word
+such as `GERMAN` or `MULTi9` says otherwise, Switch scene names such as `EUR.MULTi5.NSW` and
+`JPN.NSW`, No-Intro names such as `(Europe) (En,Fr,De)` and `(Japan)`, repackers and Asian
+releases. The listing's description is invented with the case and settles `language.actual`, or the
+name's own language list does. For a game, audio is the game's languages, spoken or written.
+
+Region words such as `EUR` and `JPN` are not language claims, so a name with only a region is
+`name_says_nothing`. Tags such as `region_only`, `japan`, `multi_count`, `language_list`,
+`scene_pc` and `group_habit` say what the name rests on.
 
 ## Adding a case
 

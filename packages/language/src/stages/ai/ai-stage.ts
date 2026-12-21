@@ -11,6 +11,7 @@ import type {
   LanguageStageResult,
 } from '@arrhub/contracts';
 import { readLanguageList, toCodes } from '../details/language-names.js';
+import { gameJudgePrompt, gamePromptVersion, gameSystemPrompt } from '../games/prompt.js';
 import { AnswerSchema, promptVersion, systemPrompt, taskFor, type Answer } from './prompt.js';
 
 export interface AiJudgeStageOptions {
@@ -91,19 +92,26 @@ export class AiJudgeStage implements LanguageStagePlugin {
     context: LanguageStageContext,
     options?: CallOptions,
   ): Promise<LanguageStageResult | undefined> {
+    // Game releases get their own prompt: regions, MULTi and scene rules instead of dubs.
+    const game = context.title.mediaType === 'game';
     const answer = await this.#ai.complete(
-      { system: systemPrompt, prompt: judgePrompt(release, context), schema: AnswerSchema },
+      {
+        system: game ? gameSystemPrompt : systemPrompt,
+        prompt: game ? gameJudgePrompt(release, context) : judgePrompt(release, context),
+        schema: AnswerSchema,
+      },
       options,
     );
     if (!answer.reachable) {
       if (!this.#configured()) return undefined;
       throw new PluginError('unreachable', `The AI judge got no answer: ${answer.reason}`);
     }
-    const signal = this.#signal(answer.value, answer.model);
+    const version = game ? gamePromptVersion : promptVersion;
+    const signal = this.#signal(answer.value, answer.model, version);
     return signal && { signal };
   }
 
-  #signal(answer: Answer, model: string): LanguageSignal | undefined {
+  #signal(answer: Answer, model: string, version: string): LanguageSignal | undefined {
     const audio = readCodes(answer.audio);
     const subtitles = readCodes(answer.subtitles);
     if (audio.length === 0 && subtitles.length === 0) return undefined;
@@ -113,7 +121,7 @@ export class AiJudgeStage implements LanguageStagePlugin {
       audioLanguages: audio,
       subtitleLanguages: subtitles,
       confidence: Math.min(answer.confidence, maxConfidence),
-      reasons: [`AI judge (${promptVersion}, ${model})${reason ? `: ${reason}` : ''}`],
+      reasons: [`AI judge (${version}, ${model})${reason ? `: ${reason}` : ''}`],
       checkedAt: this.#now().toISOString(),
     });
   }
