@@ -50,3 +50,7 @@ All notable changes to `@arrhub/contracts` are documented here.
 - Ids are branded string types. A release id must not be usable where a
   title id is expected.
 - Never store a raw device token; only a hash of it.
+- `migrate.arrDryRun` and `migrate.arrImport`: a read-only import from Radarr, Sonarr and Prowlarr.
+  The request carries each app's address and API key, optional folder mappings and whether to
+  record existing files. A dry run lists what would be added, updated or skipped and why. The keys
+  are never stored or returned (DEV-331).

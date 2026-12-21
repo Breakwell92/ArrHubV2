@@ -276,3 +276,21 @@ describe('the mock', () => {
     expect(await read('another-5')).toContain('"type":"resync"');
   });
 });
+
+describe('the *arr import mock', () => {
+  it('previews per app, refuses a wrong key, and counts what an import adds', async () => {
+    const connections = [
+      { app: 'radarr' as const, baseUrl: 'http://radarr.test', apiKey: 'key' },
+      { app: 'prowlarr' as const, baseUrl: 'http://prowlarr.test', apiKey: 'wrong' },
+    ];
+    const preview = await client.migrate.arrDryRun({ body: { connections } });
+    expect(preview.sources.map(({ app, ok }) => [app, ok])).toEqual([
+      ['radarr', true],
+      ['prowlarr', false],
+    ]);
+    expect(preview.indexers).toEqual([]);
+    const result = await client.migrate.arrImport({ body: { connections } });
+    expect(result.added).toMatchObject({ titles: 2, mediaFolders: 1, files: 1 });
+    expect(result.updated.qualityProfiles).toBe(1);
+  });
+});

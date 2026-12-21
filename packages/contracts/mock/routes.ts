@@ -25,6 +25,7 @@ import {
   type TitleStatus,
 } from '@arrhub/contracts';
 import { HttpResponse } from 'msw';
+import { mockArrPreview, mockArrResult } from './arr-import.js';
 import { fail } from './problem.js';
 import type { MockState } from './seed.js';
 import type { Simulation } from './simulation.js';
@@ -640,6 +641,10 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         new HttpResponse(simulation.connect(request.headers.get('last-event-id')), {
           headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
         }),
+    },
+    migrate: {
+      arrDryRun: ({ body }) => mockArrPreview(body),
+      arrImport: ({ body }) => mockArrResult(mockArrPreview(body)),
     },
   };
 };
