@@ -31,7 +31,8 @@ export const attentionActions: Readonly<
   nothing_meets_requirements: ['grab', 'search_again', 'wait_for_match', 'dismiss'],
   approval_required: ['grab', 'search_again', 'wait_for_match', 'dismiss'],
   vpn_check_failed: ['search_again', 'dismiss'],
-  indexer_failing: ['dismiss'],
+  // "Search again" tests the indexer now, which ends its backoff when it answers.
+  indexer_failing: ['search_again', 'dismiss'],
   disk_space_low: ['dismiss'],
   // "Search again" looks for a replacement, which the importer swaps in by its usual rules.
   // "Keep anyway" keeps the file, and the library scan stops asking about it.

@@ -29,3 +29,15 @@ export {
   type SearchAllResult,
 } from './manager/search-all.js';
 export { HealthRecordingProvider, nextHealth, type HealthStore } from './manager/health.js';
+export {
+  backedOffUntil,
+  BackedOffError,
+  backoffMs,
+  BackoffProvider,
+  defaultBackoff,
+  HealthTracker,
+  statsWindow,
+  type BackoffPolicy,
+  type HealthListener,
+  type IndexerStats,
+} from './health/index.js';

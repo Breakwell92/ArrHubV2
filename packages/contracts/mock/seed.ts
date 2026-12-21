@@ -2,6 +2,8 @@ import {
   AiConfigSchema,
   AttentionEntrySchema,
   BlocklistEntrySchema,
+  type CleanupSuggestion,
+  CleanupSuggestionSchema,
   type DiskSpace,
   DeviceSchema,
   DownloadClientConfigSchema,
@@ -1076,6 +1078,31 @@ export const createSeed = (now: Date) => {
     { path: '/media', freeBytes: 820 * gigabyte, totalBytes: 8000 * gigabyte },
     { path: '/downloads', freeBytes: 95 * gigabyte, totalBytes: 1000 * gigabyte },
   ];
+  // Fake cleanup suggestions. Accepting the torrent goes through the queue's remove route.
+  const cleanup: CleanupSuggestion[] = z.array(CleanupSuggestionSchema).parse([
+    {
+      kind: 'seeded_torrent',
+      id: `seeded_torrent:${id('download', 9)}`,
+      titleId: id('title', 1),
+      titleName: titleName(1),
+      reason: 'It has seeded to a ratio of 2.40, past the target of 2. Its library files stay.',
+      reclaimableBytes: 18 * gigabyte,
+      downloadItemId: id('download', 9),
+      torrentName: 'Dune.Part.Two.2024.2160p.UHD.BluRay.x265-GRP',
+      ratio: 2.4,
+      seedingSeconds: 9 * 86_400,
+    },
+    {
+      kind: 'superseded_file',
+      id: 'superseded_file:/media/Films/Dune Part Two (2024)/Dune Part Two (2024) 1080p.mkv',
+      titleId: id('title', 1),
+      titleName: titleName(1),
+      reason: 'A later import replaced it, but the old file is still on disk',
+      reclaimableBytes: 9 * gigabyte,
+      path: '/media/Films/Dune Part Two (2024)/Dune Part Two (2024) 1080p.mkv',
+      replacedAt: ago(30),
+    },
+  ]);
   const language: LanguageSettings = {
     libraryDefault: 'any',
     animeDefault: 'english_preferred',
@@ -1108,6 +1135,7 @@ export const createSeed = (now: Date) => {
     indexers,
     definitions,
     disks,
+    cleanup,
     language,
     mcp,
     qualities: z.array(QualitySchema).parse(

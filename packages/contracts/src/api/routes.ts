@@ -3,6 +3,7 @@ import { attentionRoutes } from './attention.js';
 import { discoveryRoutes } from './discovery.js';
 import { chatRoutes } from './chat.js';
 import { eventRoutes } from './events.js';
+import { healthRoutes } from './health.js';
 import { copyRoutes, fileRoutes } from './files.js';
 import { indexerRoutes } from './indexers.js';
 import { languageRoutes } from './language.js';
@@ -38,6 +39,7 @@ export const routes = {
   copies: copyRoutes,
   settings: settingsRoutes,
   system: systemRoutes,
+  health: healthRoutes,
   events: eventRoutes,
   migrate: migrateRoutes,
 };

@@ -30,7 +30,7 @@ test('resolves each kind with one tap on its own action', async ({ page }) => {
     ['approval_required', 'Grab this release'],
     ['failed_check', 'Search again'],
     ['vpn_check_failed', 'Check again'],
-    ['indexer_failing', 'Dismiss'],
+    ['indexer_failing', 'Try again'],
     ['disk_space_low', 'Dismiss'],
     ['library_mismatch', 'Search for a replacement'],
   ];

@@ -61,6 +61,9 @@ const libraryLabels: Partial<Record<ActionName, string>> = {
   keep_anyway: 'Keep',
 };
 
+/** "Search again" on a failing indexer tests it now. */
+const indexerLabels: Partial<Record<ActionName, string>> = { search_again: 'Try again' };
+
 /** The release a single-release item is about, which "Grab this release" sends. */
 export const releaseOf = (item: AttentionEntry): ReleaseId | undefined =>
   item.releaseId ?? (item.offers.length === 1 ? item.offers[0]?.releaseId : undefined);
@@ -68,11 +71,15 @@ export const releaseOf = (item: AttentionEntry): ReleaseId | undefined =>
 /**
  * The buttons under an item, from what its kind allows, the likely answer first. A grab from several
  * offers sits on each offer instead. "Search again" checks the VPN again for an item about the
- * server, and an item that allows only "dismiss" makes it the likely answer.
+ * server, or tests a failing indexer, and an item that allows only "dismiss" makes it the likely
+ * answer.
  */
 export const cardActions = (item: AttentionEntry): CardAction[] => {
   const allowed = attentionActions[item.kind];
-  const recheck = item.kind === 'vpn_check_failed' && item.titleId === undefined;
+  // "Search again" checks the server again rather than searching for a title.
+  const recheck =
+    (item.kind === 'vpn_check_failed' && item.titleId === undefined) ||
+    item.kind === 'indexer_failing';
   const actions = allowed.flatMap((name): CardAction[] => {
     if (name === 'grab') {
       const releaseId = releaseOf(item);
@@ -81,8 +88,13 @@ export const cardActions = (item: AttentionEntry): CardAction[] => {
         { name, action: { action: 'grab', releaseId }, label: 'Grab this release', primary: true },
       ];
     }
-    const own = item.kind === 'library_mismatch' ? libraryLabels[name] : undefined;
-    const label = name === 'search_again' && recheck ? 'Check again' : (own ?? labels[name]);
+    const own =
+      item.kind === 'library_mismatch'
+        ? libraryLabels[name]
+        : item.kind === 'indexer_failing'
+          ? indexerLabels[name]
+          : undefined;
+    const label = own ?? (name === 'search_again' && recheck ? 'Check again' : labels[name]);
     const primary =
       (name === 'search_again' && recheck) || (name === 'dismiss' && allowed.length === 1);
     return [{ name, action: { action: name }, label, primary }];

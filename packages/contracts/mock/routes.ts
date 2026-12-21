@@ -13,6 +13,7 @@ import {
   CopySettingsSchema,
   type MediaInfo,
   IndexerEntrySchema,
+  type IndexerHealthEntry,
   LanguageSettingsSchema,
   type LibraryTitleDetail,
   LibraryTitleDetailSchema,
@@ -238,6 +239,29 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
       state.titles.flatMap((title) => title.files),
       fileId,
     );
+
+  /** Each indexer's health with made-up stats. A failing one is backed off for 15 minutes. */
+  const mockIndexerHealth = (): IndexerHealthEntry[] =>
+    state.indexers.map(({ id, name, enabled, health }) => {
+      const failing = health.status === 'failing';
+      const attempts = health.status === 'unknown' ? 0 : 20;
+      return {
+        indexerId: id,
+        ...health,
+        name,
+        enabled,
+        attempts,
+        ...(attempts > 0 && { successRate: failing ? 0.4 : 0.95 }),
+        ...(health.responseMs !== undefined && { averageResponseMs: health.responseMs + 80 }),
+        ...(failing &&
+          health.lastFailureAt !== undefined && {
+            backedOffUntil: new Date(Date.parse(health.lastFailureAt) + 15 * 60_000).toISOString(),
+          }),
+      };
+    });
+
+  /** The warning threshold from the settings: 20 GB unless set, and 0 for none. */
+  const diskWarningBytes = () => Math.round((state.settings.diskSpaceWarningGb ?? 20) * 1024 ** 3);
 
   const infoOf = ({ verdict, quality = '' }: MediaFile): MediaInfo => {
     const uhd = quality.includes('2160p');
@@ -540,6 +564,14 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
           query,
         ),
       remove: ({ params, query }) => {
+        // Accepting a finished torrent's cleanup suggestion. The mock lists no imported downloads.
+        const suggested = state.cleanup.findIndex(
+          (one) => one.kind === 'seeded_torrent' && one.downloadItemId === params.downloadItemId,
+        );
+        if (suggested >= 0) {
+          state.cleanup.splice(suggested, 1);
+          if (!state.queue.some((one) => one.id === params.downloadItemId)) return undefined;
+        }
         const item = find(state.queue, params.downloadItemId);
         remove(state.queue, item.id);
         if (query.blocklist) simulation.blocklist(item);
@@ -905,6 +937,49 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         tools: { ffmpeg: { ok: true }, ffprobe: { ok: true } },
         libraryScan: libraryScanStatus(),
       }),
+    },
+    health: {
+      summary: () => {
+        const indexers = mockIndexerHealth().filter(({ enabled }) => enabled);
+        const threshold = diskWarningBytes();
+        return {
+          indexers: {
+            total: indexers.length,
+            healthy: indexers.filter(({ status }) => status === 'healthy').length,
+            failing: indexers.filter(({ status }) => status === 'failing').length,
+            backedOff: indexers.filter(({ backedOffUntil }) => backedOffUntil).length,
+          },
+          disks: state.disks.map((disk) => ({
+            ...disk,
+            role: disk.path === '/downloads' ? ('downloads' as const) : ('media' as const),
+            low: threshold > 0 && disk.freeBytes < threshold,
+          })),
+          diskWarningBytes: threshold,
+        };
+      },
+      indexers: () => ({ items: mockIndexerHealth() }),
+      cleanup: () => ({
+        items: structuredClone(state.cleanup),
+        reclaimableBytes: state.cleanup.reduce((sum, one) => sum + one.reclaimableBytes, 0),
+        warnings: [],
+      }),
+      removeFile: ({ body }) => {
+        const index = state.cleanup.findIndex(
+          (one) => one.kind === 'superseded_file' && one.path === body.path,
+        );
+        const found =
+          state.cleanup[index] ??
+          fail(404, 'ArrHub does not know that file as one a later import replaced');
+        if (body.deletePermanently !== true) {
+          fail(
+            400,
+            'There is no recycle folder, so the file would be deleted for good. Send deletePermanently: true to confirm',
+            problemTypes.validationFailed,
+          );
+        }
+        state.cleanup.splice(index, 1);
+        return { path: body.path, outcome: 'deleted', freedBytes: found.reclaimableBytes };
+      },
     },
     events: {
       stream: (_, request) =>

@@ -20,6 +20,8 @@ import type { Database } from '@arrhub/db';
 import {
   asPluginError,
   builtInDefinitions,
+  defaultBackoff,
+  HealthTracker,
   IndexerManager,
   untilAborted,
   type HealthStore,
@@ -28,6 +30,13 @@ import { defineFeature } from '../../app/feature.js';
 import { fail, ProblemError } from '../../app/problem.js';
 import { readSettings } from '../settings/general.js';
 import { addDefaultIndexers } from './defaults.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Each indexer's health as searches and tests go, with its recent success rate. */
+    indexerHealth: HealthTracker;
+  }
+}
 
 type Issues = NonNullable<Problem['errors']>;
 
@@ -68,12 +77,16 @@ const healthStore = (database: Database): HealthStore => ({
   },
 });
 
-export default defineFeature(async ({ route, config, database, registry, log }) => {
+export default defineFeature(async ({ route, app, config, database, registry, log }) => {
   const definitions = await builtInDefinitions();
   if (config.defaultIndexers) addDefaultIndexers(database, definitions);
+  const tracker = new HealthTracker(healthStore(database));
+  app.decorate('indexerHealth', tracker);
   const manager = new IndexerManager({
     definitions,
-    health: healthStore(database),
+    health: tracker,
+    // An indexer that keeps failing is skipped for a while (DEV-379).
+    backoff: defaultBackoff,
     // Read at search time, so a saved address applies without a restart.
     flareSolverrUrl: () => readSettings(database).flareSolverrUrl,
   });
@@ -219,6 +232,7 @@ export default defineFeature(async ({ route, config, database, registry, log }) 
 
   route(indexerRoutes.remove).handle(({ params }) => {
     if (!database.indexers.delete(params.indexerId)) fail(404, 'No such indexer');
+    tracker.forget(params.indexerId);
     refresh();
   });
 
