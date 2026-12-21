@@ -16,6 +16,7 @@ import {
   type HttpResponse,
 } from '../torznab/http.js';
 import { secretsInAddress } from '../torznab/secrets.js';
+import { solve } from '../flaresolverr/flaresolverr.js';
 import type { CardigannDefinition, PathDefinition } from './definition.js';
 import { DefinitionError } from './errors.js';
 import { PostClient } from './post.js';
@@ -35,6 +36,11 @@ export interface CardigannConfig {
   minIntervalMs?: number | undefined;
   /** 30 seconds by default. */
   timeoutMs?: number | undefined;
+  /**
+   * Where FlareSolverr is, read on each request so a change applies at once. When set, a search
+   * page that Cloudflare blocks is fetched again through it.
+   */
+  flareSolverrUrl?: (() => string | undefined) | undefined;
 }
 
 interface Request {
@@ -52,6 +58,7 @@ export class CardigannIndexer implements IndexerProvider {
   readonly #secrets: readonly string[];
   readonly #http: HttpClient;
   readonly #post: PostClient;
+  readonly #flareSolverrUrl: (() => string | undefined) | undefined;
 
   constructor({
     indexerId,
@@ -60,8 +67,10 @@ export class CardigannIndexer implements IndexerProvider {
     settings,
     minIntervalMs,
     timeoutMs,
+    flareSolverrUrl,
   }: CardigannConfig) {
     this.indexerId = indexerId;
+    this.#flareSolverrUrl = flareSolverrUrl;
     this.#definition = definition;
     const link = new URL(baseUrl ?? definition.links[0] ?? '');
     if (!['http:', 'https:'].includes(link.protocol)) {
@@ -147,11 +156,7 @@ export class CardigannIndexer implements IndexerProvider {
     };
     const results = new Map<string, IndexerResult>();
     for (const request of this.#requests(variables, siteCategories)) {
-      const response = await this.#send(request, options);
-      const body = decodeText(response);
-      if (request.path.response === 'html' && isChallenge(body)) {
-        throw new PluginError('auth', 'Cloudflare blocked the request');
-      }
+      const body = await this.#page(request, options);
       const { rows } = this.#definition.search;
       const rendered = { ...rows, selector: render(rows.selector, variables) };
       for (const row of readRows(body, request.path.response, rendered)) {
@@ -200,13 +205,22 @@ export class CardigannIndexer implements IndexerProvider {
       });
   }
 
-  async #send(request: Request, options?: CallOptions): Promise<HttpResponse> {
+  /** A search page's text, through FlareSolverr if Cloudflare blocks it and one is set. */
+  async #page(request: Request, options?: CallOptions): Promise<string> {
     const response = request.body
       ? await this.#post.post(request.url, request.body.text, request.body.contentType, options)
       : await this.#http.get(request.url, options);
-    const error = statusError(response);
-    if (error) throw error;
-    return response;
+    if (!isBlocked(request, response)) return checked(response);
+    const address = this.#flareSolverrUrl?.();
+    if (address === undefined) {
+      const hint = this.#flareSolverrUrl ? '. Set the FlareSolverr address in Settings' : '';
+      throw new PluginError('auth', `Cloudflare blocked the request${hint}`);
+    }
+    const solved = await solve(address, request, options);
+    if (isBlocked(request, solved)) {
+      throw new PluginError('auth', 'FlareSolverr could not get past Cloudflare');
+    }
+    return checked(solved);
   }
 }
 
@@ -258,6 +272,17 @@ function appendQuery(url: URL, form: URLSearchParams): void {
   // Some sites don't read + as a space.
   const extra = form.toString().replaceAll('+', '%20');
   url.search = url.search ? `${url.search}&${extra}` : `?${extra}`;
+}
+
+const isBlocked = ({ path }: Request, response: HttpResponse): boolean =>
+  response.headers.get('cf-mitigated') === 'challenge' ||
+  (path.response === 'html' && isChallenge(decodeText(response)));
+
+/** The text of an answer, or the error its status means. */
+function checked(response: HttpResponse): string {
+  const error = statusError(response);
+  if (error) throw error;
+  return decodeText(response);
 }
 
 /** Cloudflare's challenge page, which some sites send with a 200. */

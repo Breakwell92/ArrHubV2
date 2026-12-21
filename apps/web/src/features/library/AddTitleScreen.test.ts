@@ -105,3 +105,19 @@ it('adds a title with the chosen profile and folder, then opens it', async () =>
   });
   await waitFor(() => wrapper.find('h1').text() === 'The Bear');
 });
+
+it("preselects the media type's default quality profile from the settings", async () => {
+  const { defaultQualityProfiles } = await api.settings.get();
+  const { wrapper } = await openApp('/library/add?q=spirited');
+  await waitFor(() => results(wrapper).length > 0);
+  await wrapper.get('[aria-label="Add Spirited Away"]').trigger('click');
+
+  const form = await waitFor(() => document.querySelector('[role="dialog"] form'));
+  const quality = await waitFor(() => {
+    const select = form.querySelector<HTMLSelectElement>('#add-quality');
+    return select && select.value !== '' ? select : undefined;
+  });
+  expect(quality.value).toBe(defaultQualityProfiles.film);
+  // Not just the first profile.
+  expect(quality.options[0]?.value).not.toBe(defaultQualityProfiles.film);
+});

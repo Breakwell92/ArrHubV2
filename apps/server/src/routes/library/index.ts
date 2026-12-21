@@ -4,6 +4,7 @@ import { libraryRoutes, mergePatch, TitleSchema } from '@arrhub/contracts';
 import type { MediaType, Title } from '@arrhub/contracts';
 import { defineFeature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { readSettings } from '../settings/general.js';
 import { animeLibrary } from './anime/index.js';
 import { filmLibrary } from './film/index.js';
 import { seriesLibrary } from './series/index.js';
@@ -94,7 +95,17 @@ export default defineFeature((context) => {
     return kindOf(title.mediaType).detail(title);
   });
 
-  route(libraryRoutes.add).handle(({ body }) => kindOf(body.mediaType).add(body));
+  // Without a profile, the media type's default from the settings, if it still exists.
+  route(libraryRoutes.add).handle(({ body }) => {
+    const fallback = readSettings(database).defaultQualityProfiles[body.mediaType];
+    const qualityProfileId =
+      body.qualityProfileId ??
+      (fallback && database.qualityProfiles.get(fallback) ? fallback : undefined);
+    return kindOf(body.mediaType).add({
+      ...body,
+      ...(qualityProfileId !== undefined && { qualityProfileId }),
+    });
+  });
 
   route(libraryRoutes.update).handle(({ params, body }) => {
     const current = titleOf(params.titleId);

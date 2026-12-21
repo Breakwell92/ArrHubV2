@@ -8197,13 +8197,30 @@
             "items": {
               "$ref": "#/components/schemas/DiskSpace"
             }
+          },
+          "tools": {
+            "type": "object",
+            "properties": {
+              "ffmpeg": {
+                "$ref": "#/components/schemas/CheckResult"
+              },
+              "ffprobe": {
+                "$ref": "#/components/schemas/CheckResult"
+              }
+            },
+            "required": [
+              "ffmpeg",
+              "ffprobe"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "version",
           "startedAt",
           "ai",
-          "disks"
+          "disks",
+          "tools"
         ],
         "additionalProperties": false
       },

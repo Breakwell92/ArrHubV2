@@ -117,6 +117,8 @@ export const SystemStatusSchema = z.strictObject({
     message: NonEmptyStringSchema.optional(),
   }),
   disks: z.array(DiskSpaceSchema),
+  // Whether ffmpeg and ffprobe run. Copies and probing need them.
+  tools: z.strictObject({ ffmpeg: CheckResultSchema, ffprobe: CheckResultSchema }),
 });
 export type SystemStatus = z.infer<typeof SystemStatusSchema>;
 
