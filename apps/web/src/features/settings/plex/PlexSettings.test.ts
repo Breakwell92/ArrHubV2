@@ -61,6 +61,18 @@ it('tests the address and token, lists the libraries, then saves', async () => {
   expect(wrapper.html()).not.toContain('a-plex-token');
 });
 
+it('drops a test result once the address changes', async () => {
+  const wrapper = await openPage();
+  await wrapper.get('#plex-url').setValue('http://127.0.0.1:32400');
+  await wrapper.get('#plex-token').setValue('a-plex-token');
+  await wrapper.get('[data-action="test"]').trigger('click');
+  await flushPromises();
+  expect(wrapper.find('[data-testid="sections"]').exists()).toBe(true);
+  await wrapper.get('#plex-url').setValue('http://127.0.0.1:32401');
+  expect(wrapper.find('[data-testid="sections"]').exists()).toBe(false);
+  expect(wrapper.find('[data-testid="check-result"]').exists()).toBe(false);
+});
+
 it('refuses an address that is not one', async () => {
   const save = vi.spyOn(plexApi, 'save');
   const wrapper = await openPage();

@@ -26,10 +26,14 @@ const sectionsMaxAgeMs = 10 * 60_000;
 const sameOrigin = (left: string | undefined, right: string | undefined) =>
   left !== undefined && right !== undefined && new URL(left).origin === new URL(right).origin;
 
-/** A PATCH applied to what is kept. A token is only kept for the address it was given for. */
+/**
+ * A PATCH applied to what is kept. A token is only kept for the address it was given for, or one
+ * given before any address.
+ */
 const apply = (stored: Stored, { url, token }: UpdatePlex): Stored => {
   const nextUrl = url === null ? undefined : (url ?? stored.url);
-  const keptToken = sameOrigin(stored.url, nextUrl) ? stored.token : undefined;
+  const keptToken =
+    stored.url === undefined || sameOrigin(stored.url, nextUrl) ? stored.token : undefined;
   const nextToken = token === null ? undefined : (token ?? keptToken);
   return {
     ...(nextUrl !== undefined && { url: nextUrl }),
@@ -66,6 +70,7 @@ export const createPlexFeature = ({
       const next = apply(read(), body);
       database.settings.set(plexSettingsKey, next);
       sections = undefined;
+      generation += 1;
       return publicConfig(next);
     });
 
@@ -101,11 +106,14 @@ export const createPlexFeature = ({
 
     // Plex's libraries, read when first needed.
     let sections: { list: PlexSection[]; at: number } | undefined;
+    // Counts saves, so a read that started before one isn't kept after it.
+    let generation = 0;
     const sectionsNow = async (connection: PlexConnection, fresh: boolean) => {
-      if (fresh || !sections || Date.now() - sections.at > sectionsMaxAgeMs) {
-        sections = { list: await listSections(connection, fetcher), at: Date.now() };
-      }
-      return sections.list;
+      if (!fresh && sections && Date.now() - sections.at <= sectionsMaxAgeMs) return sections.list;
+      const started = generation;
+      const list = await listSections(connection, fetcher);
+      if (started === generation) sections = { list, at: Date.now() };
+      return list;
     };
 
     const waiting = new Set<string>();
@@ -157,6 +165,8 @@ export const createPlexFeature = ({
       if (timer) {
         clearTimeout(timer);
         timer = undefined;
+        // Imports still gathering are scanned now rather than lost.
+        running = running.then(scanWaiting);
       }
       await running;
     });

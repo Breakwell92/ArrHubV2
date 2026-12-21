@@ -17,11 +17,11 @@ const token = 'plex-token-123';
 
 /** A Plex with two libraries that records every request. */
 const fakePlex = (answer?: (url: URL) => Response | undefined) => {
-  const requests: { url: URL; token: string | null }[] = [];
+  const requests: { url: URL; token: string | null; redirect?: RequestInit['redirect'] }[] = [];
   const fetcher = vi.fn((input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const given = new Headers(init?.headers).get('X-Plex-Token');
-    requests.push({ url, token: given });
+    requests.push({ url, token: given, ...(init?.redirect && { redirect: init.redirect }) });
     const special = answer?.(url);
     if (special) return Promise.resolve(special);
     if (given !== token) return Promise.resolve(new Response('', { status: 401 }));
@@ -52,13 +52,13 @@ const fakePlex = (answer?: (url: URL) => Response | undefined) => {
   return { fetcher, requests };
 };
 
-const start = async (plex = fakePlex()) => {
+const start = async (plex = fakePlex(), batchMs = 0) => {
   let events: FeatureContext['events'] | undefined;
   const probe = defineFeature((context) => {
     events = context.events;
   });
   const test = await createTestApp({
-    features: { plex: createPlexFeature({ fetch: plex.fetcher, batchMs: 0 }), probe },
+    features: { plex: createPlexFeature({ fetch: plex.fetcher, batchMs }), probe },
     config: { defaultIndexers: false },
   });
   closers.push(() => test.app.close());
@@ -106,6 +106,13 @@ describe('Plex', () => {
     await send('PATCH', '/api/plex', { url: plexUrl, token });
     const moved = await send('PATCH', '/api/plex', { url: 'http://elsewhere:32400' });
     expect((moved.body as PlexConfig).hasToken).toBe(false);
+  });
+
+  it('keeps a token given before the address', async () => {
+    const { send } = await start();
+    await send('PATCH', '/api/plex', { token });
+    const saved = await send('PATCH', '/api/plex', { url: plexUrl });
+    expect((saved.body as PlexConfig).hasToken).toBe(true);
   });
 
   it("lists Plex's libraries and says which media folder none holds", async () => {
@@ -157,6 +164,21 @@ describe('Plex', () => {
       '/library/sections/2/refresh /mnt/Backups/TV Shows/Arrow/Season 7',
       '/library/sections/1/refresh /mnt/Backups/Movies/Apex (2026)',
     ]);
+  });
+
+  it('never follows a redirect, which would carry the token elsewhere', async () => {
+    const { send, plex } = await start();
+    await send('POST', '/api/plex/test', { url: plexUrl, token });
+    expect(plex.requests.map(({ redirect }) => redirect)).toEqual(['error']);
+  });
+
+  it('scans imports still gathering when ArrHub stops', async () => {
+    const plex = fakePlex();
+    const { send, imported, app } = await start(plex, 60_000);
+    await send('PATCH', '/api/plex', { url: plexUrl, token });
+    imported('/mnt/Backups/Movies/Apex (2026)/Apex (2026).mkv');
+    await app.close();
+    expect(plex.requests.some(({ url }) => url.pathname.endsWith('/refresh'))).toBe(true);
   });
 
   it('logs a failed scan and goes on', async () => {

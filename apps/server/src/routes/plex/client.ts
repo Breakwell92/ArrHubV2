@@ -37,6 +37,8 @@ const call = async (
   try {
     response = await fetcher(new URL(path, url.endsWith('/') ? url : `${url}/`), {
       headers: { Accept: 'application/json', 'X-Plex-Token': token },
+      // A redirect would carry the token to wherever it points.
+      redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
@@ -81,7 +83,11 @@ export const scanFolder = async (
   );
 };
 
-const tidy = (path: string) => path.replaceAll('\\', '/').replace(/\/+$/, '');
+/** Forward slashes, no trailing slash, and a Windows path (C:\…) in lower case, as Windows ignores case. */
+const tidy = (path: string) => {
+  const forward = path.replaceAll('\\', '/').replace(/\/+$/, '');
+  return /^[a-z]:(\/|$)/i.test(forward) ? forward.toLowerCase() : forward;
+};
 
 /** Whether the path is the folder or inside it, with either slash. */
 export const holds = (folder: string, path: string): boolean => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PlugZapIcon, SaveIcon } from '@lucide/vue';
-import { computed, onMounted, shallowRef } from 'vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -19,6 +19,10 @@ const failure = shallowRef<string>();
 const busy = shallowRef<'save' | 'test'>();
 const tested = shallowRef<PlexTestResult>();
 const attempted = shallowRef(false);
+// A test result is for the address and token it was run with.
+watch([url, token], () => {
+  tested.value = undefined;
+});
 
 const load = async () => {
   try {
@@ -53,6 +57,7 @@ const run = async (kind: 'save' | 'test') => {
     if (kind === 'test') tested.value = await plexApi.test(changes.value);
     else {
       saved.value = await plexApi.save(changes.value);
+      tested.value = undefined;
       url.value = saved.value.url ?? '';
       token.value = undefined;
     }
