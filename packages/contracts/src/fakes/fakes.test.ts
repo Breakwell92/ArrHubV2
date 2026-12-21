@@ -8,7 +8,9 @@ import {
   TitleSchema,
 } from '../domain/index.js';
 import {
+  canDescribeGames,
   IndexerResultSchema,
+  MetadataGameSchema,
   MetadataTitleSchema,
   PluginError,
   type AddTorrentRequest,
@@ -108,6 +110,61 @@ describe('FakeMetadataProvider', () => {
   it('keeps Discover rows to one media type', async () => {
     expect(await provider.discover({ mediaType: 'anime', library: [] })).toEqual(rows);
     expect(await provider.discover({ mediaType: 'film', library: [] })).toEqual([]);
+  });
+});
+
+describe('FakeMetadataProvider for games', () => {
+  const title = MetadataTitleSchema.parse({
+    mediaType: 'game',
+    title: 'The Witcher 3: Wild Hunt',
+    alternativeTitles: [],
+    year: 2015,
+    externalIds: { igdb: '1942' },
+  });
+  const switchPlatform = {
+    providerId: '130',
+    platform: 'switch',
+    name: 'Nintendo Switch',
+  } as const;
+  const releaseDates = [
+    {
+      platform: switchPlatform,
+      region: 'europe',
+      precision: 'day',
+      date: '2019-10-15',
+      year: 2019,
+      month: 10,
+    },
+    { platform: switchPlatform, region: 'japan', precision: 'quarter', year: 2019, quarter: 4 },
+  ] as const;
+  const ref = { mediaType: 'game', source: 'igdb', id: '1942' } as const;
+
+  it('gives a seeded game with its platforms and release dates', async () => {
+    const provider = new FakeMetadataProvider({
+      id: 'igdb',
+      entries: [{ title, platforms: [switchPlatform], releaseDates: [...releaseDates] }],
+    });
+    expect(canDescribeGames(provider)).toBe(true);
+    const game = await provider.game(ref);
+    expect(MetadataGameSchema.parse(game)).toEqual(game);
+    expect(game).toEqual({ title, platforms: [switchPlatform], releaseDates });
+    expect(provider.calls).toContainEqual({ method: 'game', args: [ref] });
+  });
+
+  it('gives empty lists when none are seeded, and nothing for another media type', async () => {
+    const film = MetadataTitleSchema.parse({
+      mediaType: 'film',
+      title: 'Arrival',
+      alternativeTitles: [],
+      externalIds: { igdb: '1942' },
+    });
+    const provider = new FakeMetadataProvider({
+      id: 'igdb',
+      entries: [{ title }, { title: film }],
+    });
+    expect(await provider.game(ref)).toEqual({ title, platforms: [], releaseDates: [] });
+    expect(await provider.game({ ...ref, mediaType: 'film' })).toBeUndefined();
+    expect(await provider.game({ ...ref, id: '1' })).toBeUndefined();
   });
 });
 

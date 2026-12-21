@@ -1,4 +1,4 @@
-import { MetadataTitleSchema } from '@arrhub/contracts';
+import { canDescribeGames, MetadataGameSchema, MetadataTitleSchema } from '@arrhub/contracts';
 import { describe, expect, it } from 'vitest';
 import { IgdbMetadataProvider } from './provider.js';
 import { credentials, failureOf, fakeClock, fakeServices, memoryCache } from './testing/fakes.js';
@@ -93,8 +93,10 @@ describe('get and game', () => {
 
   it('gives platforms, and release dates per platform and region, earliest first', async () => {
     const { provider } = providerFor(() => 'games-1942');
+    expect(canDescribeGames(provider)).toBe(true);
     const found = await provider.game(game('1942'));
-    expect(found?.platforms.map(({ igdbId, platform }) => [igdbId, platform])).toEqual([
+    expect(MetadataGameSchema.parse(found)).toEqual(found);
+    expect(found?.platforms.map(({ providerId, platform }) => [providerId, platform])).toEqual([
       ['6', 'windows'],
       ['48', 'ps4'],
       ['49', 'xbox_one'],
@@ -104,7 +106,7 @@ describe('get and game', () => {
       ['34', 'other'],
     ]);
     expect(found?.platforms[0]).toEqual({
-      igdbId: '6',
+      providerId: '6',
       platform: 'windows',
       name: 'PC (Microsoft Windows)',
       abbreviation: 'PC',
@@ -128,7 +130,7 @@ describe('get and game', () => {
     ]);
     expect(found?.releaseDates[2]).toMatchObject({ year: 2019, month: 10 });
     expect(found?.releaseDates[4]).toEqual(
-      expect.objectContaining({ year: 2026, precision: 'quarter' }),
+      expect.objectContaining({ year: 2026, precision: 'quarter', quarter: 3 }),
     );
     expect(found?.releaseDates[4]).not.toHaveProperty('month');
     expect(found?.releaseDates[5]).not.toHaveProperty('year');

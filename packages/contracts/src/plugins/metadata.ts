@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   EpisodeSchema,
+  GamePlatformSchema,
   NonEmptyStringSchema,
   SeasonSchema,
   TitleSchema,
@@ -211,3 +212,103 @@ export const canDescribe = (value: unknown): value is MetadataDescriber =>
   typeof value.details === 'function' &&
   'person' in value &&
   typeof value.person === 'function';
+
+/*
+ * Games: the platforms a game is on, and when it came out on each, in each region. Only a provider
+ * of games has these, so they come from their own method, as details and people do, and
+ * `MetadataTitle` stays the same for every media type.
+ */
+
+/** Where a game was released. `other` is a region ArrHub doesn't list. */
+export const GameRegionSchema = z.enum([
+  'europe',
+  'north_america',
+  'australia',
+  'new_zealand',
+  'japan',
+  'china',
+  'asia',
+  'worldwide',
+  'korea',
+  'brazil',
+  'other',
+]);
+export type GameRegion = z.infer<typeof GameRegionSchema>;
+
+/** How exact a release date is. A quarter or a year is all a provider knows of some. */
+export const GameDatePrecisionSchema = z.enum(['day', 'month', 'quarter', 'year', 'unknown']);
+export type GameDatePrecision = z.infer<typeof GameDatePrecisionSchema>;
+
+/** A platform a game is on, as ArrHub's `GamePlatform` and as the provider has it. */
+export const MetadataGamePlatformSchema = z.strictObject({
+  /** The provider's own id for the platform, such as IGDB's 6 for Windows. */
+  providerId: NonEmptyStringSchema,
+  /** ArrHub's platform, or `other` for one ArrHub doesn't list. */
+  platform: GamePlatformSchema,
+  /** The provider's name for it, such as `PC (Microsoft Windows)`. */
+  name: NonEmptyStringSchema.optional(),
+  abbreviation: NonEmptyStringSchema.optional(),
+});
+export type MetadataGamePlatform = z.infer<typeof MetadataGamePlatformSchema>;
+
+/** When a game came out, or comes out, on one platform in one region. */
+export const MetadataGameReleaseSchema = z
+  .strictObject({
+    /** Missing when the provider doesn't say which platform. */
+    platform: MetadataGamePlatformSchema.optional(),
+    region: GameRegionSchema,
+    precision: GameDatePrecisionSchema,
+    /** The day, only when the precision is `day`. */
+    date: z.iso.date().optional(),
+    /** Missing only when the precision is `unknown`. */
+    year: z.number().int().min(1900).max(9999).optional(),
+    /** Only when the precision is `day` or `month`. */
+    month: z.number().int().min(1).max(12).optional(),
+    /** Only when the precision is `quarter`. */
+    quarter: z.number().int().min(1).max(4).optional(),
+    /** The provider's own words for it, such as `Q3 2026` or `TBD`. */
+    human: NonEmptyStringSchema.optional(),
+  })
+  .superRefine((release, context) => {
+    const { precision } = release;
+    const only = (field: 'date' | 'month' | 'quarter', allowed: readonly GameDatePrecision[]) => {
+      if (release[field] !== undefined && !allowed.includes(precision)) {
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `a ${precision} release date has no ${field}`,
+        });
+      }
+    };
+    only('date', ['day']);
+    only('month', ['day', 'month']);
+    only('quarter', ['quarter']);
+    if (release.year !== undefined && precision === 'unknown') {
+      context.addIssue({ code: 'custom', path: ['year'], message: 'an unknown date has no year' });
+    }
+  });
+export type MetadataGameRelease = z.infer<typeof MetadataGameReleaseSchema>;
+
+/** A game, with the platforms it is on and its release dates per platform and region. */
+export const MetadataGameSchema = z.strictObject({
+  title: MetadataTitleSchema.refine((title) => title.mediaType === 'game', 'not a game'),
+  platforms: z.array(MetadataGamePlatformSchema),
+  /** Earliest first. Dates the provider doesn't know yet come last. */
+  releaseDates: z.array(MetadataGameReleaseSchema),
+});
+export type MetadataGame = z.infer<typeof MetadataGameSchema>;
+
+/** A provider of games that knows their platforms and release dates. */
+export interface MetadataGameDescriber {
+  /**
+   * The game, as `get` gives it, with its platforms and release dates. Nothing when the game doesn't
+   * exist, the ref isn't a `game`, or the provider can't look up that kind of id.
+   */
+  game(ref: MetadataRef, options?: CallOptions): Promise<MetadataGame | undefined>;
+}
+
+export const canDescribeGames = (value: unknown): value is MetadataGameDescriber =>
+  typeof value === 'object' &&
+  value !== null &&
+  'game' in value &&
+  typeof value.game === 'function';
