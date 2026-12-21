@@ -15,7 +15,7 @@ test('counts what needs a choice on the nav, and follows each answer', async ({ 
   await expect(badge(page)).toHaveText(/11$/);
   await card(page, 'disk_space_low').getByRole('button', { name: 'Dismiss' }).click();
   await expect(card(page, 'disk_space_low')).toHaveCount(0);
-  await expect(badge(page)).toHaveText(/9$/);
+  await expect(badge(page)).toHaveText(/10$/);
   await expect(page.getByTestId('announcement')).toHaveText('Dismissed: Disk space is low');
 });
 
