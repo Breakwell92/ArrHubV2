@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  IsoDateTimeSchema,
   LanguagePreferenceSchema,
   LanguageSettingsSchema,
   LanguageVerdictSchema,
@@ -11,6 +12,34 @@ import { listQuery, manyOf, pageOf } from './common.js';
 import { defineRoute } from './route.js';
 
 const params = z.strictObject({ titleId: TitleIdSchema });
+
+const count = z.number().int().min(0);
+
+// The check of files already in the library against their title's language preference.
+export const LibraryScanStatusSchema = z.strictObject({
+  // Working now, rather than waiting for its next turn. It looks for work every minute.
+  running: z.boolean(),
+  // The scan of the whole library in progress, which a restart continues. Absent between scans.
+  library: z
+    .strictObject({
+      // Files done so far, whether read again or skipped as already checked.
+      checked: count,
+      total: count,
+      // Files that fail their title's preference.
+      mismatches: count,
+      // Files that could not be read.
+      failed: count,
+      startedAt: IsoDateTimeSchema,
+    })
+    .optional(),
+  // The title whose files are being checked.
+  titleId: TitleIdSchema.optional(),
+  // Titles waiting for a re-check.
+  waitingTitles: count,
+  // When the last scan of the whole library ended. Absent before the first.
+  lastFinishedAt: IsoDateTimeSchema.optional(),
+});
+export type LibraryScanStatus = z.infer<typeof LibraryScanStatusSchema>;
 
 export const languageRoutes = {
   getSettings: defineRoute({
@@ -47,6 +76,17 @@ export const languageRoutes = {
     auth: 'device',
     params,
     responses: { 202: null },
+    errors: [404],
+  }),
+  scanLibrary: defineRoute({
+    method: 'POST',
+    path: '/api/language/library-scan',
+    // Without a titleId it scans the whole library, continuing one in progress. With one it is the
+    // same as recheckTitle. Wrong files go to Needs attention; no file is moved or deleted.
+    summary: 'Check files already in the library against their language preference',
+    auth: 'device',
+    body: z.strictObject({ titleId: TitleIdSchema.optional() }),
+    responses: { 202: LibraryScanStatusSchema },
     errors: [404],
   }),
   rejudgeRelease: defineRoute({

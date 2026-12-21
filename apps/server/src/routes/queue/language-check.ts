@@ -1,60 +1,26 @@
 import type { PostImportHook } from '@arrhub/importer';
-import {
-  DownloadedFileStage,
-  ffmpegSampler,
-  HttpSpeechLanguageId,
-  LanguagePipeline,
-  PostDownloadCheck,
-} from '@arrhub/language';
-import type { AudioSampler, FileProbe, SpeechLanguageId } from '@arrhub/language';
-import { probeFile } from '@arrhub/media-files';
+import { DownloadedFileStage, LanguagePipeline, PostDownloadCheck } from '@arrhub/language';
 import type { FeatureContext } from '../../app/feature.js';
 import { attentionListOf } from '../attention/list.js';
-import { readConfig } from '../ai/settings.js';
+import { fileCheckTools } from '../language/file-check.js';
+import type { FileCheckOptions } from '../language/file-check.js';
 import { reputationOf } from '../language/reputation.js';
 import { readLanguageSettings } from '../language/settings.js';
 
 /** For tests: a fake ffprobe, ffmpeg and speech model in place of the real ones. */
-export interface LanguageCheckOptions {
-  probe?: FileProbe;
-  sampler?: AudioSampler;
-  speech?: SpeechLanguageId;
-}
+export type LanguageCheckOptions = FileCheckOptions;
 
 /**
- * Stage 5 of the language engine as the importer's post-import hook. ffprobe is ARRHUB_FFPROBE or
- * the one on the PATH, and ffmpeg ARRHUB_FFMPEG. The speech check uses the address saved in
- * AI settings, or else ARRHUB_SPEECH_URL, and is off when neither is set.
+ * Stage 5 of the language engine as the importer's post-import hook. It reads files with the tools
+ * `fileCheckTools` sets up, which the library scan shares.
  */
 export const createLanguageCheck = (
-  { database, events, config, log, app }: FeatureContext,
+  context: FeatureContext,
   options: LanguageCheckOptions = {},
 ): PostImportHook => {
+  const { database, events, log, app } = context;
   const checkLog = log.child({ part: 'language-check' });
-  const probeCommand = process.env.ARRHUB_FFPROBE ?? 'ffprobe';
-  const probe: FileProbe = options.probe ?? ((path) => probeFile(path, { command: probeCommand }));
-  const sampler =
-    options.sampler ?? ffmpegSampler({ command: process.env.ARRHUB_FFMPEG ?? 'ffmpeg' });
-  const apiKey = config.secrets.speech;
-  // The address saved in AI settings wins over ARRHUB_SPEECH_URL, and is read per check so a change
-  // applies without a restart. One client is kept for each address.
-  let cached: { url: string; model: SpeechLanguageId } | undefined;
-  const speechModel = (): SpeechLanguageId | undefined => {
-    if (options.speech) return options.speech;
-    const url = readConfig(database).speechCheckUrl ?? config.speechUrl;
-    if (url === undefined) return undefined;
-    if (cached?.url !== url) {
-      cached = {
-        url,
-        model: new HttpSpeechLanguageId({
-          url,
-          ...(config.speechModel !== undefined && { model: config.speechModel }),
-          ...(apiKey !== undefined && { apiKey }),
-        }),
-      };
-    }
-    return cached.model;
-  };
+  const { probe, sampler, speechModel } = fileCheckTools(context, options);
   const settings = () => readLanguageSettings(database);
   const reputation = reputationOf(database);
   const attention = attentionListOf({ app, database, events });

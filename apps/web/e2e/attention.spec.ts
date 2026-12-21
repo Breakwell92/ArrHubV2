@@ -6,16 +6,16 @@ const badge = (page: Page) => page.getByRole('link', { name: /attention/i });
 
 const openAttention = async (page: Page) => {
   await page.goto('/attention');
-  // The mock has one open item of each of the eight kinds.
-  await expect(page.locator('[data-attention]')).toHaveCount(8);
+  // The mock has one open item of each of the nine kinds.
+  await expect(page.locator('[data-attention]')).toHaveCount(9);
 };
 
 test('counts what needs a choice on the nav, and follows each answer', async ({ page }) => {
   await openAttention(page);
-  await expect(badge(page)).toHaveText(/8$/);
+  await expect(badge(page)).toHaveText(/9$/);
   await card(page, 'disk_space_low').getByRole('button', { name: 'Dismiss' }).click();
   await expect(card(page, 'disk_space_low')).toHaveCount(0);
-  await expect(badge(page)).toHaveText(/7$/);
+  await expect(badge(page)).toHaveText(/8$/);
   await expect(page.getByTestId('announcement')).toHaveText('Dismissed: Disk space is low');
 });
 
@@ -32,6 +32,7 @@ test('resolves each kind with one tap on its own action', async ({ page }) => {
     ['vpn_check_failed', 'Check again'],
     ['indexer_failing', 'Dismiss'],
     ['disk_space_low', 'Dismiss'],
+    ['library_mismatch', 'Search for a replacement'],
   ];
   for (const [kind, action] of answers) {
     const item = card(page, kind);

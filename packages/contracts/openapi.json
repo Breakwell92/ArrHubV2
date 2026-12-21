@@ -3936,6 +3936,89 @@
         }
       }
     },
+    "/api/language/library-scan": {
+      "post": {
+        "operationId": "language.scanLibrary",
+        "tags": [
+          "language"
+        ],
+        "summary": "Check files already in the library against their language preference",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "titleId": {
+                    "$ref": "#/components/schemas/TitleId"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryScanStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/language/releases/{releaseId}/rejudge": {
       "post": {
         "operationId": "language.rejudgeRelease",
@@ -5900,7 +5983,8 @@
           "approval_required",
           "vpn_check_failed",
           "indexer_failing",
-          "disk_space_low"
+          "disk_space_low",
+          "library_mismatch"
         ]
       },
       "BlocklistEntry": {
@@ -7021,6 +7105,66 @@
           "reasons",
           "signals",
           "checkedAt"
+        ],
+        "additionalProperties": false
+      },
+      "LibraryScanStatus": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "library": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "mismatches": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "startedAt": {
+                "$ref": "#/components/schemas/IsoDateTime"
+              }
+            },
+            "required": [
+              "checked",
+              "total",
+              "mismatches",
+              "failed",
+              "startedAt"
+            ],
+            "additionalProperties": false
+          },
+          "titleId": {
+            "$ref": "#/components/schemas/TitleId"
+          },
+          "waitingTitles": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "lastFinishedAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "running",
+          "waitingTitles"
         ],
         "additionalProperties": false
       },
@@ -8770,6 +8914,9 @@
               "ffprobe"
             ],
             "additionalProperties": false
+          },
+          "libraryScan": {
+            "$ref": "#/components/schemas/LibraryScanStatus"
           }
         },
         "required": [

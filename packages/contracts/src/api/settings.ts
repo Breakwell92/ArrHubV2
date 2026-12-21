@@ -8,6 +8,7 @@ import {
   UrlSchema,
 } from '../domain/index.js';
 import { CheckResultSchema, SecretSchema } from './common.js';
+import { LibraryScanStatusSchema } from './language.js';
 import { ServerAddressesSchema } from './pairing.js';
 import { defineRoute } from './route.js';
 
@@ -121,6 +122,8 @@ export const SystemStatusSchema = z.strictObject({
   disks: z.array(DiskSpaceSchema),
   // Whether ffmpeg and ffprobe run. Copies and probing need them.
   tools: z.strictObject({ ffmpeg: CheckResultSchema, ffprobe: CheckResultSchema }),
+  // The language check of files already in the library. Absent on a server without it.
+  libraryScan: LibraryScanStatusSchema.optional(),
 });
 export type SystemStatus = z.infer<typeof SystemStatusSchema>;
 

@@ -33,6 +33,9 @@ export const attentionActions: Readonly<
   vpn_check_failed: ['search_again', 'dismiss'],
   indexer_failing: ['dismiss'],
   disk_space_low: ['dismiss'],
+  // "Search again" looks for a replacement, which the importer swaps in by its usual rules.
+  // "Keep anyway" keeps the file, and the library scan stops asking about it.
+  library_mismatch: ['search_again', 'keep_anyway', 'dismiss'],
 };
 
 /** `releases` holds the details of `releaseId` and every offer. */

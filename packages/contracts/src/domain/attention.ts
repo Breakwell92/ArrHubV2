@@ -19,6 +19,8 @@ export const AttentionKindSchema = z.enum([
   'vpn_check_failed',
   'indexer_failing',
   'disk_space_low',
+  // A file already in the library fails the title's language preference. No download waits on it.
+  'library_mismatch',
 ]);
 export type AttentionKind = z.infer<typeof AttentionKindSchema>;
 

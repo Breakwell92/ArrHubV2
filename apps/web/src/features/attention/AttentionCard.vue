@@ -4,6 +4,7 @@ import {
   AudioLinesIcon,
   BotOffIcon,
   CircleHelpIcon,
+  FileXIcon,
   HardDriveIcon,
   SearchXIcon,
   ServerCrashIcon,
@@ -46,6 +47,7 @@ const icons = {
   vpn_check_failed: ShieldAlertIcon,
   indexer_failing: ServerCrashIcon,
   disk_space_low: HardDriveIcon,
+  library_mismatch: FileXIcon,
 } satisfies Record<AttentionKind, unknown>;
 
 const tones: Record<Tone, string> = {
