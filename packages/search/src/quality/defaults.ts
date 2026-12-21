@@ -4,6 +4,7 @@
 //   src/NzbDrone.Core/Profiles/Qualities/QualityProfileService.cs.
 // Radarr at commit 20851c9, Sonarr at commit f8e9c8e, both on develop in December 2026.
 import type { MediaType, QualityProfile, QualitySizeLimit } from '@arrhub/contracts';
+import { musicQualities } from '@arrhub/parser';
 
 export type NewQualityProfile = Omit<QualityProfile, 'id' | 'createdAt' | 'updatedAt'>;
 
@@ -196,13 +197,31 @@ const seriesProfiles: Template[] = [
   ],
 ];
 
+// Music has no runtime, so its sizes are never checked. Its own order, worst to best.
+const musicSizes: Record<string, Sizes> = Object.fromEntries(
+  musicQualities.toSorted((a, b) => a.order - b.order).map(({ name }) => [name, unlimited]),
+);
+const lossless = musicQualities.filter((quality) => quality.lossless).map(({ name }) => name);
+
+// Like Lidarr's: anything, lossless only, and good lossy encodes. Any comes first: it is the
+// default, so a release is found whatever an indexer has.
+const musicProfiles: Template[] = [
+  ['Any', 'FLAC', Object.keys(musicSizes)],
+  ['Lossless', 'FLAC', lossless],
+  ['Standard', 'MP3-320', ['MP3-V2', 'MP3-256', 'AAC-256', 'MP3-V0', 'MP3-320', 'AAC-320']],
+];
+
 // Anime takes Sonarr's, which has no defaults of its own for it.
 const defaults: Partial<
-  Record<MediaType, { label: string; sizes: Record<string, Sizes>; profiles: Template[] }>
+  Record<
+    MediaType,
+    { label: string; sizes: Record<string, Sizes>; profiles: Template[]; fallback: string }
+  >
 > = {
-  film: { label: 'Films', sizes: filmSizes, profiles: filmProfiles },
-  series: { label: 'Series', sizes: seriesSizes, profiles: seriesProfiles },
-  anime: { label: 'Anime', sizes: seriesSizes, profiles: seriesProfiles },
+  film: { label: 'Films', sizes: filmSizes, profiles: filmProfiles, fallback: 'HD-1080p' },
+  series: { label: 'Series', sizes: seriesSizes, profiles: seriesProfiles, fallback: 'HD-1080p' },
+  anime: { label: 'Anime', sizes: seriesSizes, profiles: seriesProfiles, fallback: 'HD-1080p' },
+  music: { label: 'Music', sizes: musicSizes, profiles: musicProfiles, fallback: 'Any' },
 };
 
 const limitOf = (quality: string, [min, preferred, max]: Sizes): QualitySizeLimit => ({
@@ -222,8 +241,9 @@ export const defaultSizeLimit = (
 };
 
 /**
- * Radarr's default profiles for films, and Sonarr's for series and anime, with their sizes. The
- * name starts with the kind, such as "Films HD-1080p". Upgrades are off, as there.
+ * Radarr's default profiles for films, Sonarr's for series and anime, with their sizes, and
+ * Lidarr-like ones for music. The name starts with the kind, such as "Films HD-1080p". Upgrades are
+ * off, as there.
  */
 export const defaultProfiles = (mediaType: MediaType): NewQualityProfile[] => {
   const kind = defaults[mediaType];
@@ -245,8 +265,11 @@ export const defaultProfiles = (mediaType: MediaType): NewQualityProfile[] => {
   });
 };
 
-/** The built-in profile a new title of this type gets when no default is saved: HD-1080p. */
+/**
+ * The built-in profile a new title of this type gets when no default is saved: HD-1080p, or Any
+ * for music.
+ */
 export const defaultProfileName = (mediaType: MediaType): string | undefined => {
   const kind = defaults[mediaType];
-  return kind && `${kind.label} HD-1080p`;
+  return kind && `${kind.label} ${kind.fallback}`;
 };

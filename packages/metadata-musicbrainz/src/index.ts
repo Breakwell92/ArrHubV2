@@ -1,14 +1,9 @@
 // MusicBrainz metadata provider: artists, albums, editions and track lists, with cover art from
 // the Cover Art Archive. No key needed.
 export { MusicBrainzMetadataProvider, cacheTtl } from './provider.js';
-export type { AlbumType, ArtistAlbumsFilter, MusicBrainzOptions } from './provider.js';
-export type {
-  MusicBrainzAlbum,
-  MusicBrainzArtist,
-  MusicBrainzRelease,
-  MusicBrainzReleaseDetails,
-  MusicBrainzTrack,
-} from './map.js';
+// Artists, albums and editions have the contract's types: MetadataArtist, MetadataAlbum and the
+// rest, with MetadataMusicDescriber.
+export type { MusicBrainzOptions } from './provider.js';
 export {
   contactPattern,
   defaultApiUrl,

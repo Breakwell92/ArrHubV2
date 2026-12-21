@@ -7,6 +7,7 @@ import {
   SeasonSchema,
   TitleFormatSchema,
   TitleSchema,
+  type AlbumType,
   type ExternalIds,
   type MediaType,
   type Title,
@@ -75,6 +76,7 @@ export const MetadataTrackSchema = z.strictObject({
   discNumber: z.number().int().min(1),
   trackNumber: z.number().int().min(1),
   title: NonEmptyStringSchema,
+  lengthSeconds: z.number().int().min(0).optional(),
 });
 export type MetadataTrack = z.infer<typeof MetadataTrackSchema>;
 
@@ -298,3 +300,124 @@ export const canDescribeGames = (value: unknown): value is MetadataGameDescriber
   value !== null &&
   'game' in value &&
   typeof value.game === 'function';
+
+/*
+ * Music: artists, and an album's artist credit and editions with their track lists. Only a
+ * provider of music has these, so they come from their own methods, as games' platforms do, and
+ * `MetadataTitle` stays the same for every media type. An album is a `MetadataTitle` of media type
+ * `music`; at MusicBrainz it is a release group, and its editions are releases.
+ */
+
+/** A year with four digits, for when an artist began or ended. */
+const artistYear = z.number().int().min(1000).max(9999);
+
+/** An artist: a person, group, orchestra or other. */
+export const MetadataArtistSchema = z.strictObject({
+  /** The provider's own id, such as a MusicBrainz UUID. */
+  id: NonEmptyStringSchema,
+  name: NonEmptyStringSchema,
+  sortName: NonEmptyStringSchema.optional(),
+  /** What tells two artists of the same name apart, such as "pre-Radiohead group". */
+  disambiguation: NonEmptyStringSchema.optional(),
+  /** Person, Group, Orchestra, Choir, Character or Other. */
+  type: NonEmptyStringSchema.optional(),
+  /** ISO 3166-1 code, such as GB. */
+  country: NonEmptyStringSchema.optional(),
+  /** The year they were born or formed, and died or split up. */
+  beginYear: artistYear.optional(),
+  endYear: artistYear.optional(),
+});
+export type MetadataArtist = z.infer<typeof MetadataArtistSchema>;
+
+/** An album, single or EP, with who it is by. */
+export const MetadataAlbumSchema = z.strictObject({
+  title: MetadataTitleSchema.refine((title) => title.mediaType === 'music', 'not music'),
+  /** The artist credit as printed, such as "Lemaitre & RebMoe". */
+  artist: NonEmptyStringSchema.optional(),
+  /** The provider's ids of the artists in the credit, in its order. */
+  artistIds: z.array(NonEmptyStringSchema),
+  /** Album, Single, EP, Broadcast or Other. */
+  primaryType: NonEmptyStringSchema.optional(),
+  /** Such as Compilation, Live, Remix or Soundtrack. Empty for a studio album. */
+  secondaryTypes: z.array(NonEmptyStringSchema),
+  disambiguation: NonEmptyStringSchema.optional(),
+});
+export type MetadataAlbum = z.infer<typeof MetadataAlbumSchema>;
+
+/** One edition of an album, such as the 1997 Japanese CD or the 2008 vinyl. */
+export const MetadataAlbumEditionSchema = z.strictObject({
+  id: NonEmptyStringSchema,
+  /** Empty when the provider has none. */
+  title: z.string(),
+  /** Official, Promotion, Bootleg or Pseudo-Release. */
+  status: NonEmptyStringSchema.optional(),
+  /** YYYY, YYYY-MM or YYYY-MM-DD. */
+  date: z
+    .string()
+    .regex(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/)
+    .optional(),
+  country: NonEmptyStringSchema.optional(),
+  disambiguation: NonEmptyStringSchema.optional(),
+  /** Each disc's format, such as CD, 12" Vinyl or Digital Media. */
+  formats: z.array(NonEmptyStringSchema),
+  discCount: z.number().int().min(0),
+  trackCount: z.number().int().min(0),
+});
+export type MetadataAlbumEdition = z.infer<typeof MetadataAlbumEditionSchema>;
+
+/** A track of one edition, with its length and recording. */
+export const MetadataAlbumTrackSchema = MetadataTrackSchema.extend({
+  /** The number as printed, such as A1 on vinyl. */
+  number: NonEmptyStringSchema.optional(),
+  /** The provider's id of the recording, which is the same on every edition. */
+  recordingId: NonEmptyStringSchema.optional(),
+  /** The track's own credit, when it isn't the album's, as with a guest. */
+  artist: NonEmptyStringSchema.optional(),
+});
+export type MetadataAlbumTrack = z.infer<typeof MetadataAlbumTrackSchema>;
+
+/** An edition with its track list, discs and tracks numbered by position from 1. */
+export const MetadataAlbumEditionDetailsSchema = MetadataAlbumEditionSchema.extend({
+  artist: NonEmptyStringSchema.optional(),
+  artistIds: z.array(NonEmptyStringSchema),
+  tracks: z.array(MetadataAlbumTrackSchema),
+});
+export type MetadataAlbumEditionDetails = z.infer<typeof MetadataAlbumEditionDetailsSchema>;
+
+/** Which of an artist's albums to list. */
+export interface MetadataAlbumsFilter {
+  /** Album and EP unless given. */
+  types?: readonly AlbumType[];
+  /** Also compilations, live albums, remixes, soundtracks, demos and the like. Off unless given. */
+  includeSecondary?: boolean;
+}
+
+/** A provider of music that knows artists, and albums' credits, editions and track lists. */
+export interface MetadataMusicDescriber {
+  /** Artists, best match first. */
+  searchArtists(text: string, options?: CallOptions): Promise<MetadataArtist[]>;
+  /** Nothing when there is no such artist. */
+  artist(id: string, options?: CallOptions): Promise<MetadataArtist | undefined>;
+  /** Albums with their artists, best match first. A year puts that year's first. */
+  searchAlbums(text: string, year?: number, options?: CallOptions): Promise<MetadataAlbum[]>;
+  /** An album, as `get` gives it, with its artist. Nothing when there is no such album. */
+  album(id: string, options?: CallOptions): Promise<MetadataAlbum | undefined>;
+  /** An artist's albums, oldest first. Empty when there is no such artist. */
+  artistAlbums(
+    artistId: string,
+    filter?: MetadataAlbumsFilter,
+    options?: CallOptions,
+  ): Promise<MetadataAlbum[]>;
+  /** An album's editions, which MusicBrainz calls releases. Empty when there is no such album. */
+  releases(albumId: string, options?: CallOptions): Promise<MetadataAlbumEdition[]>;
+  /** One edition with its track list. Nothing when there is no such edition. */
+  release(id: string, options?: CallOptions): Promise<MetadataAlbumEditionDetails | undefined>;
+}
+
+export const canDescribeMusic = (value: unknown): value is MetadataMusicDescriber =>
+  typeof value === 'object' &&
+  value !== null &&
+  'artistAlbums' in value &&
+  typeof value.artistAlbums === 'function' &&
+  'release' in value &&
+  typeof value.release === 'function';

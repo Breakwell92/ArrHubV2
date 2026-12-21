@@ -11,6 +11,9 @@ export const QualitySchema = z.strictObject({
   container: NonEmptyStringSchema.optional(),
   audioChannels: z.number().int().min(0).optional(),
   order: z.number().int().min(0),
+  // The one media type it is for, as music's qualities are. Absent for video qualities, which
+  // films, series and anime share.
+  mediaType: MediaTypeSchema.optional(),
 });
 export type Quality = z.infer<typeof QualitySchema>;
 

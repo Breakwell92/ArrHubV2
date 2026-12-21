@@ -1,10 +1,10 @@
+import type { MetadataAlbumEdition } from '@arrhub/contracts';
 import { describe, expect, it } from 'vitest';
 import { albumOf, mainRelease, posterOf, releaseDetailsOf } from './map.js';
-import type { MusicBrainzRelease } from './map.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-const release = (n: number, fields: Partial<MusicBrainzRelease>): MusicBrainzRelease => ({
+const release = (n: number, fields: Partial<MetadataAlbumEdition>): MetadataAlbumEdition => ({
   id: id(n),
   title: 'Album',
   status: 'Official',

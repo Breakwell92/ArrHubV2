@@ -49,6 +49,30 @@ animeReleaseParser.parse('[SubsPlease] Sousou no Frieren - 28v2 (1080p) [A1B2C3D
 - **Quality**: `[Web]` alone is a WEB-DL, 720p when no resolution is given, as in Sonarr. A frame
   size such as `1920x1080` gives the resolution.
 
+## Music
+
+`musicReleaseParser` reads scene names (`Artist_Name-Album_Title-WEB-FLAC-2020-GRP`) and tracker
+names (`Artist - Album (2020) [FLAC 24-96] [GRP]`). Its rules are ArrHub's own: Lidarr reads names
+through MusicBrainz instead.
+
+```ts
+musicReleaseParser.parse('Radiohead - OK Computer (Remastered 2011) (1997) [FLAC 24-96]');
+// title 'OK Computer', year 1997, edition 'Remastered 2011', quality 'FLAC 24bit',
+// music { artist 'Radiohead', format 'flac', lossless true, bitDepth 24, sampleRateKhz 96 }
+```
+
+- **Artist and album**: the artist is before the first `-`, or the scene name's first part.
+  Without either, the whole title is the album. `VA` is `Various Artists`. A year at the start of
+  the album is the album's name, as in `1989`. Brackets about the edition (`Deluxe Edition`,
+  `Remastered 2011`) go to `edition`; other brackets stay in the album.
+- **Discographies** (`Discography`, `Complete Studio Albums`, `12 Albums`) set `discography`, with
+  the years they span, and have no album or year.
+- **Quality** is named by format and bitrate, as `musicQualities` lists them: `MP3-320`, `MP3-V0`,
+  `AAC-256`, `FLAC`, `FLAC 24bit`. A bit depth or `Lossless` without a format is FLAC, and a scene
+  name without one is MP3, as the scene's MP3 section leaves it out.
+- **Source**: CD, WEB (and stores such as Qobuz), Vinyl, Cassette, SACD, DVD and Blu-ray, read only
+  after the album.
+
 ## Folders
 
 | Folder       | What is in it                                                           |
@@ -57,6 +81,7 @@ animeReleaseParser.parse('[SubsPlease] Sousou no Frieren - 28v2 (1080p) [A1B2C3D
 | `src/film`   | Where a film's title ends, and its year                                 |
 | `src/series` | Seasons, episodes and air dates                                         |
 | `src/anime`  | Absolute episodes, versions, extras, titles in several scripts          |
+| `src/music`  | Artist, album, discographies, audio formats, bitrates and sources       |
 
 ## Tests
 

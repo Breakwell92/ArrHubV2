@@ -85,6 +85,7 @@ export const ReleaseSchema = ReleaseSummarySchema.extend({
               title: text,
               length: count,
               recording: z.object({ id: mbid, title: text, length: count }).nullish(),
+              'artist-credit': ArtistCreditSchema.nullish(),
             }),
           )
           .nullish(),

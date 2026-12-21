@@ -3,11 +3,13 @@ import type { Database } from '@arrhub/db';
 import { defaultProfileName, defaultProfiles } from '@arrhub/search';
 import { generalSettingsKey, readSettings } from '../settings/general.js';
 
-const kinds: MediaType[] = ['film', 'series', 'anime'];
+const kinds: MediaType[] = ['film', 'series', 'anime', 'music'];
 
 /**
- * Like Radarr and Sonarr, a server with no profiles starts with theirs. Then each type without a
- * saved default, or whose default is gone, gets its built-in HD-1080p profile, if it still exists.
+ * Like Radarr and Sonarr, a server with no profiles starts with theirs, and Lidarr-like ones for
+ * music. Then each type without a saved default, or whose default is gone, gets its built-in one,
+ * HD-1080p or music's Any, if it still exists. A server whose profiles predate music has none for
+ * it, and its albums use the built-in Any until one is made.
  */
 export const addDefaultProfiles = (database: Database): void => {
   database.transaction(() => {

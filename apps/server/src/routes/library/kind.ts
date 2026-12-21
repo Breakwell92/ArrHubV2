@@ -3,6 +3,7 @@ import type {
   AddTitleSchema,
   LibraryTitle,
   LibraryTitleDetail,
+  SearchTarget,
   Title,
   TitleStatus,
 } from '@arrhub/contracts';
@@ -27,7 +28,15 @@ export interface LibraryKind {
   add(body: AddTitle): Promise<LibraryTitleDetail>;
 }
 
-export type LibraryKindFactory = (context: FeatureContext) => LibraryKind;
+/** What the library gives each kind besides the context: how to start a title's search. */
+export interface LibraryKindOptions {
+  search: (target: SearchTarget) => void;
+}
+
+export type LibraryKindFactory = (
+  context: FeatureContext,
+  options: LibraryKindOptions,
+) => LibraryKind;
 
 /** A title as the API gives it: its status, and images served by this server. */
 export const libraryTitle = (

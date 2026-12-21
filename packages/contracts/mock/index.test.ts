@@ -97,8 +97,14 @@ describe('the mock', () => {
           body: { height: 720, audioTrack: 1 },
         })
       ).id,
+      artistId: (
+        await client.music.addArtist({
+          body: { musicbrainzId: 'a74b1b7f-71a5-4011-9441-d0b5e4122711' },
+        })
+      ).id,
     };
     const queries: Record<string, string> = {
+      [routes.music.lookupArtists.path]: '?text=radio',
       [routes.calendar.list.path]: '?from=2000-01-01&to=2100-01-01&pageSize=200',
       [routes.metadata.search.path]: '?query=e',
       [routes.libraryImport.unmapped.path]: '?mediaType=film',
@@ -493,6 +499,26 @@ describe('the mock', () => {
     const tested = await client.plex.test({ body: {} });
     expect(tested.ok).toBe(true);
     expect(tested.sections).toHaveLength(2);
+  });
+
+  it('adds an artist found by the lookup, and changes and removes them', async () => {
+    const { items } = await client.music.lookupArtists({ query: { text: 'radio' } });
+    const [radiohead] = items;
+    expect(radiohead?.name).toBe('Radiohead');
+    const added = await client.music.addArtist({
+      body: { musicbrainzId: radiohead?.id ?? '' },
+    });
+    expect(added).toMatchObject({ name: 'Radiohead', monitored: true, albums: [] });
+    const again = await client.music.lookupArtists({ query: { text: 'radio' } });
+    expect(again.items[0]?.artistId).toBe(added.id);
+    const changed = await client.music.updateArtist({
+      params: { artistId: added.id },
+      body: { monitored: false, albumTypes: ['album'] },
+    });
+    expect(changed).toMatchObject({ monitored: false, albumTypes: ['album'] });
+    expect((await client.music.listArtists()).items).toHaveLength(1);
+    await client.music.removeArtist({ params: { artistId: added.id } });
+    expect((await client.music.listArtists()).items).toEqual([]);
   });
 
   it('lists library folders no title holds, and adds them', async () => {

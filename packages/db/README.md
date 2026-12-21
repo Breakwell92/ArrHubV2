@@ -42,17 +42,18 @@ A test also fails when the schema and the migrations don't match.
 
 ## Deleting
 
-| When this is deleted | These go too                                                                                                            | These stay, without the link                |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Title                | External ids, seasons, episodes, file records, shortlists, picks, grabs, download items, history, Needs attention items | Releases, blocklist                         |
-| Season               |                                                                                                                         | Releases, and its episodes                  |
-| Episode              | Its link to a file                                                                                                      | The file record                             |
-| Indexer              | Its health, Needs attention items about it                                                                              | Releases and blocklist, which keep its id   |
-| Quality profile      | Refused while a title uses it                                                                                           |                                             |
-| Release              | Refused while a pick, grab or download item uses it                                                                     | File records, history, attention, blocklist |
-| Grab                 | Download items                                                                                                          | History                                     |
-| Shortlist            |                                                                                                                         | Picks, Needs attention items                |
-| Device               | Its tokens                                                                                                              |                                             |
+| When this is deleted | These go too                                                                                                                                           | These stay, without the link                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| Title                | External ids, seasons, episodes, file records, shortlists, picks, grabs, download items, history, Needs attention items, music album and track details | Releases, blocklist                         |
+| Season               |                                                                                                                                                        | Releases, and its episodes                  |
+| Episode              | Its link to a file                                                                                                                                     | The file record                             |
+| Indexer              | Its health, Needs attention items about it                                                                                                             | Releases and blocklist, which keep its id   |
+| Quality profile      | Refused while a title uses it                                                                                                                          |                                             |
+| Release              | Refused while a pick, grab or download item uses it                                                                                                    | File records, history, attention, blocklist |
+| Grab                 | Download items                                                                                                                                         | History                                     |
+| Shortlist            |                                                                                                                                                        | Picks, Needs attention items                |
+| Device               | Its tokens                                                                                                                                             |                                             |
+| Music artist         |                                                                                                                                                        | Their albums                                |
 
 ## Why these libraries
 

@@ -31,6 +31,7 @@
     "@arrhub/media-files": "workspace:*",
     "@arrhub/media-film": "workspace:*",
     "@arrhub/media-games": "workspace:*",
+    "@arrhub/media-music": "workspace:*",
     "@arrhub/media-series": "workspace:*",
     "@arrhub/metadata-anilist": "workspace:*",
     "@arrhub/metadata-igdb": "workspace:*",
