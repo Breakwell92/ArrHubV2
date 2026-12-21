@@ -63,8 +63,24 @@ const episodeId = (number: number) => {
   return id;
 };
 
+// The queue leaves imported downloads out unless asked for every status.
+const allStatuses = [
+  'queued',
+  'downloading',
+  'seeding',
+  'paused',
+  'stalled',
+  'checking',
+  'error',
+  'complete',
+  'imported',
+];
 const queue = async (): Promise<QueueItem[]> =>
-  (await api<Page_<QueueItem>>('/api/queue?pageSize=100')).items;
+  (
+    await api<Page_<QueueItem>>(
+      `/api/queue?pageSize=100&${allStatuses.map((status) => `status=${status}`).join('&')}`,
+    )
+  ).items;
 
 /** The download of a release, found by the torrent's name, which is its file's. */
 const downloadOf = async (release: Phase2Release): Promise<QueueItem | undefined> =>
