@@ -123,5 +123,6 @@ export const startSearchServer = async () => {
   const adds = () =>
     client.calls.filter(({ method }) => method === 'add').map(({ args }) => args[0]);
 
-  return { ...server, client, indexer, world, events, registry, send, film, finished, adds };
+  const { jobs } = context;
+  return { ...server, client, indexer, world, events, registry, jobs, send, film, finished, adds };
 };

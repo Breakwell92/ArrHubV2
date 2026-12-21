@@ -100,6 +100,11 @@ export interface DownloadPort {
    * `TorrentFileListStage.take` fits.
    */
   takeHeld?(releaseId: ReleaseId): { infoHash: InfoHash } | undefined;
+  /**
+   * Removes the torrent the language check left stopped for this release, when the grab fails
+   * before taking it. `TorrentFileListStage.drop` fits.
+   */
+  dropHeld?(releaseId: ReleaseId): Promise<void>;
 }
 
 /** The language check of one search. */

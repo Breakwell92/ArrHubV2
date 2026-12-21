@@ -564,7 +564,10 @@ export class SearchOrchestrator {
     }
 
     const release = found.find((f) => f.release.id === decision.releaseId)?.release;
-    if (!release) return { outcome: 'grab_failed', message: 'The pick is not in the shortlist' };
+    if (!release) {
+      await this.#deps.downloads.dropHeld?.(decision.releaseId).catch(() => undefined);
+      return { outcome: 'grab_failed', message: 'The pick is not in the shortlist' };
+    }
     try {
       const grab = await this.#grab(loaded, release, options.signal, () =>
         store.picks.create({
@@ -616,16 +619,24 @@ export class SearchOrchestrator {
     const { store, downloads, indexers, events } = this.#deps;
     const { title } = item;
     const options = signal ? { signal } : {};
-    const client = downloads.client() ?? fail('conflict', 'No download client is set up');
-    const active = store.grabs
-      .list({ titleId: title.id })
-      .some((g) => g.releaseId === release.id && (g.status === 'pending' || g.status === 'sent'));
-    if (active) fail('conflict', 'This release has already been grabbed');
-    const provider =
-      indexers.list().find(({ indexerId }) => indexerId === release.indexerId) ??
-      fail('conflict', 'The indexer that found this release is no longer set up');
-    const check = await downloads.beforeGrab(options);
-    if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
+    let client: DownloadClient;
+    let provider: IndexerProvider;
+    try {
+      client = downloads.client() ?? fail('conflict', 'No download client is set up');
+      const active = store.grabs
+        .list({ titleId: title.id })
+        .some((g) => g.releaseId === release.id && (g.status === 'pending' || g.status === 'sent'));
+      if (active) fail('conflict', 'This release has already been grabbed');
+      provider =
+        indexers.list().find(({ indexerId }) => indexerId === release.indexerId) ??
+        fail('conflict', 'The indexer that found this release is no longer set up');
+      const check = await downloads.beforeGrab(options);
+      if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
+    } catch (error) {
+      // A torrent the language check held for this grab would otherwise wait out its hold.
+      await downloads.dropHeld?.(release.id).catch(() => undefined);
+      throw error;
+    }
 
     const held = downloads.takeHeld?.(release.id);
     const pick = makePick();
