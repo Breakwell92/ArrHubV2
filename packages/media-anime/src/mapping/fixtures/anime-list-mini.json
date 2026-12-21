@@ -1,0 +1,671 @@
+[
+  {
+    "type": "TV",
+    "anidb_id": 69,
+    "anilist_id": 21,
+    "animecountdown_id": 38636,
+    "animenewsnetwork_id": 836,
+    "anime-planet_id": "one-piece",
+    "anisearch_id": 2227,
+    "imdb_id": ["tt0388629"],
+    "kitsu_id": 12,
+    "livechart_id": 321,
+    "mal_id": 21,
+    "simkl_id": 38636,
+    "themoviedb_id": {
+      "tv": 37854
+    },
+    "tvdb_id": 81797
+  },
+  {
+    "type": "TV",
+    "anidb_id": 162,
+    "anilist_id": 2361,
+    "animecountdown_id": 41364,
+    "animenewsnetwork_id": 2401,
+    "anime-planet_id": "saber-rider-and-the-star-sheriffs",
+    "anisearch_id": 473,
+    "imdb_id": ["tt0129712"],
+    "kitsu_id": 2139,
+    "livechart_id": 7123,
+    "mal_id": 2361,
+    "simkl_id": 41364,
+    "themoviedb_id": {
+      "tv": 13889
+    },
+    "tvdb_id": 70525
+  },
+  {
+    "type": "TV",
+    "anidb_id": 259,
+    "anilist_id": 652,
+    "animecountdown_id": 38013,
+    "animenewsnetwork_id": 1346,
+    "anime-planet_id": "galaxy-angel-z",
+    "anisearch_id": 2467,
+    "imdb_id": ["tt0833572"],
+    "kitsu_id": 600,
+    "livechart_id": 6680,
+    "mal_id": 652,
+    "simkl_id": 38013,
+    "themoviedb_id": {
+      "tv": 42858
+    },
+    "tvdb_id": 79289,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 2
+    }
+  },
+  {
+    "type": "MOVIE",
+    "anidb_id": 1497,
+    "anilist_id": 20381,
+    "animecountdown_id": 41378,
+    "animenewsnetwork_id": 3303,
+    "anime-planet_id": "kimba-the-white-lion-1966",
+    "anisearch_id": 1503,
+    "imdb_id": ["tt0060555"],
+    "kitsu_id": 9355,
+    "livechart_id": 8809,
+    "mal_id": 20381,
+    "simkl_id": 41378,
+    "themoviedb_id": {
+      "tv": 8853
+    },
+    "tvdb_id": 81341,
+    "season": {
+      "tvdb": 0,
+      "tmdb": 0
+    },
+    "episode_offset": {
+      "tvdb": -1
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 2369,
+    "anilist_id": 269,
+    "animecountdown_id": 41066,
+    "animenewsnetwork_id": 4240,
+    "anime-planet_id": "bleach",
+    "anisearch_id": 1078,
+    "imdb_id": ["tt0434665"],
+    "kitsu_id": 244,
+    "livechart_id": 3340,
+    "mal_id": 269,
+    "simkl_id": 41066,
+    "themoviedb_id": {
+      "tv": 30984
+    },
+    "tvdb_id": 74796,
+    "season": {
+      "tmdb": 1
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 9541,
+    "anilist_id": 16498,
+    "animecountdown_id": 39687,
+    "animenewsnetwork_id": 14950,
+    "anime-planet_id": "attack-on-titan",
+    "anisearch_id": 8219,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 7442,
+    "livechart_id": 38,
+    "mal_id": 16498,
+    "simkl_id": 39687,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 1,
+      "tmdb": 1
+    }
+  },
+  {
+    "type": "OVA",
+    "anidb_id": 9826,
+    "anilist_id": 18397,
+    "animecountdown_id": 38688,
+    "animenewsnetwork_id": 17609,
+    "anime-planet_id": "attack-on-titan-ova",
+    "anisearch_id": 8677,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 7694,
+    "livechart_id": 139,
+    "mal_id": 18397,
+    "simkl_id": 38688,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 0,
+      "tmdb": 0
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 10944,
+    "anilist_id": 20958,
+    "animecountdown_id": 439744,
+    "animenewsnetwork_id": 16681,
+    "anime-planet_id": "attack-on-titan-2nd-season",
+    "anisearch_id": 10082,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 8671,
+    "livechart_id": 754,
+    "mal_id": 25777,
+    "simkl_id": 439744,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 2
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 11370,
+    "anilist_id": 21355,
+    "animecountdown_id": 509292,
+    "animenewsnetwork_id": 17360,
+    "anime-planet_id": "re-zero-starting-life-in-another-world",
+    "anisearch_id": 10572,
+    "imdb_id": ["tt5607616"],
+    "kitsu_id": 11209,
+    "livechart_id": 1723,
+    "mal_id": 31240,
+    "simkl_id": 509292,
+    "themoviedb_id": {
+      "tv": 65942
+    },
+    "tvdb_id": 305089,
+    "season": {
+      "tvdb": 1,
+      "tmdb": 1
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 13241,
+    "anilist_id": 99147,
+    "animecountdown_id": 694485,
+    "animenewsnetwork_id": 19819,
+    "anime-planet_id": "attack-on-titan-3rd-season",
+    "anisearch_id": 12550,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 13569,
+    "livechart_id": 2737,
+    "mal_id": 35760,
+    "simkl_id": 694485,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 3,
+      "tmdb": 3
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 14444,
+    "anilist_id": 104578,
+    "animecountdown_id": 931899,
+    "animenewsnetwork_id": 21812,
+    "anime-planet_id": "attack-on-titan-3rd-season-part-ii",
+    "anisearch_id": 13942,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 41982,
+    "livechart_id": 3558,
+    "mal_id": 38524,
+    "simkl_id": 931899,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 3,
+      "tmdb": 3
+    },
+    "episode_offset": {
+      "tvdb": 12,
+      "tmdb": 12
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 14758,
+    "anilist_id": 108465,
+    "animecountdown_id": 1059371,
+    "animenewsnetwork_id": 22589,
+    "anime-planet_id": "mushoku-tensei-jobless-reincarnation",
+    "anisearch_id": 14254,
+    "imdb_id": ["tt13293588"],
+    "kitsu_id": 42323,
+    "livechart_id": 9357,
+    "mal_id": 39535,
+    "simkl_id": 1059371,
+    "themoviedb_id": {
+      "tv": 94664
+    },
+    "tvdb_id": 371310,
+    "season": {
+      "tvdb": 1,
+      "tmdb": 1
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 14792,
+    "anilist_id": 108632,
+    "animecountdown_id": 1063491,
+    "animenewsnetwork_id": 22005,
+    "anime-planet_id": "re-zero-starting-life-in-another-world-season-2",
+    "anisearch_id": 14302,
+    "imdb_id": ["tt5607616"],
+    "kitsu_id": 42198,
+    "livechart_id": 9387,
+    "mal_id": 39587,
+    "simkl_id": 1063491,
+    "themoviedb_id": {
+      "tv": 65942
+    },
+    "tvdb_id": 305089,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tmdb": 26
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 14977,
+    "anilist_id": 110277,
+    "animecountdown_id": 1120029,
+    "animenewsnetwork_id": 22277,
+    "anime-planet_id": "attack-on-titan-the-final-season",
+    "anisearch_id": 14484,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 42422,
+    "livechart_id": 9491,
+    "mal_id": 40028,
+    "simkl_id": 1120029,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 4,
+      "tmdb": 4
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 15449,
+    "anilist_id": 116674,
+    "animecountdown_id": 1300367,
+    "animenewsnetwork_id": 25066,
+    "anime-planet_id": "bleach-thousand-year-blood-war",
+    "anisearch_id": 15085,
+    "imdb_id": ["tt0434665"],
+    "kitsu_id": 43078,
+    "livechart_id": 9844,
+    "mal_id": 41467,
+    "simkl_id": 1300367,
+    "themoviedb_id": {
+      "tv": 30984
+    },
+    "tvdb_id": 74796,
+    "season": {
+      "tvdb": 17,
+      "tmdb": 2
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 15593,
+    "anilist_id": 119661,
+    "animecountdown_id": 1367345,
+    "animenewsnetwork_id": 23779,
+    "anime-planet_id": "re-zero-starting-life-in-another-world-season-2-part-ii",
+    "anisearch_id": 15319,
+    "imdb_id": ["tt5607616"],
+    "kitsu_id": 43247,
+    "livechart_id": 10009,
+    "mal_id": 42203,
+    "simkl_id": 1367345,
+    "themoviedb_id": {
+      "tv": 65942
+    },
+    "tvdb_id": 305089,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tvdb": 13,
+      "tmdb": 38
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 15954,
+    "anilist_id": 127720,
+    "animecountdown_id": 1524389,
+    "animenewsnetwork_id": 24164,
+    "anime-planet_id": "mushoku-tensei-jobless-reincarnation-part-ii",
+    "anisearch_id": 15862,
+    "imdb_id": ["tt13293588"],
+    "kitsu_id": 43907,
+    "livechart_id": 10297,
+    "mal_id": 45576,
+    "simkl_id": 1524389,
+    "themoviedb_id": {
+      "tv": 94664
+    },
+    "tvdb_id": 371310,
+    "season": {
+      "tvdb": 1,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tvdb": 11,
+      "tmdb": 11
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 16177,
+    "anilist_id": 131681,
+    "animecountdown_id": 1579947,
+    "animenewsnetwork_id": 24648,
+    "anime-planet_id": "attack-on-titan-the-final-season-part-ii",
+    "anisearch_id": 16103,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 44240,
+    "livechart_id": 10487,
+    "mal_id": 48583,
+    "simkl_id": 1579947,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 4,
+      "tmdb": 4
+    },
+    "episode_offset": {
+      "tvdb": 16,
+      "tmdb": 16
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 17236,
+    "anilist_id": 146065,
+    "animecountdown_id": 1863030,
+    "animenewsnetwork_id": 25412,
+    "anime-planet_id": "mushoku-tensei-jobless-reincarnation-2nd-season",
+    "anisearch_id": 17184,
+    "imdb_id": ["tt13293588"],
+    "kitsu_id": 45950,
+    "livechart_id": 11115,
+    "mal_id": 51179,
+    "simkl_id": 1863030,
+    "themoviedb_id": {
+      "tv": 94664
+    },
+    "tvdb_id": 371310,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 2
+    }
+  },
+  {
+    "type": "SPECIAL",
+    "anidb_id": 17303,
+    "anilist_id": 146984,
+    "animecountdown_id": 1883416,
+    "animenewsnetwork_id": 25492,
+    "anime-planet_id": "attack-on-titan-the-final-season-the-final-chapters",
+    "anisearch_id": 17265,
+    "imdb_id": ["tt2560140"],
+    "kitsu_id": 46038,
+    "livechart_id": 11174,
+    "mal_id": 51535,
+    "simkl_id": 1883416,
+    "themoviedb_id": {
+      "tv": 1429
+    },
+    "tvdb_id": 267440,
+    "season": {
+      "tvdb": 4,
+      "tmdb": 4
+    },
+    "episode_offset": {
+      "tvdb": 28,
+      "tmdb": 28
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 17617,
+    "anilist_id": 154587,
+    "animecountdown_id": 1990194,
+    "animenewsnetwork_id": 26334,
+    "anime-planet_id": "frieren-beyond-journeys-end",
+    "anisearch_id": 17669,
+    "imdb_id": ["tt22248376"],
+    "kitsu_id": 46474,
+    "livechart_id": 11376,
+    "mal_id": 52991,
+    "simkl_id": 1990194,
+    "themoviedb_id": {
+      "tv": 209867
+    },
+    "tvdb_id": 424536,
+    "season": {
+      "tvdb": 1,
+      "tmdb": 1
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 17765,
+    "anilist_id": 159322,
+    "animecountdown_id": 2056522,
+    "animenewsnetwork_id": 26771,
+    "anime-planet_id": "bleach-thousand-year-blood-war-part-ii-the-separation",
+    "anisearch_id": 17934,
+    "imdb_id": ["tt0434665"],
+    "kitsu_id": 46903,
+    "livechart_id": 11467,
+    "mal_id": 53998,
+    "simkl_id": 2056522,
+    "themoviedb_id": {
+      "tv": 30984
+    },
+    "tvdb_id": 74796,
+    "season": {
+      "tvdb": 17,
+      "tmdb": 2
+    },
+    "episode_offset": {
+      "tvdb": 13,
+      "tmdb": 13
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 17947,
+    "anilist_id": 163134,
+    "animecountdown_id": 2125704,
+    "anime-planet_id": "rezero-starting-life-in-another-world-season-3",
+    "anisearch_id": 18302,
+    "imdb_id": ["tt5607616"],
+    "kitsu_id": 47235,
+    "livechart_id": 11908,
+    "mal_id": 54857,
+    "simkl_id": 2125704,
+    "themoviedb_id": {
+      "tv": 65942
+    },
+    "tvdb_id": 305089,
+    "season": {
+      "tvdb": 3,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tmdb": 50
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 18104,
+    "anilist_id": 166873,
+    "animecountdown_id": 2204668,
+    "animenewsnetwork_id": 28953,
+    "anime-planet_id": "mushoku-tensei-jobless-reincarnation-2nd-season-part-ii",
+    "anisearch_id": 18526,
+    "imdb_id": ["tt13293588"],
+    "kitsu_id": 47694,
+    "livechart_id": 12251,
+    "mal_id": 55888,
+    "simkl_id": 2204668,
+    "themoviedb_id": {
+      "tv": 94664
+    },
+    "tvdb_id": 371310,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 2
+    },
+    "episode_offset": {
+      "tvdb": 12,
+      "tmdb": 12
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 18220,
+    "anilist_id": 169755,
+    "animecountdown_id": 2268810,
+    "animenewsnetwork_id": 30131,
+    "anime-planet_id": "bleach-thousand-year-blood-war-part-iii-the-conflict",
+    "anisearch_id": 18732,
+    "imdb_id": ["tt0434665"],
+    "kitsu_id": 48015,
+    "livechart_id": 11468,
+    "mal_id": 56784,
+    "simkl_id": 2268810,
+    "themoviedb_id": {
+      "tv": 30984
+    },
+    "tvdb_id": 74796,
+    "season": {
+      "tvdb": 17,
+      "tmdb": 2
+    },
+    "episode_offset": {
+      "tvdb": 26,
+      "tmdb": 26
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 18727,
+    "anilist_id": 178789,
+    "animecountdown_id": 2832226,
+    "animenewsnetwork_id": 32859,
+    "anime-planet_id": "mushoku-tensei-jobless-reincarnation-3rd-season",
+    "anisearch_id": 19443,
+    "imdb_id": ["tt13293588"],
+    "kitsu_id": 49002,
+    "livechart_id": 12735,
+    "mal_id": 59193,
+    "simkl_id": 2832226,
+    "themoviedb_id": {
+      "tv": 94664
+    },
+    "tvdb_id": 371310,
+    "season": {
+      "tvdb": 3,
+      "tmdb": 3
+    }
+  },
+  {
+    "type": "MOVIE",
+    "anidb_id": 18820,
+    "animecountdown_id": 2544548,
+    "animenewsnetwork_id": 33310,
+    "anisearch_id": 19527,
+    "imdb_id": ["tt33175825"],
+    "kitsu_id": 49129,
+    "livechart_id": 12802,
+    "mal_id": 59571,
+    "simkl_id": 2544548,
+    "themoviedb_id": {
+      "movie": [1333100]
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 18886,
+    "anilist_id": 182255,
+    "animecountdown_id": 2595284,
+    "animenewsnetwork_id": 33628,
+    "anime-planet_id": "frieren-beyond-journeys-end-season-2",
+    "anisearch_id": 19635,
+    "imdb_id": ["tt22248376"],
+    "kitsu_id": 49240,
+    "livechart_id": 12860,
+    "mal_id": 59978,
+    "simkl_id": 2595284,
+    "themoviedb_id": {
+      "tv": 209867
+    },
+    "tvdb_id": 424536,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tmdb": 28
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 19079,
+    "anilist_id": 185874,
+    "animecountdown_id": 2671730,
+    "animenewsnetwork_id": 34242,
+    "anime-planet_id": "bleach-thousand-year-blood-war-part-iv-the-calamity",
+    "anisearch_id": 20029,
+    "imdb_id": ["tt0434665"],
+    "kitsu_id": 49444,
+    "livechart_id": 11469,
+    "mal_id": 60636,
+    "simkl_id": 2671730,
+    "themoviedb_id": {
+      "tv": 30984
+    },
+    "tvdb_id": 74796,
+    "season": {
+      "tvdb": 17,
+      "tmdb": 2
+    },
+    "episode_offset": {
+      "tvdb": 40,
+      "tmdb": 40
+    }
+  }
+]

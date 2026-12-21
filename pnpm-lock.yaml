@@ -530,6 +530,12 @@ importers:
       '@arrhub/parser':
         specifier: workspace:*
         version: link:../parser
+      '@rgrove/parse-xml':
+        specifier: ^5.2.0
+        version: 5.2.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/media-files:
     dependencies:
