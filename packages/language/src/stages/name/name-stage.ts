@@ -12,8 +12,9 @@ import { readClaims, type NameClaim } from './claims.js';
 import { loadGroupHabits, type GroupHabit, type GroupHabits } from './groups.js';
 
 /**
- * How far a release group's or indexer's past claims can be trusted. A seam for the reputation
- * ticket: until it lands, the stage uses `neutralReputation`, which knows nothing.
+ * How far a release group's or indexer's past claims can be trusted. The server gives the stage a
+ * `LanguageReputation`; without one it uses `neutralReputation`, which knows nothing. The static
+ * habits in `data/groups.json` apply either way.
  */
 export interface ReputationPrior {
   /** The share of this group's or indexer's past claims that proved right, 0 to 1. */
@@ -75,17 +76,8 @@ export class ReleaseNameStage implements LanguageStagePlugin {
     const { parsed } = release;
     const tokens = parsed.languageTokens;
     const habit = this.#groups.find(parsed.releaseGroup);
-    const original = originalLanguage(context);
     const subtitles = unique([...parsed.subtitleLanguages, ...(habit?.subtitles ?? [])]);
-
-    let reading = readName(release, context, original);
-    const fromHabit = habit && readHabit(habit, original);
-    if (!reading && fromHabit) {
-      reading = fromHabit;
-    } else if (reading && fromHabit && sameSet(reading.audio, fromHabit.audio)) {
-      reading.confidence = Math.min(0.9, reading.confidence + 0.05);
-      reading.reason += `, as ${habit.name} usually releases`;
-    }
+    const reading = readRelease(release, context.title, this.#groups);
 
     if (!reading && subtitles.length === 0) return undefined;
     const confidence = reading
@@ -118,15 +110,54 @@ export class ReleaseNameStage implements LanguageStagePlugin {
   }
 }
 
+type NameTitle = Pick<LanguageStageContext['title'], 'mediaType' | 'originalLanguage'>;
+
+/** The audio stage 1 reads from a release, and what that claim rests on. */
+export interface NameClaimReading {
+  audio: string[];
+  basis: NameBasis;
+}
+
+/**
+ * The audio claim stage 1 reads from a release's name and its group's habits, without the
+ * confidence. Reputation uses it to know which claim a downloaded file proved right or wrong.
+ */
+export function readNameClaim(
+  release: Pick<LanguageStageRelease, 'releaseName' | 'parsed'>,
+  title: NameTitle,
+  groups: GroupHabits = loadGroupHabits(),
+): NameClaimReading | undefined {
+  const reading = readRelease(release, title, groups);
+  return reading && { audio: reading.audio, basis: reading.basis };
+}
+
+/** The name's reading, backed or filled in by the group's habit. */
+function readRelease(
+  release: Pick<LanguageStageRelease, 'releaseName' | 'parsed'>,
+  title: NameTitle,
+  groups: GroupHabits,
+): Reading | undefined {
+  const habit = groups.find(release.parsed.releaseGroup);
+  const original = originalLanguage(title);
+  const reading = readName(release, title, original);
+  const fromHabit = habit && readHabit(habit, original);
+  if (!reading) return fromHabit;
+  if (fromHabit && sameSet(reading.audio, fromHabit.audio)) {
+    reading.confidence = Math.min(0.9, reading.confidence + 0.05);
+    reading.reason += `, as ${habit.name} usually releases`;
+  }
+  return reading;
+}
+
 /** What the words of the name say about audio. Undefined when they say nothing about it. */
 function readName(
-  release: LanguageStageRelease,
-  context: LanguageStageContext,
+  release: Pick<LanguageStageRelease, 'releaseName' | 'parsed'>,
+  title: NameTitle,
   original: string | undefined,
 ): Reading | undefined {
   const { parsed } = release;
   const claims = readClaims(parsed.languageTokens);
-  const anime = context.title.mediaType === 'anime';
+  const anime = title.mediaType === 'anime';
   const named = unique(parsed.audioLanguages);
   const dual = claims.has('dual_audio');
   const multi = claims.has('multi_audio');
@@ -232,10 +263,10 @@ function readHabit(habit: GroupHabit, original: string | undefined): Reading | u
 }
 
 /** Anime is Japanese unless the title says otherwise. */
-function originalLanguage(context: LanguageStageContext): string | undefined {
-  const code = context.title.originalLanguage;
+function originalLanguage(title: NameTitle): string | undefined {
+  const code = title.originalLanguage;
   if (code !== undefined) return baseLanguage(code);
-  return context.title.mediaType === 'anime' ? 'ja' : undefined;
+  return title.mediaType === 'anime' ? 'ja' : undefined;
 }
 
 const has = (codes: readonly string[], wanted: string) =>

@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { LibraryTitleDetail, QualityProfileId, TitleId } from '@arrhub/contracts';
+import type {
+  LanguagePreference,
+  LibraryTitleDetail,
+  QualityProfileId,
+  TitleId,
+} from '@arrhub/contracts';
 import { ApiError } from '@arrhub/contracts/client';
 import {
   ChevronDownIcon,
@@ -31,10 +36,10 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import ToggleSwitch from './ToggleSwitch.vue';
+import TitleLanguagePreference from '@/features/language-preferences/TitleLanguagePreference.vue';
 import { useResource } from '@/stores/_base/resource';
 import FileList from './FileList.vue';
 import { formatBytes, formatDate, mediaTypeLabels } from './format';
-import LanguagePreferenceSlot from './LanguagePreferenceSlot.vue';
 import { useLibraryOptionsStore } from './options-store';
 import PosterImage from './PosterImage.vue';
 import SeasonList from './SeasonList.vue';
@@ -88,6 +93,16 @@ const update = (body: {
   waitForMatch?: boolean;
   qualityProfileId?: QualityProfileId;
 }) => save(() => api.library.update({ params: { titleId: id.value }, body }));
+
+// The preference route answers with nothing, so the title is changed here to match.
+const keepLanguagePreference = (preference: LanguagePreference | null) => {
+  const current = detail.value;
+  if (!current) return;
+  const next = { ...current };
+  if (preference) next.languagePreference = preference;
+  else delete next.languagePreference;
+  title.set(next);
+};
 
 const searching = shallowRef<'idle' | 'busy' | 'started'>('idle');
 const searchAutomatically = async () => {
@@ -356,7 +371,8 @@ const goBack = () => {
                 <span class="text-xs break-all text-muted-foreground">{{ detail.rootFolder }}</span>
               </div>
             </div>
-            <LanguagePreferenceSlot :preference="detail.languagePreference" />
+            <Separator />
+            <TitleLanguagePreference :title="detail" @saved="keepLanguagePreference" />
             <p class="text-xs text-faint-foreground">Added {{ formatDate(detail.createdAt) }}</p>
           </CardContent>
         </Card>

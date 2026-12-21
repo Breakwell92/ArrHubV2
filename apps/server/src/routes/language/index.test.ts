@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { LanguageSettings, MediaType, Problem } from '@arrhub/contracts';
+import type { LanguageSettings, MediaType, Problem, Reputation } from '@arrhub/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { asAdmin, createTestApp } from '../../testing/app.js';
 import language from './index.js';
@@ -168,5 +168,45 @@ describe('re-checking a title', () => {
     expect(recheckRequests(database)).toEqual([
       { titleId: heat.id, requestedAt: '2026-12-21T10:00:00.000Z' },
     ]);
+  });
+});
+
+describe('language reputation', () => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  type Page = { items: Reputation[]; total: number };
+
+  it('lists each group and indexer with old outcomes faded, filtered, sorted and paged', async () => {
+    const { send, database } = await start();
+    expect(await send('GET', '/api/language/reputation')).toEqual({
+      status: 200,
+      body: { items: [], total: 0 },
+    });
+    const entry = (kind: Reputation['kind'], key: string, correct: number, days: number) =>
+      database.reputation.save({
+        kind,
+        key,
+        claim: 'dual_audio',
+        correct,
+        wrong: 1,
+        updatedAt: daysAgo(days),
+      });
+    entry('release_group', 'Judas', 40, 90);
+    entry('release_group', 'FakeSubs', 2, 1);
+    entry('indexer', 'nyaa', 120, 10);
+
+    const all = await send('GET', '/api/language/reputation');
+    const page = all.body as Page;
+    expect(page.total).toBe(3);
+    // Newest first by default.
+    expect(page.items.map(({ key }) => key)).toEqual(['FakeSubs', 'nyaa', 'Judas']);
+    const judas = page.items.find(({ key }) => key === 'Judas');
+    expect(judas?.correct).toBeCloseTo(20, 3);
+    expect(judas?.wrong).toBeCloseTo(0.5, 3);
+
+    const groups = await send('GET', '/api/language/reputation?kind=release_group&sort=key');
+    expect((groups.body as Page).items.map(({ key }) => key)).toEqual(['FakeSubs', 'Judas']);
+    const second = await send('GET', '/api/language/reputation?sort=-correct&pageSize=1&page=2');
+    expect(second.body).toMatchObject({ total: 3, items: [{ key: 'Judas' }] });
+    expect((await send('GET', '/api/language/reputation?sort=claim')).status).toBe(400);
   });
 });

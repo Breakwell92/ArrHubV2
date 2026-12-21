@@ -193,6 +193,37 @@ describe('the language check at import', () => {
     });
   });
 
+  it("counts the name's claim for the release group and the indexer", async () => {
+    const parsed = { audioLanguages: ['en' as LanguageCode], languageTokens: ['English'] };
+    const right = await start({ languageCheck: probing(info(['en'])), parsed });
+    right.finish();
+    await right.app.importer.poll();
+    expect(right.database.reputation.list()).toEqual([
+      expect.objectContaining({ kind: 'indexer', key: right.release.indexerId, correct: 1 }),
+      expect.objectContaining({
+        kind: 'release_group',
+        key: 'GRP',
+        claim: 'named_audio',
+        wrong: 0,
+      }),
+    ]);
+
+    const wrong = await start({ languageCheck: probing(info(['de'])), parsed });
+    wrong.finish();
+    await wrong.app.importer.poll();
+    expect(wrong.database.reputation.get('release_group', 'GRP', 'named_audio')).toMatchObject({
+      correct: 0,
+      wrong: 1,
+    });
+  });
+
+  it('counts nothing when the name claims no audio', async () => {
+    const { app, database, finish } = await start({ languageCheck: probing(info(['de'])) });
+    finish();
+    await app.importer.poll();
+    expect(database.reputation.list()).toEqual([]);
+  });
+
   it('lets imports through when ffprobe is missing', async () => {
     const probe: FileProbe = () => Promise.reject(new ProbeMissingError('ffprobe was not found'));
     const { app, database, finish, title } = await start({ languageCheck: { probe } });

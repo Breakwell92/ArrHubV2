@@ -110,6 +110,24 @@ describe('evaluate', () => {
     expect(result.releases).toHaveLength(4);
   });
 
+  it("gives the rule score the release group's reputation, ranking a trusted group first", () => {
+    const trusted = release('Show.S01.1080p-GOOD');
+    const doubted = release('Show.S01.1080p-BAD');
+    const found = [doubted, trusted].map((r) => ({
+      release: r,
+      match: { matches: true as const, episodes },
+    }));
+    const plain = evaluate(found, context);
+    expect(plain.scores.get(trusted.id)?.parts.reputation).toBe(5);
+    const result = evaluate(found, {
+      ...context,
+      reputation: (r) => (r.id === trusted.id ? 1 : 0),
+    });
+    expect(result.scores.get(trusted.id)?.parts.reputation).toBe(10);
+    expect(result.scores.get(doubted.id)?.parts.reputation).toBe(0);
+    expect(result.entries.map((e) => e.releaseId)).toEqual([trusted.id, doubted.id]);
+  });
+
   it('checks an episode search holds the episode', () => {
     const scope = { kind: 'episode' as const, episode: episode(2) };
     expect(outsideScope([episode(1)], item, scope)).toBe('It does not hold S01E02');

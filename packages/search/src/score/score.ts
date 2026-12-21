@@ -21,7 +21,8 @@ export const defaultWeights: ScoreWeights = {
   size: 20,
   // A well seeded torrent finishes, and soon.
   seeders: 15,
-  // Reputation is neutral until the language engine keeps it (phase 2).
+  // How well the release group labels languages, from the language engine's reputation. Capped at
+  // 10, so a trusted group can't outweigh a better quality.
   reputation: 10,
   // Newer is slightly better: fixed encodes and repacks come later. Seeders already cover health.
   age: 5,
@@ -39,7 +40,7 @@ export interface ScoreOptions {
   weights?: Partial<ScoreWeights>;
   /** For age. Defaults to the current time. */
   now?: Date;
-  /** How far the release group can be trusted, from 0 to 1. Neutral (0.5) until phase 2. */
+  /** How far the release group can be trusted, from 0 to 1. Neutral (0.5) when not given. */
   reputation?: (release: ShortlistRelease) => number;
 }
 

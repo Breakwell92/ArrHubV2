@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IndexerIdSchema, InfoHashSchema } from '@arrhub/contracts';
-import type { SearchTarget, ServerEvent } from '@arrhub/contracts';
+import type { ParsedRelease, SearchTarget, ServerEvent } from '@arrhub/contracts';
 import { FakeDownloadClient } from '@arrhub/contracts/fakes';
 import { grabTag } from '@arrhub/search';
 import type { Config } from '../../config/config.js';
@@ -22,6 +22,8 @@ export interface QueueServerOptions {
   /** Adds failure handling, which the language check fails a wrong release through. */
   blocklist?: boolean;
   config?: Partial<Config>;
+  /** The release's parsed name, such as audio languages it names. */
+  parsed?: Partial<Pick<ParsedRelease, 'audioLanguages' | 'languageTokens'>>;
 }
 
 export const hash = InfoHashSchema.parse('5d3f4a2b1c0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a');
@@ -106,6 +108,7 @@ export const startQueueServer = async (
       languageTokens: [],
       proper: false,
       repack: false,
+      ...options.parsed,
     },
     titleId: title.id,
     releaseName,

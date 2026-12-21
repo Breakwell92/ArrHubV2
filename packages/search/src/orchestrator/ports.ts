@@ -34,6 +34,7 @@ import type {
   TitleId,
 } from '@arrhub/contracts';
 import type { AttentionStore } from '../attention/list.js';
+import type { ShortlistRelease } from '../filters/filters.js';
 import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import type { PickStep } from './pick.js';
 
@@ -142,6 +143,11 @@ export interface OrchestratorDeps {
   pick: PickStep;
   /** Without it, every language passes and every pick is grabbed. */
   language?: LanguagePort;
+  /**
+   * How far a release's group labels languages correctly, 0 to 1, from the language engine's
+   * reputation. The rule score gives it at most its reputation weight. Without it, neutral.
+   */
+  reputation?: (release: ShortlistRelease) => number;
   events: { publish(event: ServerEvent): void };
   log?: OrchestratorLog;
   now?: () => Date;
