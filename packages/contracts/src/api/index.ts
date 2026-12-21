@@ -12,6 +12,7 @@ export * from './language.js';
 export * from './library.js';
 export * from './metadata.js';
 export * from './migrate.js';
+export * from './music.js';
 export * from './library-import.js';
 export * from './pairing.js';
 export * from './plex.js';

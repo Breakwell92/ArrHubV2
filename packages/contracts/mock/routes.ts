@@ -41,6 +41,7 @@ import { createMockBackups } from './backup.js';
 import { createMockChat } from './chat.js';
 import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
+import { createMockMusic } from './music.js';
 import { createMockPlex } from './plex.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
@@ -1096,6 +1097,7 @@ export const createRouteHandlers = (
     },
     backup: createMockBackups(),
     plex: createMockPlex(),
+    music: createMockMusic(),
     libraryImport: createMockLibraryImport(),
   };
 };

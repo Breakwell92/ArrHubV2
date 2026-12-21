@@ -6,6 +6,7 @@ export * from './ids.js';
 export * from './language.js';
 export * from './library.js';
 export * from './media.js';
+export * from './music.js';
 export * from './quality.js';
 export * from './releases.js';
 export * from './search.js';

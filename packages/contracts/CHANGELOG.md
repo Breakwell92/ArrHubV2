@@ -115,3 +115,23 @@ All notable changes to `@arrhub/contracts` are documented here.
   `canDescribeGames`, as details are with `MetadataDescriber`; `MetadataTitle` and the REST API are
   unchanged. `FakeMetadataProvider` answers `game` from seeded `platforms` and `releaseDates`.
   Additive (DEV-428).
+- Music (DEV-390), all additive. An album is a `music` title whose `externalIds.musicbrainz` is its
+  release group; its tracks are its episodes, all in season 1, numbered in order across its discs.
+  - Domain: `MusicArtist` (`MusicArtistId`), a library artist with whether their new albums are
+    added (`monitored`, `albumTypes` of `AlbumType`, `includeSecondary`); `MusicAlbum`, what an
+    album keeps beyond its title (the artist credit, the MusicBrainz artist ids, its types and the
+    edition its tracks come from); `MusicTrack`, a track's disc, number on it, number as printed,
+    length and recording. `MusicBrainzIdSchema` takes any UUID.
+  - `ParsedRelease.music` (`ParsedMusic`): the artist, whether it is a discography and the years it
+    spans, and the encoding: `AudioFormat`, lossless, bitrate, LAME preset, bit depth and sample
+    rate. `source` holds CD, WEB, Vinyl, Cassette, SACD, DVD or Blu-ray for music.
+  - `Quality.mediaType`: the one media type a quality is for, `music` for music's qualities, which
+    are named by format and bitrate (`MP3-320`, `FLAC 24bit`). Absent for video qualities.
+  - Metadata: `MetadataTrack.lengthSeconds`; `MetadataArtist`, `MetadataAlbum` (a music title with
+    its artist credit and types), `MetadataAlbumEdition` and `MetadataAlbumEditionDetails` (an
+    edition with its `MetadataAlbumTrack`s). A provider of music implements
+    `MetadataMusicDescriber` (`searchArtists`, `artist`, `searchAlbums`, `album`, `artistAlbums`,
+    `releases`, `release`), found with `canDescribeMusic`. `FakeMetadataProvider` answers them from
+    seeded `artists` and each entry's `album` and `editions`.
+  - `music` routes: list, look up (at MusicBrainz), add, get, change, refresh and remove artists, and
+    `getAlbum`, an album's credit, edition and tracks. Single albums use `library.add`.

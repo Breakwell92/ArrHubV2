@@ -9,6 +9,7 @@ import {
 import { IndexerIdSchema, ReleaseIdSchema, SeasonIdSchema, TitleIdSchema } from './ids.js';
 import { UniqueLanguageCodesSchema } from './language.js';
 import { GamePlatformSchema } from './media.js';
+import { ParsedMusicSchema } from './music.js';
 
 const uniqueNumbers = (min: number) =>
   z.array(z.number().int().min(min)).superRefine((values, ctx) => {
@@ -50,6 +51,8 @@ export const ParsedReleaseSchema = z
     languageTokens: z.array(z.string().min(1)),
     edition: z.string().min(1).optional(),
     platform: GamePlatformSchema.optional(),
+    // The artist and the audio encoding. Music only.
+    music: ParsedMusicSchema.optional(),
     audioChannels: z.number().int().min(0).optional(),
     proper: z.boolean(),
     repack: z.boolean(),
