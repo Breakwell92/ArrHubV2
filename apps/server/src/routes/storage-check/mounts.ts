@@ -97,9 +97,14 @@ export const linkBreakMessage = (breaks: readonly LinkBreak[]): string | undefin
   if (!first) return undefined;
   const { download, library, label, sameDisk } = first;
   const what = `Downloads will be copied, not hard-linked, so each takes twice the space: ${download} and the ${label} folder ${library}`;
-  const fix = sameDisk
-    ? ` are on the same disk, but ArrHub sees them as separate mounts. Give the install one --media folder that holds both, such as --media ${commonFolder(download, library)}, and run install.sh again.`
-    : ' are on different disks. Download to a folder on the same disk as the library to save the space.';
+  const common = commonFolder(download, library);
+  const shell = /^[\w./-]+$/.test(common) ? common : `"${common}"`;
+  // The whole system is never a --media folder: the service could then write anywhere.
+  const fix = !sameDisk
+    ? ' are on different disks. Download to a folder on the same disk as the library to save the space.'
+    : common === '/'
+      ? ' are on the same disk, but ArrHub sees them as separate mounts. Keep the downloads and the library in one folder, give the install that folder as its one --media folder, and run install.sh again.'
+      : ` are on the same disk, but ArrHub sees them as separate mounts. If they are separate --media folders, give the install one that holds both, such as --media ${shell}, and run install.sh again.`;
   const more = breaks.length > 1 ? ` ${String(breaks.length - 1)} more pair(s) are the same.` : '';
   return what + fix + more;
 };

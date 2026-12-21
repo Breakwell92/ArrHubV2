@@ -123,6 +123,23 @@ describe('linkBreakMessage', () => {
     expect(message).toContain('1 more pair(s)');
   });
 
+  it('never suggests the whole system, and quotes a folder with spaces', () => {
+    const root = linkBreakMessage([
+      { download: '/srv/downloads', library: '/var/media', label: 'film', sameDisk: true },
+    ]);
+    expect(root).not.toContain('--media /');
+    expect(root).toContain('in one folder');
+    const spaced = linkBreakMessage([
+      {
+        download: '/mnt/My Disk/Downloads',
+        library: '/mnt/My Disk/Movies',
+        label: 'film',
+        sameDisk: true,
+      },
+    ]);
+    expect(spaced).toContain('--media "/mnt/My Disk"');
+  });
+
   it('suggests the same disk when the disks differ', () => {
     const message = linkBreakMessage([
       { download: '/a/Downloads', library: '/b/Movies', label: 'film', sameDisk: false },

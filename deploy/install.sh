@@ -115,7 +115,7 @@ for dir in "${media[@]}"; do
   else
     owner_group=$(stat -c %G "$dir")
     die "the user arrhub can't write to --media $dir, which already holds files, so it is left as it is.
-  Add --group $owner_group and give that group write access (sudo chmod g+w $dir),
+  Add --group $owner_group and give that group write access (sudo chmod g+w \"$dir\"),
   or change the folder's permissions yourself, then run install.sh again."
   fi
 done

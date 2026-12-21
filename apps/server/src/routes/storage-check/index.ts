@@ -1,5 +1,5 @@
-import { readFile, realpath } from 'node:fs/promises';
-import type { MediaType } from '@arrhub/contracts';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import type { DownloadItemStatus, MediaType } from '@arrhub/contracts';
 import { downloadFolders } from '@arrhub/importer';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
@@ -14,7 +14,15 @@ export interface StorageCheckOptions {
   realpath?: (path: string) => Promise<string>;
   /** For tests: the folders downloads are in, as this server sees them. */
   downloadFolders?: () => string[];
+  /** For tests: whether a download folder is still there. */
+  exists?: (path: string) => Promise<boolean>;
 }
+
+const folderExists = (path: string) =>
+  stat(path).then(
+    (found) => found.isDirectory(),
+    () => false,
+  );
 
 const readOwnMountInfo = () => readFile('/proc/self/mountinfo', 'utf8').catch(() => undefined);
 
@@ -32,10 +40,13 @@ const labels: Record<MediaType, string> = {
  * own, so this happens on one disk too. Checked on start and with each `disk_space` event, every 10
  * minutes, which also picks up changed settings and new download folders.
  */
+const finished: DownloadItemStatus[] = ['seeding', 'paused', 'complete', 'imported'];
+
 export const createStorageCheckFeature = ({
   readMountInfo = readOwnMountInfo,
   realpath: real = realpath,
   downloadFolders: listDownloads,
+  exists = folderExists,
 }: StorageCheckOptions = {}): Feature =>
   defineFeature((context) => {
     const { app, database, events, log } = context;
@@ -45,10 +56,15 @@ export const createStorageCheckFeature = ({
       const text = await readMountInfo();
       if (text === undefined) return;
       const mounts = parseMountInfo(text);
-      const downloads = listDownloads?.() ?? downloadFolders(database.downloads.list());
+      // Finished downloads only: one still running may be in qBittorrent's temporary folder.
+      const downloads =
+        listDownloads?.() ?? downloadFolders(database.downloads.list({ statuses: finished }));
+      const present = (
+        await Promise.all(downloads.map(async (path) => ((await exists(path)) ? [path] : [])))
+      ).flat();
       const libraries = readSettings(database).mediaFolders;
       const breaks = linkBreaks(
-        await Promise.all(downloads.map((path) => existingRealPath(path, real))),
+        await Promise.all(present.map((path) => existingRealPath(path, real))),
         await Promise.all(
           libraries.map(async ({ mediaType, path }) => ({
             path: await existingRealPath(path, real),

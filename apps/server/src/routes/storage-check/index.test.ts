@@ -27,6 +27,7 @@ const start = async (mountInfo: { text: string | undefined }) => {
     readMountInfo: () => Promise.resolve(mountInfo.text),
     realpath: (path) => Promise.resolve(path),
     downloadFolders: () => ['/mnt/Backups/Downloads'],
+    exists: () => Promise.resolve(true),
   });
   let events: FeatureContext['events'] | undefined;
   const probe = defineFeature((context) => {
