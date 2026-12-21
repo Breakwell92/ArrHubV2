@@ -50,9 +50,17 @@ describe('imagePath', () => {
     expect((await get(path ?? '')).statusCode).toBe(200);
   });
 
+  it('accepts an IGDB cover', async () => {
+    const { database } = await start();
+    const cover = 'https://images.igdb.com/igdb/image/upload/t_cover_big/co1wyy.jpg';
+    expect(imagePath({ database, config: {} }, cover)).toMatch(/^\/api\/images\/[\w-]{32}$/);
+  });
+
   it.each([
     undefined,
     'not a url',
+    'https://images.igdb.com/igdb/image/upload/t_cover_big/../a.jpg',
+    'https://images.igdb.com/other/a.jpg',
     'http://image.tmdb.org/t/p/w500/a.jpg',
     'https://image.tmdb.org:8443/t/p/w500/a.jpg',
     'https://user@image.tmdb.org/t/p/w500/a.jpg',
