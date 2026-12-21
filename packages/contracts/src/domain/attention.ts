@@ -23,6 +23,8 @@ export const AttentionKindSchema = z.enum([
   'library_mismatch',
   // A media type has no library folder, so its imports would fail. Saving one resolves it.
   'media_folder_missing',
+  // A download folder and a library folder are on different mounts, so imports copy, not hard-link.
+  'hard_links_unavailable',
 ]);
 export type AttentionKind = z.infer<typeof AttentionKindSchema>;
 
@@ -31,6 +33,7 @@ const aboutTheServer: readonly AttentionKind[] = [
   'indexer_failing',
   'disk_space_low',
   'media_folder_missing',
+  'hard_links_unavailable',
 ];
 
 export const AttentionItemSchema = z

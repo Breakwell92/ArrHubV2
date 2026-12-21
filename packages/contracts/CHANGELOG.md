@@ -46,12 +46,23 @@ All notable changes to `@arrhub/contracts` are documented here.
   `dismiss`; clients link to the media folder settings. `library.add` answers with `AddedTitle`,
   whose optional `warning: 'no_media_folder'` says the title has no folder to import into yet.
   Additive (DEV-416).
+- `hard_links_unavailable`: a Needs attention item about the server, raised while a download folder
+  and a library folder are on different mounts, so imports are copied instead of hard-linked, and
+  resolved once they share one. It allows only `dismiss`. Additive (DEV-424).
 - `subtitles`: English subtitles from OpenSubtitles. `getTitle` and `getFile` list each file's
   subtitle files beside it (`SidecarSubtitle`), where English subtitles were found (`english`),
   whether the language preference wants them (`needed`) and the last search; `find` searches now
   and saves the best beside the file; `read` gives a subtitle file as WebVTT for the player.
   `TitleSubtitles.enabled` is false, with a `message`, until there is an OpenSubtitles key and
   account. Additive (DEV-378).
+- `plex`: get and change the Plex address and token, and test them, which lists Plex's libraries
+  and their folders. The token is never sent back; `hasToken` says whether one is kept. Additive
+  (DEV-422).
+
+- `libraryImport`: `unmapped` lists the folders in a film, series or anime library folder that no
+  title holds, each with the title and year read from its name, its video files and the metadata
+  search's best match. `import` adds chosen folders as titles in that library folder and records
+  their video files where they are, never moving, renaming or deleting one. Additive (DEV-421).
 
 ## Rules
 

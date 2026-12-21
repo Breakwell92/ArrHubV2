@@ -39,6 +39,46 @@ The names it knows, in any case: `Films`, `Movies`, `Film` or `Movie` for film; 
 
 A type that still has no folder shows in **Needs attention** until you choose one in **Settings > Media folders**. Until then its titles can be added, but their downloads are not imported. A folder you save is never replaced, so change it there too.
 
+### Hard links
+
+ArrHub puts a finished download into the library as a hard link, so it takes no extra space and the torrent keeps seeding. A hard link only works inside one mount. The service mounts each `--media` folder on its own, so a library folder given as its own `--media` is a separate mount from the download folder even on the same disk, and every import becomes a full copy.
+
+When the download folder and the library folders are on one disk, give one `--media` folder that holds all of them. For downloads in `/mnt/Backups/Downloads` and the library in `/mnt/Backups/Movies` and `/mnt/Backups/TV Shows`:
+
+```sh
+sudo ./install.sh --media /mnt/Backups --group dan
+```
+
+The library folders are then found inside it, as above. The `arrhub` user needs write access to that folder (`sudo chmod g+w /mnt/Backups` with `--group dan`), and can write anywhere inside it, so keep other files out of it or protect them. Folders with spaces in their names are fine.
+
+ArrHub checks this on start and every 10 minutes. While a download folder and a library folder are on different mounts, **Needs attention** says so, with the folder to give, and the item goes once they share one.
+
+## Run qBittorrent as its own service
+
+ArrHub v1's desktop app starts qBittorrent itself, so quitting the app stops every download and every seeding torrent. `qbittorrent.sh` runs the same qBittorrent profile as a systemd service with `qbittorrent-nox` instead, so it runs with no desktop session. Torrents, categories, save paths and Web UI settings carry over, because it uses the profile as it is.
+
+1. Install it: `sudo apt install qbittorrent-nox`. Use the same version as the qBittorrent that made the profile, or a newer one.
+2. Quit ArrHub v1, so its qBittorrent stops and saves its torrents. The script refuses to go on while a qBittorrent is using the profile or the Web UI port, and never stops one itself.
+3. Check it first, then run it:
+
+   ```sh
+   ./qbittorrent.sh --user dan --profile /home/dan/.config/ArrHub/service-data/qbittorrent --dry-run
+   sudo ./qbittorrent.sh --user dan --profile /home/dan/.config/ArrHub/service-data/qbittorrent
+   ```
+
+`--profile` is the folder qBittorrent was started with, the one that holds `qBittorrent/config`. `--user` must own it. The Web UI port is the profile's own unless `--port` is given. New downloads are made writable by the owner's group, so ArrHub can hard-link them when its service user is in that group (`install.sh --group dan`).
+
+To undo it, and let the desktop app start qBittorrent again: `sudo systemctl disable --now qbittorrent-nox`, then `sudo rm /etc/systemd/system/qbittorrent-nox.service` and `sudo systemctl daemon-reload`. Start the v1 app only once the service has stopped, so two never share the profile.
+
+### Order for replacing Radarr, Sonarr and Prowlarr
+
+1. Copy the old apps' data folders somewhere safe.
+2. Move qBittorrent to its own service, as above.
+3. In ArrHub, run the import from Radarr, Sonarr and Prowlarr as a dry run, check the counts, then import with existing files recorded in place. Add folders the old apps didn't know from the library import.
+4. Stop Radarr, Sonarr and Prowlarr, then turn on monitoring in ArrHub. Keep the old apps installed until you're sure.
+
+To go back, stop ArrHub and start the old apps. ArrHub never moves or renames files that were already there, so a refresh in Radarr and Sonarr picks up anything it added in between.
+
 ## What goes where
 
 | Path                                 | What                                                          |

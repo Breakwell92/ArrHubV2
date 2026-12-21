@@ -39,6 +39,8 @@ export const attentionActions: Readonly<
   library_mismatch: ['search_again', 'keep_anyway', 'dismiss'],
   // Answered by saving a folder in the settings, which resolves it. Clients link there.
   media_folder_missing: ['dismiss'],
+  // Answered by changing the install's folders, after which the next check resolves it.
+  hard_links_unavailable: ['dismiss'],
 };
 
 /** `releases` holds the details of `releaseId` and every offer. */
