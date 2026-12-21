@@ -9,7 +9,8 @@ describe('the tracker', () => {
     expect(() => compactPeers([{ ip: 'seeder', port: 1 }])).toThrow(/IPv4/);
   });
 
-  const tracker = startTracker([{ ip: '10.0.0.2', port: 6881 }], { host: '127.0.0.1', port: 0 });
+  // The port range kept for this work's servers.
+  const tracker = startTracker([{ ip: '10.0.0.2', port: 6881 }], { host: '127.0.0.1', port: 4561 });
   afterAll(async () => {
     await (await tracker).close();
   });

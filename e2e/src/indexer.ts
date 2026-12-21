@@ -10,9 +10,32 @@ export interface Listing {
   infoHash: string;
   /** The .torrent file. */
   file: Uint8Array;
+  /** More of the indexer's category ids, such as a site's own one from 100000 up. */
+  extraCategories?: readonly number[];
+  /** The seeders the feed claims. 1 by default. */
+  seeders?: number;
+  /** The details page, as HTML, served at the item's guid. Without one that address is 404. */
+  details?: string;
 }
 
-const caps = `<?xml version="1.0" encoding="UTF-8"?>
+/** A category of the indexer's own, beside the standard ones, as Prowlarr lists Nyaa's. */
+export interface SiteCategory {
+  id: number;
+  name: string;
+}
+
+export interface IndexerOptions {
+  /** 0, the default, picks a free one. */
+  port?: number;
+  categories?: readonly SiteCategory[];
+}
+
+const escape = (text: string) =>
+  text.replace(/[&<>"']/g, (char) => `&#${String(char.charCodeAt(0))};`);
+
+export const caps = (
+  categories: readonly SiteCategory[] = [],
+): string => `<?xml version="1.0" encoding="UTF-8"?>
 <caps>
   <server title="ArrHub e2e" />
   <limits default="100" max="100" />
@@ -26,13 +49,12 @@ const caps = `<?xml version="1.0" encoding="UTF-8"?>
     <category id="5000" name="TV">
       <subcat id="5040" name="TV/HD" />
       <subcat id="5070" name="TV/Anime" />
-    </category>
+    </category>${categories
+      .map(({ id, name }) => `\n    <category id="${String(id)}" name="${escape(name)}" />`)
+      .join('')}
   </categories>
 </caps>
 `;
-
-const escape = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => `&#${String(char.charCodeAt(0))};`);
 
 const words = (text: string) =>
   text
@@ -45,27 +67,31 @@ const words = (text: string) =>
  * so the server's own matching decides which episode a release is.
  */
 export function matches(listing: Listing, query: URLSearchParams): boolean {
-  const categories = (query.get('cat') ?? '').split(',').filter(Boolean).map(Number);
-  const parent = Math.floor(listing.category / 1000) * 1000;
-  if (categories.length > 0 && !categories.some((id) => id === listing.category || id === parent)) {
-    return false;
-  }
+  const wanted = (query.get('cat') ?? '').split(',').filter(Boolean).map(Number);
+  const own = categoriesOf(listing).flatMap((id) => [id, Math.floor(id / 1000) * 1000]);
+  if (wanted.length > 0 && !wanted.some((id) => own.includes(id))) return false;
   const name = new Set(words(listing.name));
   return words(query.get('q') ?? '')
     .filter((word) => /^[a-z]+$/.test(word))
     .every((word) => name.has(word));
 }
 
+const categoriesOf = (listing: Listing): number[] => [
+  listing.category,
+  ...(listing.extraCategories ?? []),
+];
+
 export function feed(listings: readonly Listing[], origin: string): string {
   const items = listings.map((listing) => {
     const link = `${origin}/download/${listing.infoHash}.torrent`;
-    const attributes = {
-      category: listing.category,
-      size: listing.sizeBytes,
-      seeders: 1,
-      peers: 1,
-      infohash: listing.infoHash,
-    };
+    const seeders = listing.seeders ?? 1;
+    const attributes = [
+      ...categoriesOf(listing).map((id) => ['category', id] as const),
+      ['size', listing.sizeBytes],
+      ['seeders', seeders],
+      ['peers', seeders],
+      ['infohash', listing.infoHash],
+    ] as const;
     return [
       '<item>',
       `<title>${escape(listing.name)}</title>`,
@@ -73,9 +99,9 @@ export function feed(listings: readonly Listing[], origin: string): string {
       `<link>${link}</link>`,
       `<pubDate>${new Date().toUTCString()}</pubDate>`,
       `<size>${String(listing.sizeBytes)}</size>`,
-      `<category>${String(listing.category)}</category>`,
+      ...categoriesOf(listing).map((id) => `<category>${String(id)}</category>`),
       `<enclosure url="${link}" length="${String(listing.file.length)}" type="application/x-bittorrent" />`,
-      ...Object.entries(attributes).map(
+      ...attributes.map(
         ([name, value]) => `<torznab:attr name="${name}" value="${String(value)}" />`,
       ),
       '</item>',
@@ -90,7 +116,10 @@ export function feed(listings: readonly Listing[], origin: string): string {
 }
 
 /** Starts the indexer on this computer only. Its Torznab address is the returned url. */
-export async function startIndexer(listings: readonly Listing[], port = 0): Promise<Running> {
+export async function startIndexer(
+  listings: readonly Listing[],
+  { port = 0, categories = [] }: IndexerOptions = {},
+): Promise<Running> {
   let origin = '';
   const send = (
     response: ServerResponse,
@@ -110,13 +139,20 @@ export async function startIndexer(listings: readonly Listing[], port = 0): Prom
       else send(response, 404, 'text/plain', 'No such torrent');
       return;
     }
+    const details = /^\/details\/([0-9a-f]{40})$/.exec(url.pathname);
+    if (details) {
+      const page = listings.find(({ infoHash }) => infoHash === details[1])?.details;
+      if (page) send(response, 200, 'text/html; charset=utf-8', page);
+      else send(response, 404, 'text/plain', 'No details page');
+      return;
+    }
     if (url.pathname !== '/api') {
       send(response, 404, 'text/plain', 'Not found');
       return;
     }
     const kind = url.searchParams.get('t');
     if (kind === 'caps') {
-      send(response, 200, 'application/xml', caps);
+      send(response, 200, 'application/xml', caps(categories));
     } else if (kind === 'search' || kind === 'movie' || kind === 'tvsearch') {
       const found = listings.filter((listing) => matches(listing, url.searchParams));
       send(response, 200, 'application/rss+xml', feed(found, origin));

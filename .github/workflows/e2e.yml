@@ -1,5 +1,6 @@
-# The phase 1 gate, end to end: the built server, two qBittorrents, a fake indexer and tracker,
-# and the web UI at phone size. See e2e/compose.yaml.
+# The phase 1 and phase 2 gates, end to end: the built server, two qBittorrents, a fake indexer
+# and tracker, and the web UI at phone size. See e2e/compose.yaml. Phase 2 runs on a stack of its
+# own, with the AI stage played by a fake OpenAI-compatible model inside the test process.
 name: End to end
 
 # Run by hand from the Actions tab for now. It has never run on GitHub yet, and the account's
@@ -15,10 +16,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  phase1:
-    name: phase 1 (find, grab, import, play)
+  stack:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: phase 1 (find, grab, import, play)
+            phase: phase1
+            script: test:stack
+            timeout: 10
+          - name: phase 2 (anime lands in the right dub)
+            phase: phase2
+            script: test:phase2
+            timeout: 15
     env:
       COMPOSE_FILE: e2e/compose.yaml
       # The newest version the qbittorrent job in ci.yml tests.
@@ -46,17 +59,18 @@ jobs:
       - run: command -v ffmpeg || sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm --filter "@arrhub/server..." --filter "@arrhub/web..." build
       - run: pnpm --filter @arrhub/e2e test
-      - run: pnpm --filter @arrhub/e2e test:stack
+      - run: pnpm --filter @arrhub/e2e ${{ matrix.script }}
       - if: failure()
         run: docker compose logs
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-phase1
+          name: e2e-${{ matrix.phase }}
           path: |
             ${{ runner.temp }}/arrhub-e2e/server.log
             ${{ runner.temp }}/arrhub-e2e/data/logs/
             e2e/node_modules/.playwright/
+            e2e/node_modules/.playwright-phase2/
           if-no-files-found: ignore
       - if: always()
         run: docker compose down -v

@@ -1,18 +1,51 @@
-// Playwright's global setup: builds the stack around the two qBittorrents from compose.yaml, and
-// returns the teardown. See compose.yaml for how to run it.
+// Playwright's global setup for phase 1, and the stack every phase builds around the two
+// qBittorrents from compose.yaml. See compose.yaml for how to run it.
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { MediaType } from '@arrhub/contracts';
 import { mediaFolders, shareContext, stack } from './context.js';
 import { startIndexer } from './indexer.js';
+import type { SiteCategory } from './indexer.js';
 import { WebUi } from './qbittorrent.js';
 import { fileNameOf, testReleases } from './releases.js';
 import { seedDatabase } from './seed.js';
 import { makeTorrent } from './torrent.js';
 import { startTracker } from './tracker.js';
-import { makeVideo } from './video.js';
+import { makeVideo, videoKey } from './video.js';
+import type { VideoTracks } from './video.js';
+
+/** One release the stack lists at the fake indexer and shares from the seeder. */
+export interface StackRelease {
+  mediaType: MediaType;
+  /** The release name, and the name of its one file without `.mkv`. */
+  releaseName: string;
+  /** The Torznab category it is listed in. */
+  category: number;
+  /** More categories it is listed in, such as a site's own. */
+  extraCategories?: readonly number[];
+  /** The size the indexer gives, so the quality profile's size limits pass. */
+  listedBytes: number;
+  /** The seeders the indexer claims. 1 by default. There is only ever the one seeder. */
+  seeders?: number;
+  /** Its details page at the indexer, as HTML. */
+  details?: string;
+  /** The tracks of its video. English audio alone by default. */
+  tracks?: VideoTracks;
+}
+
+/** What a phase puts in the stack. */
+export interface StackPlan<Seeded> {
+  releases: readonly StackRelease[];
+  /** The indexer's own categories, beside the standard ones. */
+  categories?: readonly SiteCategory[];
+  /** Puts the test titles straight into the new database, before the server first opens it. */
+  seed: (databasePath: string) => Seeded;
+  /** Hands the tests what they need, through the environment. */
+  share: (seeded: Seeded, paths: { dir: string; mediaDir: string }) => void;
+}
 
 const repo = resolve(import.meta.dirname, '../..');
 
@@ -66,7 +99,8 @@ const serverEnv = (dir: string, mediaDir: string): NodeJS.ProcessEnv => {
   };
 };
 
-export default async function globalSetup(): Promise<() => Promise<void>> {
+/** Builds the stack, and returns its teardown. */
+export async function setUpStack<Seeded>(plan: StackPlan<Seeded>): Promise<() => Promise<void>> {
   const dir = process.env.E2E_DIR;
   if (!dir) throw new Error('Set E2E_DIR to the folder compose.yaml mounts. See e2e/compose.yaml.');
   const serverEntry = required('The built server', join(repo, 'apps/server/dist/index.js'));
@@ -82,19 +116,31 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   for (const name of Object.values(mediaFolders))
     mkdirSync(join(mediaDir, name), { recursive: true });
 
-  // One video, under each release's name, with a torrent for each.
-  const video = join(dir, 'video.mkv');
-  makeVideo(video);
+  // A video for each set of tracks, under each release's name, with a torrent for each.
+  const videos = new Map<string, string>();
+  const videoFor = (tracks: VideoTracks | undefined) => {
+    const key = videoKey(tracks);
+    let path = videos.get(key);
+    if (!path) {
+      path = join(dir, `video-${key}.mkv`);
+      makeVideo(path, tracks);
+      videos.set(key, path);
+    }
+    return path;
+  };
   const announce = `http://${stack.gateway}:${String(stack.trackerPort)}/announce`;
-  const releases = Object.values(testReleases);
+  const { releases } = plan;
   const listings = releases.map((release) => {
     const path = join(seedDir, fileNameOf(release));
-    copyFileSync(video, path);
+    copyFileSync(videoFor(release.tracks), path);
     const torrent = makeTorrent(fileNameOf(release), readFileSync(path), announce);
     return {
       name: release.releaseName,
       category: release.category,
+      ...(release.extraCategories && { extraCategories: release.extraCategories }),
       sizeBytes: release.listedBytes,
+      ...(release.seeders !== undefined && { seeders: release.seeders }),
+      ...(release.details !== undefined && { details: release.details }),
       infoHash: torrent.infoHash,
       file: torrent.file,
     };
@@ -128,10 +174,12 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     for (const listing of listings) await seeder.addSeeding(listing.name, listing.file, '/seed');
     await seeder.waitForSeeding(listings.map(({ infoHash }) => infoHash));
 
-    const indexer = await startIndexer(listings);
+    const indexer = await startIndexer(listings, {
+      ...(plan.categories && { categories: plan.categories }),
+    });
     stops.push(indexer.close);
 
-    const titles = seedDatabase(join(dir, 'data', 'arrhub.db'), releases);
+    const seeded = plan.seed(join(dir, 'data', 'arrhub.db'));
     const logPath = join(dir, 'server.log');
     const output = openSync(logPath, 'w');
     const server = spawn(process.execPath, [serverEntry], {
@@ -171,7 +219,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       throw new Error(`The server has other indexers: ${JSON.stringify(indexers.items)}`);
     }
     await api('/api/settings', 'PATCH', {
-      mediaFolders: releases.map(({ mediaType }) => ({
+      mediaFolders: [...new Set(releases.map(({ mediaType }) => mediaType))].map((mediaType) => ({
         mediaType,
         path: join(mediaDir, mediaFolders[mediaType as keyof typeof mediaFolders]),
       })),
@@ -179,10 +227,22 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       pathMappings: [{ downloadClientPath: '/downloads', serverPath: downloadDir }],
     });
 
-    shareContext({ dir, mediaDir, titles });
+    plan.share(seeded, { dir, mediaDir });
     return teardown;
   } catch (error) {
     await teardown();
     throw error;
   }
+}
+
+/** Phase 1: a film, a series episode and an anime episode. */
+export default function globalSetup(): Promise<() => Promise<void>> {
+  const releases = Object.values(testReleases);
+  return setUpStack({
+    releases,
+    seed: (path) => seedDatabase(path, releases),
+    share: (titles, paths) => {
+      shareContext({ ...paths, titles });
+    },
+  });
 }

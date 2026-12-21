@@ -8,11 +8,17 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
-    "test:stack": "playwright test"
+    "test:stack": "playwright test",
+    "test:phase2": "playwright test --config phase2/playwright.config.ts"
   },
   "devDependencies": {
+    "@arrhub/ai": "workspace:*",
     "@arrhub/contracts": "workspace:*",
     "@arrhub/db": "workspace:*",
+    "@arrhub/indexers": "workspace:*",
+    "@arrhub/language": "workspace:*",
+    "@arrhub/parser": "workspace:*",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@playwright/test": "^1.66.1"
   }
 }
