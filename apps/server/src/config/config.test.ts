@@ -154,6 +154,18 @@ describe('loadConfig', () => {
     expect(message).not.toMatch(/ftp:|not an address|nope/);
   });
 
+  it('reads the MusicBrainz contact, and refuses one that would break the User-Agent', () => {
+    expect(loadConfig({ ARRHUB_DATA_DIR: folder }).musicbrainzContact).toBeUndefined();
+    const config = loadConfig({
+      ARRHUB_DATA_DIR: folder,
+      ARRHUB_MUSICBRAINZ_CONTACT: ' https://example.org/contact ',
+    });
+    expect(config.musicbrainzContact).toBe('https://example.org/contact');
+    const message = errorOf({ ARRHUB_DATA_DIR: folder, ARRHUB_MUSICBRAINZ_CONTACT: 'me (home)' });
+    expect(message).toContain('musicbrainzContact: use a URL or email address');
+    expect(message).not.toContain('me (home)');
+  });
+
   it('reads the MCP home networks from the environment and the file', () => {
     expect(loadConfig({ ARRHUB_DATA_DIR: folder }).mcpHomeNetworks).toBeUndefined();
     const fromEnv = loadConfig({
