@@ -6,6 +6,7 @@ import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { createImporter } from './importer.js';
+import type { LanguageCheckOptions } from './language-check.js';
 
 /** How often qBittorrent is asked how ArrHub's torrents are doing. */
 export const pollEveryMs = 5_000;
@@ -28,10 +29,13 @@ const sortValue = {
 };
 
 /** The download queue, the job that follows it, and the import of each finished download. */
-export const createQueueFeature = (deps: Partial<ImporterDeps> = {}): Feature =>
+export const createQueueFeature = (
+  deps: Partial<ImporterDeps> = {},
+  languageCheck: LanguageCheckOptions = {},
+): Feature =>
   defineFeature((context) => {
     const { route, jobs, database, app } = context;
-    const importer = createImporter(context, deps);
+    const importer = createImporter(context, deps, languageCheck);
     app.decorate('importer', importer);
     jobs.every(pollEveryMs, {
       name: 'importer.poll',

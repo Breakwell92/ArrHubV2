@@ -31,6 +31,13 @@ const ConfigSchema = z.strictObject({
   tmdbUrl: serviceUrl.optional(),
   tmdbImageUrl: serviceUrl.optional(),
   anilistUrl: serviceUrl.optional(),
+  /**
+   * The speech language check of imported files: an OpenAI-compatible transcription server, such as
+   * a Whisper model on another PC. Off unless given. Its key, if any, is `secrets.speech`.
+   */
+  speechUrl: serviceUrl.optional(),
+  /** The model the speech server is asked for. `whisper-1` unless given. */
+  speechModel: z.string().min(1).optional(),
   /** Adds the public indexers on the first start. */
   defaultIndexers: z.boolean().default(true),
   /** Where MCP may be used from while it is limited to the home network. Loopback, LANs and Tailscale unless given. */
@@ -80,6 +87,8 @@ const readEnv = (env: NodeJS.ProcessEnv): Values => {
     tmdbUrl: env.ARRHUB_TMDB_URL,
     tmdbImageUrl: env.ARRHUB_TMDB_IMAGE_URL,
     anilistUrl: env.ARRHUB_ANILIST_URL,
+    speechUrl: env.ARRHUB_SPEECH_URL,
+    speechModel: env.ARRHUB_SPEECH_MODEL,
     defaultIndexers: booleanOf(env.ARRHUB_DEFAULT_INDEXERS),
     mcpHomeNetworks: env.ARRHUB_MCP_HOME_NETWORKS
       ? env.ARRHUB_MCP_HOME_NETWORKS.split(',').map((network) => network.trim())
