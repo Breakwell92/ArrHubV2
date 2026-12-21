@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDownIcon } from '@lucide/vue';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import VerdictBadge from '@/features/language-verdict/VerdictBadge.vue';
 import { toneText } from './format';
 import ProgressBar from './ProgressBar.vue';
 import QueueDetails from './QueueDetails.vue';
@@ -46,6 +47,12 @@ const emit = defineEmits<{ action: [action: QueueAction] }>();
           <span
             class="flex items-center gap-3 text-xs text-muted-foreground tabular-nums md:w-104 md:shrink-0"
           >
+            <VerdictBadge
+              v-if="row.verdict"
+              :verdict="row.verdict"
+              :match="row.languageMatch"
+              compact
+            />
             <ProgressBar
               class="flex-1"
               :progress="row.item.progress"
