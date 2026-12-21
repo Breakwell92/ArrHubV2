@@ -3,7 +3,13 @@ import type {
   CallOptions,
   DiscoverRow,
   MediaType,
+  MetadataAlbum,
+  MetadataAlbumEdition,
+  MetadataAlbumEditionDetails,
+  MetadataAlbumsFilter,
+  MetadataArtist,
   MetadataChildren,
+  MetadataMusicDescriber,
   MetadataProvider,
   MetadataRef,
   MetadataTitle,
@@ -18,12 +24,6 @@ import {
   posterOf,
   releaseDetailsOf,
   releaseOf,
-} from './map.js';
-import type {
-  MusicBrainzAlbum,
-  MusicBrainzArtist,
-  MusicBrainzRelease,
-  MusicBrainzReleaseDetails,
 } from './map.js';
 import {
   ArtistSchema,
@@ -52,18 +52,6 @@ const searchLimit = 25;
 const pageSize = 100;
 /** At most 1,000 editions or albums, ten requests at a second each. */
 const maxPages = 10;
-
-export type AlbumType = 'album' | 'ep' | 'single' | 'broadcast' | 'other';
-
-export interface ArtistAlbumsFilter {
-  /** Album and EP unless given. */
-  types?: readonly AlbumType[];
-  /**
-   * Also compilations, live albums, remixes, soundtracks, demos and the like. Off unless given,
-   * as an artist can have hundreds of bootleg live albums.
-   */
-  includeSecondary?: boolean;
-}
 
 export type MusicBrainzOptions = MusicBrainzClientOptions;
 
@@ -96,7 +84,7 @@ const searchText = (text: string) =>
  * Music from MusicBrainz: albums (release groups), their editions (releases) and track lists, and
  * artists. Cover art comes from the Cover Art Archive. It needs no key.
  */
-export class MusicBrainzMetadataProvider implements MetadataProvider {
+export class MusicBrainzMetadataProvider implements MetadataProvider, MetadataMusicDescriber {
   readonly id = 'musicbrainz';
   readonly #client: MusicBrainzClient;
 
@@ -115,11 +103,7 @@ export class MusicBrainzMetadataProvider implements MetadataProvider {
   }
 
   /** Albums, singles and EPs with their artists, best match first. A year puts that year's first. */
-  async searchAlbums(
-    text: string,
-    year?: number,
-    options?: CallOptions,
-  ): Promise<MusicBrainzAlbum[]> {
+  async searchAlbums(text: string, year?: number, options?: CallOptions): Promise<MetadataAlbum[]> {
     const words = text.trim();
     if (words === '') return [];
     const answer = await this.#client.get(
@@ -139,7 +123,7 @@ export class MusicBrainzMetadataProvider implements MetadataProvider {
   }
 
   /** Artists, best match first. */
-  async searchArtists(text: string, options?: CallOptions): Promise<MusicBrainzArtist[]> {
+  async searchArtists(text: string, options?: CallOptions): Promise<MetadataArtist[]> {
     const words = text.trim();
     if (words === '') return [];
     const answer = await this.#client.get(
@@ -160,7 +144,7 @@ export class MusicBrainzMetadataProvider implements MetadataProvider {
   }
 
   /** An album by its release group id, with its artist, and its cover when the archive answers. */
-  async album(id: string, options?: CallOptions): Promise<MusicBrainzAlbum | undefined> {
+  async album(id: string, options?: CallOptions): Promise<MetadataAlbum | undefined> {
     if (!isMbid(id)) return undefined;
     const group = await unlessMissing(
       this.#client.get(
@@ -192,7 +176,7 @@ export class MusicBrainzMetadataProvider implements MetadataProvider {
   }
 
   /** An artist by id. */
-  async artist(id: string, options?: CallOptions): Promise<MusicBrainzArtist | undefined> {
+  async artist(id: string, options?: CallOptions): Promise<MetadataArtist | undefined> {
     if (!isMbid(id)) return undefined;
     const answer = await unlessMissing(
       this.#client.get(`artist/${id}`, {}, ArtistSchema, cacheTtl.lookup, options),
@@ -200,12 +184,15 @@ export class MusicBrainzMetadataProvider implements MetadataProvider {
     return answer ? artistOf(answer) : undefined;
   }
 
-  /** An artist's albums, oldest first. Studio albums and EPs unless the filter says otherwise. */
+  /**
+   * An artist's albums, oldest first. Studio albums and EPs unless the filter says otherwise, as an
+   * artist can have hundreds of bootleg live albums.
+   */
   async artistAlbums(
     id: string,
-    filter: ArtistAlbumsFilter = {},
+    filter: MetadataAlbumsFilter = {},
     options?: CallOptions,
-  ): Promise<MusicBrainzAlbum[]> {
+  ): Promise<MetadataAlbum[]> {
     if (!isMbid(id)) return [];
     const types = filter.types?.length ? filter.types : ['album', 'ep'];
     const groups = await this.#pages(options, async (offset) => {
@@ -229,7 +216,7 @@ export class MusicBrainzMetadataProvider implements MetadataProvider {
   }
 
   /** An album's editions, by its release group id. Empty when there is no such album. */
-  async releases(id: string, options?: CallOptions): Promise<MusicBrainzRelease[]> {
+  async releases(id: string, options?: CallOptions): Promise<MetadataAlbumEdition[]> {
     if (!isMbid(id)) return [];
     const releases = await this.#pages(options, async (offset) => {
       const answer = await this.#client.get(
@@ -245,7 +232,10 @@ export class MusicBrainzMetadataProvider implements MetadataProvider {
   }
 
   /** One edition with its track list, by its release id. */
-  async release(id: string, options?: CallOptions): Promise<MusicBrainzReleaseDetails | undefined> {
+  async release(
+    id: string,
+    options?: CallOptions,
+  ): Promise<MetadataAlbumEditionDetails | undefined> {
     if (!isMbid(id)) return undefined;
     const answer = await unlessMissing(
       this.#client.get(

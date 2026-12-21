@@ -9,7 +9,9 @@ import {
 } from '../domain/index.js';
 import {
   canDescribeGames,
+  canDescribeMusic,
   IndexerResultSchema,
+  MetadataAlbumSchema,
   MetadataGameSchema,
   MetadataTitleSchema,
   PluginError,
@@ -165,6 +167,76 @@ describe('FakeMetadataProvider for games', () => {
     expect(await provider.game(ref)).toEqual({ title, platforms: [], releaseDates: [] });
     expect(await provider.game({ ...ref, mediaType: 'film' })).toBeUndefined();
     expect(await provider.game({ ...ref, id: '1' })).toBeUndefined();
+  });
+});
+
+describe('FakeMetadataProvider for music', () => {
+  const radiohead = 'a74b1b7f-71a5-4011-9441-d0b5e4122711';
+  const album = (
+    title: string,
+    year: number,
+    primaryType = 'Album',
+    secondaryTypes: string[] = [],
+  ) => ({
+    title: MetadataTitleSchema.parse({
+      mediaType: 'music',
+      title,
+      year,
+      alternativeTitles: [],
+      externalIds: { musicbrainz: `00000000-0000-4000-8000-00000000${String(year)}` },
+    }),
+    album: { artist: 'Radiohead', artistIds: [radiohead], primaryType, secondaryTypes },
+  });
+  const edition = {
+    id: '1834eae1-741b-3c03-9ca5-0df3decb43ea',
+    title: 'OK Computer',
+    status: 'Official',
+    formats: ['CD'],
+    discCount: 1,
+    trackCount: 1,
+    artist: 'Radiohead',
+    artistIds: [radiohead],
+    tracks: [{ discNumber: 1, trackNumber: 1, title: 'Airbag', lengthSeconds: 284 }],
+  };
+  const provider = new FakeMetadataProvider({
+    id: 'musicbrainz',
+    artists: [{ id: radiohead, name: 'Radiohead', country: 'GB' }],
+    entries: [
+      { ...album('OK Computer', 1997), editions: [edition] },
+      album('Kid A', 2000),
+      album('I Might Be Wrong', 2001, 'Album', ['Live']),
+      album('Creep', 1992, 'Single'),
+    ],
+  });
+
+  it('describes music, with artists and albums', async () => {
+    expect(canDescribeMusic(provider)).toBe(true);
+    expect(await provider.searchArtists('radio')).toEqual([
+      { id: radiohead, name: 'Radiohead', country: 'GB' },
+    ]);
+    expect(await provider.artist('missing')).toBeUndefined();
+    const found = await provider.searchAlbums('k', 2000);
+    expect(found.map(({ title }) => title.title)).toEqual(['Kid A', 'OK Computer']);
+    for (const one of found) expect(MetadataAlbumSchema.parse(one)).toEqual(one);
+  });
+
+  it('lists an artist’s studio albums unless asked for more', async () => {
+    const studio = await provider.artistAlbums(radiohead);
+    expect(studio.map(({ title }) => title.title)).toEqual(['OK Computer', 'Kid A']);
+    const all = await provider.artistAlbums(radiohead, {
+      types: ['album', 'single'],
+      includeSecondary: true,
+    });
+    expect(all.map(({ title }) => title.year)).toEqual([1992, 1997, 2000, 2001]);
+  });
+
+  it('gives editions without tracks, and one with them', async () => {
+    const id = '00000000-0000-4000-8000-000000001997';
+    const { tracks, artist, artistIds, ...summary } = edition;
+    expect(await provider.releases(id)).toEqual([summary]);
+    expect(await provider.release(edition.id)).toEqual({ ...summary, tracks, artist, artistIds });
+    expect(await provider.release('missing')).toBeUndefined();
+    expect(provider.calls).toContainEqual({ method: 'releases', args: [id] });
   });
 });
 

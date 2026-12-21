@@ -43,7 +43,9 @@ import { createMockChat } from './chat.js';
 import { createMockFeedback } from './feedback.js';
 import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
+import { createMockMusic } from './music.js';
 import { createMockPlex } from './plex.js';
+import { createMockGames } from './games.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
 import type { Simulation } from './simulation.js';
@@ -1114,6 +1116,8 @@ export const createRouteHandlers = (
     backup: createMockBackups(),
     plex: createMockPlex(),
     feedback: createMockFeedback(),
+    games: createMockGames({ detail, indexers: () => state.indexers }),
+    music: createMockMusic(),
     libraryImport: createMockLibraryImport(),
   };
 };

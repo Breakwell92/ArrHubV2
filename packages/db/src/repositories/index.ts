@@ -4,9 +4,11 @@ import { AttentionRepository } from './attention.js';
 import { CacheRepository } from './cache.js';
 import { BlocklistRepository, DownloadItemRepository, GrabRepository } from './downloads.js';
 import { EpisodeRepository, SeasonRepository } from './episodes.js';
+import { GameCategoryPlatformRepository, GamePlatformRepository } from './games.js';
 import { ImportRepository } from './imports.js';
 import { IndexerRepository } from './indexers.js';
 import { HistoryRepository, MediaFileRepository } from './library.js';
+import { MusicAlbumRepository, MusicArtistRepository, MusicTrackRepository } from './music.js';
 import { QualityProfileRepository } from './quality.js';
 import { ReleaseRepository } from './releases.js';
 import { ReputationRepository } from './reputation.js';
@@ -36,6 +38,11 @@ export const createRepositories = (context: Context) => ({
   reputation: new ReputationRepository(context),
   cache: new CacheRepository(context),
   devices: new DeviceRepository(context),
+  gamePlatforms: new GamePlatformRepository(context),
+  gameCategories: new GameCategoryPlatformRepository(context),
+  musicArtists: new MusicArtistRepository(context),
+  musicAlbums: new MusicAlbumRepository(context),
+  musicTracks: new MusicTrackRepository(context),
 });
 
 export type Repositories = ReturnType<typeof createRepositories>;

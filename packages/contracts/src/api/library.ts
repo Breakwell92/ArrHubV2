@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   EpisodeIdSchema,
   EpisodeSchema,
+  GamePlatformSchema,
   IsoDateSchema,
   LibrarySectionSchema,
   MediaFileSchema,
@@ -32,17 +33,36 @@ export const LibraryTitleSchema = TitleSchema.extend({
 });
 export type LibraryTitle = z.infer<typeof LibraryTitleSchema>;
 
-/** Films have no seasons or episodes. A file names the episodes it holds. */
+/** A platform a game is wanted on, and whether it has a file for it. */
+export const WantedGamePlatformSchema = z.strictObject({
+  platform: GamePlatformSchema,
+  monitored: z.boolean(),
+  status: TitleStatusSchema,
+});
+export type WantedGamePlatform = z.infer<typeof WantedGamePlatformSchema>;
+
+/**
+ * Films have no seasons or episodes. A file names the episodes it holds. `platforms` is only for
+ * games: each platform the game is wanted on.
+ */
 export const LibraryTitleDetailSchema = LibraryTitleSchema.extend({
   seasons: z.array(SeasonSchema),
   episodes: z.array(EpisodeSchema),
   files: z.array(MediaFileSchema),
+  platforms: z.array(WantedGamePlatformSchema).optional(),
 });
 export type LibraryTitleDetail = z.infer<typeof LibraryTitleDetailSchema>;
 
+/** Platforms, each once. */
+export const GamePlatformListSchema = z
+  .array(GamePlatformSchema)
+  .min(1)
+  .refine((platforms) => new Set(platforms).size === platforms.length, 'platforms must be unique');
+
 /**
  * Only what identifies the title is required. Left out: the default quality profile and first media
- * folder for its type, the default language preference, monitored, and no search.
+ * folder for its type, the default language preference, monitored, and no search. `platforms` is
+ * only for games: those it is wanted on. Left out, the one platform the game is on, if it is on one.
  */
 export const AddTitleSchema = TitleSchema.pick({
   mediaType: true,
@@ -53,6 +73,7 @@ export const AddTitleSchema = TitleSchema.pick({
 }).extend({
   monitored: z.boolean().optional(),
   searchNow: z.boolean().optional(),
+  platforms: GamePlatformListSchema.optional(),
 });
 
 /**

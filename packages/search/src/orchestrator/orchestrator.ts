@@ -32,7 +32,7 @@ import type {
 import { AttentionList, choiceKinds, releaseIdsOf } from '../attention/list.js';
 import type { EntryDetails, NewAttention } from '../attention/list.js';
 import { defaultMinSeeders } from '../filters/filters.js';
-import { defaultProfiles } from '../quality/defaults.js';
+import { defaultProfileName, defaultProfiles } from '../quality/defaults.js';
 import { evaluate, runtimeOf, toSearchRelease } from './evaluate.js';
 import type { EvaluateContext, Evaluation, Found } from './evaluate.js';
 import { toPickRelease } from './pick.js';
@@ -745,9 +745,12 @@ export class SearchOrchestrator {
   ): Release {
     const seasons = new Set(match.matches ? match.episodes.map(({ seasonId }) => seasonId) : []);
     const [seasonId] = seasons.size === 1 ? seasons : [];
+    // A game's release that names no platform is for the one searched for, as only that platform's
+    // categories were asked. The import files it under that platform.
+    const platform = match.matches && parsed.platform === undefined ? item.platform : undefined;
     return this.#deps.store.releases.record({
       ...result,
-      parsed,
+      parsed: platform === undefined ? parsed : { ...parsed, platform },
       ...(match.matches && { titleId: item.title.id }),
       ...(seasonId && { seasonId }),
     });
@@ -801,7 +804,8 @@ export class SearchOrchestrator {
     const own = title.qualityProfileId && qualityProfiles.get(title.qualityProfileId);
     if (own) return own;
     const builtIn = defaultProfiles(title.mediaType);
-    const fallback = builtIn.find(({ name }) => name.endsWith(' HD-1080p')) ?? builtIn[0];
+    const fallback =
+      builtIn.find(({ name }) => name === defaultProfileName(title.mediaType)) ?? builtIn[0];
     const stored = qualityProfiles.list().find(({ name }) => name === fallback?.name);
     return stored ?? fallback ?? { allowedQualities: [], sizeLimits: [] };
   }
@@ -816,7 +820,11 @@ export class SearchOrchestrator {
     const module =
       modules.get(title.mediaType) ??
       fail('unsupported', `Searching for ${title.mediaType} is not built yet`);
-    const item = this.#itemOf(title);
+    // A game's search is for the platform chosen, if one was.
+    const item = {
+      ...this.#itemOf(title),
+      ...(target.platform !== undefined && { platform: target.platform }),
+    };
     return { item, module, scope: this.#scopeOf(target, item) };
   }
 

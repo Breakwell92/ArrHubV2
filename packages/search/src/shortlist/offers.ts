@@ -4,7 +4,7 @@ import type { QualitySizeLimit, ShortlistEntry } from '@arrhub/contracts';
 import { checkRelease, formatGb } from '../filters/filters.js';
 import type { ShortlistRelease, ShortlistTitle } from '../filters/filters.js';
 import { defaultSizeLimit } from '../quality/defaults.js';
-import { qualities } from '../quality/qualities.js';
+import { videoQualities } from '../quality/qualities.js';
 import { scoreRelease } from '../score/score.js';
 import { byScore, toEntry, uniqueReleases } from './shortlist.js';
 import type { Scored, ShortlistOptions } from './shortlist.js';
@@ -25,8 +25,9 @@ const tierOfResolution = (resolution: number | undefined) => {
   return 1;
 };
 
+// Music has no tiers, so a profile of it is never offered a lower quality.
 const tiers = new Map(
-  qualities.map(({ name, resolution }) => [name, tierOfResolution(resolution)]),
+  videoQualities.map(({ name, resolution }) => [name, tierOfResolution(resolution)]),
 );
 
 export const qualityTier = (quality: string | undefined): number | undefined =>
@@ -72,7 +73,9 @@ const lowerQualityOffer = (
   if (below < 0) return undefined;
 
   // The profile widened by the tier below, worst to best, with Radarr's or Sonarr's size limits.
-  const added = qualities.filter(({ name }) => tiers.get(name) === below).map(({ name }) => name);
+  const added = videoQualities
+    .filter(({ name }) => tiers.get(name) === below)
+    .map(({ name }) => name);
   const limits = added.flatMap((quality): QualitySizeLimit[] => {
     const limit = defaultSizeLimit(runtime.mediaType, quality);
     return limit ? [limit] : [];

@@ -2,6 +2,10 @@ import { imageTypes } from './image-store.js';
 import type { ImageType, StoredImage } from './image-store.js';
 
 export const maxImageBytes = 10 * 1024 * 1024;
+/** The most redirects followed for one image, where any are allowed. */
+export const maxRedirects = 3;
+
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 
 /** Why an image could not be fetched. The message names no address. */
 export class DownloadError extends Error {
@@ -18,18 +22,36 @@ const looksLike = (type: ImageType, bytes: Buffer): boolean => {
   return bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP';
 };
 
-/** Fetches one image, refusing anything that isn't one, or is too big. */
+/**
+ * Fetches one image, refusing anything that isn't one, or is too big. Redirects are refused, as
+ * they could lead anywhere, unless `mayRedirectTo` allows where each one leads.
+ */
 export const downloadImage = async (
   url: URL,
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
+  mayRedirectTo?: (to: URL) => boolean,
 ): Promise<StoredImage> => {
-  // No redirects: they could lead anywhere.
-  const response = await fetcher(url, {
-    signal,
-    redirect: 'error',
-    headers: { accept: 'image/*' },
-  });
+  let address = url;
+  let response: Response;
+  for (let hops = 0; ; hops += 1) {
+    response = await fetcher(address, {
+      signal,
+      // Followed here, one at a time, so each address is checked first.
+      redirect: mayRedirectTo ? 'manual' : 'error',
+      headers: { accept: 'image/*' },
+    });
+    if (!mayRedirectTo || !redirectStatuses.has(response.status)) break;
+    await response.body?.cancel();
+    if (hops >= maxRedirects) throw new DownloadError('the image host redirected too many times');
+    const location = response.headers.get('location');
+    const next =
+      location && URL.canParse(location, address.href) ? new URL(location, address) : null;
+    if (!next || !mayRedirectTo(next)) {
+      throw new DownloadError('the image host redirected somewhere the server may not fetch');
+    }
+    address = next;
+  }
   if (!response.ok) {
     await response.body?.cancel();
     throw new DownloadError(`the image host answered with HTTP ${String(response.status)}`);

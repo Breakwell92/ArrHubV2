@@ -1002,6 +1002,225 @@
         }
       }
     },
+    "/api/library/{titleId}/platforms": {
+      "put": {
+        "operationId": "games.setPlatforms",
+        "tags": [
+          "games"
+        ],
+        "summary": "Set the platforms a game is wanted on",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "titleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TitleId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGamePlatforms"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTitleDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/games/categories": {
+      "get": {
+        "operationId": "games.categories",
+        "tags": [
+          "games"
+        ],
+        "summary": "List the game platforms, and each indexer's game categories with their platforms",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameCategoryMap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/games/categories/{indexerId}": {
+      "put": {
+        "operationId": "games.setCategories",
+        "tags": [
+          "games"
+        ],
+        "summary": "Change which platforms an indexer's game categories hold",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "indexerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IndexerId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGameCategories"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameCategoryIndexer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/calendar": {
       "get": {
         "operationId": "calendar.list",
@@ -8572,6 +8791,667 @@
           }
         }
       }
+    },
+    "/api/music/artists": {
+      "get": {
+        "operationId": "music.listArtists",
+        "tags": [
+          "music"
+        ],
+        "summary": "List the artists in the library, by sort name",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MusicArtistEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "music.addArtist",
+        "tags": [
+          "music"
+        ],
+        "summary": "Add an artist and their albums",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMusicArtist"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicArtistDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/lookup/artists": {
+      "get": {
+        "operationId": "music.lookupArtists",
+        "tags": [
+          "music"
+        ],
+        "summary": "Search MusicBrainz for artists to add",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MusicArtistLookup"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/artists/{artistId}": {
+      "get": {
+        "operationId": "music.getArtist",
+        "tags": [
+          "music"
+        ],
+        "summary": "Get an artist with their albums in the library",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MusicArtistId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicArtistDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "music.updateArtist",
+        "tags": [
+          "music"
+        ],
+        "summary": "Change an artist's monitoring, the albums added for them, or their quality profile",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MusicArtistId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMusicArtist"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicArtistDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "music.removeArtist",
+        "tags": [
+          "music"
+        ],
+        "summary": "Remove an artist and their albums from the library. Files stay on disk",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MusicArtistId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/artists/{artistId}/refresh": {
+      "post": {
+        "operationId": "music.refreshArtist",
+        "tags": [
+          "music"
+        ],
+        "summary": "Look for the artist's new albums now, and add them",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MusicArtistId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicArtistDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/albums/{titleId}": {
+      "get": {
+        "operationId": "music.getAlbum",
+        "tags": [
+          "music"
+        ],
+        "summary": "Get an album's artist, edition, and each track's disc, number and length",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "titleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TitleId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicAlbumDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8582,6 +9462,47 @@
       }
     },
     "schemas": {
+      "AddMusicArtist": {
+        "type": "object",
+        "properties": {
+          "musicbrainzId": {
+            "$ref": "#/components/schemas/MusicBrainzId"
+          },
+          "qualityProfileId": {
+            "$ref": "#/components/schemas/QualityProfileId"
+          },
+          "rootFolder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "albumTypes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumType"
+            }
+          },
+          "includeSecondary": {
+            "type": "boolean"
+          },
+          "monitorAlbums": {
+            "type": "string",
+            "enum": [
+              "all",
+              "future"
+            ]
+          },
+          "searchNow": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "musicbrainzId"
+        ],
+        "additionalProperties": false
+      },
       "AddTitle": {
         "type": "object",
         "properties": {
@@ -8606,6 +9527,9 @@
           },
           "searchNow": {
             "type": "boolean"
+          },
+          "platforms": {
+            "$ref": "#/components/schemas/GamePlatformList"
           }
         },
         "required": [
@@ -8718,6 +9642,12 @@
               "$ref": "#/components/schemas/MediaFile"
             }
           },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedGamePlatform"
+            }
+          },
           "warning": {
             "type": "string",
             "enum": [
@@ -8813,6 +9743,16 @@
         "enum": [
           "none",
           "frontier"
+        ]
+      },
+      "AlbumType": {
+        "type": "string",
+        "enum": [
+          "album",
+          "ep",
+          "single",
+          "broadcast",
+          "other"
         ]
       },
       "AnimeFormat": {
@@ -9304,6 +10244,22 @@
           "library_mismatch",
           "media_folder_missing",
           "hard_links_unavailable"
+        ]
+      },
+      "AudioFormat": {
+        "type": "string",
+        "enum": [
+          "flac",
+          "alac",
+          "ape",
+          "wavpack",
+          "wav",
+          "dsd",
+          "mp3",
+          "aac",
+          "opus",
+          "vorbis",
+          "wma"
         ]
       },
       "BackupInfo": {
@@ -11060,6 +12016,90 @@
         ],
         "additionalProperties": false
       },
+      "GameCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "defaultPlatforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GamePlatform"
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GamePlatform"
+            }
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "defaultPlatforms",
+          "platforms",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "GameCategoryIndexer": {
+        "type": "object",
+        "properties": {
+          "indexerId": {
+            "$ref": "#/components/schemas/IndexerId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameCategory"
+            }
+          },
+          "error": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          }
+        },
+        "required": [
+          "indexerId",
+          "name",
+          "categories"
+        ],
+        "additionalProperties": false
+      },
+      "GameCategoryMap": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GamePlatformInfo"
+            }
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameCategoryIndexer"
+            }
+          }
+        },
+        "required": [
+          "platforms",
+          "indexers"
+        ],
+        "additionalProperties": false
+      },
       "GamePlatform": {
         "type": "string",
         "enum": [
@@ -11091,6 +12131,61 @@
           "xbox_series",
           "dreamcast",
           "mega_drive",
+          "other"
+        ]
+      },
+      "GamePlatformInfo": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/GamePlatform"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "folder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "pc",
+              "nintendo",
+              "playstation",
+              "xbox",
+              "sega",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "platform",
+          "name",
+          "folder",
+          "family"
+        ],
+        "additionalProperties": false
+      },
+      "GamePlatformList": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GamePlatform"
+        }
+      },
+      "GameRegion": {
+        "type": "string",
+        "enum": [
+          "europe",
+          "north_america",
+          "australia",
+          "new_zealand",
+          "japan",
+          "china",
+          "asia",
+          "worldwide",
+          "korea",
+          "brazil",
           "other"
         ]
       },
@@ -12173,6 +13268,12 @@
             "items": {
               "$ref": "#/components/schemas/MediaFile"
             }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WantedGamePlatform"
+            }
           }
         },
         "required": [
@@ -12439,6 +13540,319 @@
         ],
         "additionalProperties": false
       },
+      "MusicAlbum": {
+        "type": "object",
+        "properties": {
+          "titleId": {
+            "$ref": "#/components/schemas/TitleId"
+          },
+          "artistId": {
+            "$ref": "#/components/schemas/MusicArtistId"
+          },
+          "artistCredit": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "artistMusicbrainzIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicBrainzId"
+            }
+          },
+          "primaryType": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "secondaryTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          },
+          "editionId": {
+            "$ref": "#/components/schemas/MusicBrainzId"
+          }
+        },
+        "required": [
+          "titleId",
+          "artistMusicbrainzIds",
+          "secondaryTypes"
+        ],
+        "additionalProperties": false
+      },
+      "MusicAlbumDetail": {
+        "type": "object",
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/MusicAlbum"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicTrack"
+            }
+          }
+        },
+        "required": [
+          "album",
+          "tracks"
+        ],
+        "additionalProperties": false
+      },
+      "MusicArtistDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/MusicArtistId"
+          },
+          "musicbrainzId": {
+            "$ref": "#/components/schemas/MusicBrainzId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "sortName": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "disambiguation": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "type": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "country": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "beginYear": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "endYear": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "albumTypes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumType"
+            }
+          },
+          "includeSecondary": {
+            "type": "boolean"
+          },
+          "qualityProfileId": {
+            "$ref": "#/components/schemas/QualityProfileId"
+          },
+          "rootFolder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryTitle"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "musicbrainzId",
+          "name",
+          "monitored",
+          "albumTypes",
+          "includeSecondary",
+          "createdAt",
+          "updatedAt",
+          "albums"
+        ],
+        "additionalProperties": false
+      },
+      "MusicArtistEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/MusicArtistId"
+          },
+          "musicbrainzId": {
+            "$ref": "#/components/schemas/MusicBrainzId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "sortName": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "disambiguation": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "type": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "country": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "beginYear": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "endYear": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "albumTypes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumType"
+            }
+          },
+          "includeSecondary": {
+            "type": "boolean"
+          },
+          "qualityProfileId": {
+            "$ref": "#/components/schemas/QualityProfileId"
+          },
+          "rootFolder": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "albumCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "downloadedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "musicbrainzId",
+          "name",
+          "monitored",
+          "albumTypes",
+          "includeSecondary",
+          "createdAt",
+          "updatedAt",
+          "albumCount",
+          "downloadedCount"
+        ],
+        "additionalProperties": false
+      },
+      "MusicArtistId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "MusicArtistLookup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "sortName": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "disambiguation": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "type": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "country": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "beginYear": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "endYear": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "artistId": {
+            "$ref": "#/components/schemas/MusicArtistId"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "MusicBrainzId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+      },
+      "MusicTrack": {
+        "type": "object",
+        "properties": {
+          "episodeId": {
+            "$ref": "#/components/schemas/EpisodeId"
+          },
+          "titleId": {
+            "$ref": "#/components/schemas/TitleId"
+          },
+          "discNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "trackNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "number": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "lengthSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "recordingId": {
+            "$ref": "#/components/schemas/MusicBrainzId"
+          },
+          "artistCredit": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          }
+        },
+        "required": [
+          "episodeId",
+          "titleId",
+          "discNumber",
+          "trackNumber"
+        ],
+        "additionalProperties": false
+      },
       "NonEmptyString": {
         "type": "string",
         "minLength": 1
@@ -12552,6 +13966,88 @@
         "required": [
           "addresses",
           "secret"
+        ],
+        "additionalProperties": false
+      },
+      "ParsedGameRelease": {
+        "type": "object",
+        "properties": {
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameRegion"
+            }
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "update": {
+            "type": "boolean"
+          },
+          "dlc": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "regions",
+          "update",
+          "dlc"
+        ],
+        "additionalProperties": false
+      },
+      "ParsedMusic": {
+        "type": "object",
+        "properties": {
+          "artist": {
+            "type": "string",
+            "minLength": 1
+          },
+          "discography": {
+            "type": "boolean"
+          },
+          "fromYear": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 9999
+          },
+          "toYear": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 9999
+          },
+          "format": {
+            "$ref": "#/components/schemas/AudioFormat"
+          },
+          "lossless": {
+            "type": "boolean"
+          },
+          "bitrateKbps": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "vbr": {
+            "type": "string",
+            "enum": [
+              "V0",
+              "V1",
+              "V2",
+              "other"
+            ]
+          },
+          "bitDepth": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sampleRateKhz": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "discography"
         ],
         "additionalProperties": false
       },
@@ -12670,6 +14166,12 @@
           },
           "platform": {
             "$ref": "#/components/schemas/GamePlatform"
+          },
+          "game": {
+            "$ref": "#/components/schemas/ParsedGameRelease"
+          },
+          "music": {
+            "$ref": "#/components/schemas/ParsedMusic"
           },
           "audioChannels": {
             "type": "integer",
@@ -12905,6 +14407,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "mediaType": {
+            "$ref": "#/components/schemas/MediaType"
           }
         },
         "required": [
@@ -13426,6 +14931,9 @@
           },
           "episodeId": {
             "$ref": "#/components/schemas/EpisodeId"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/GamePlatform"
           }
         },
         "required": [
@@ -13783,6 +15291,74 @@
         "type": "string",
         "format": "starts_with",
         "pattern": "^\\/api\\/.*"
+      },
+      "SetGameCategories": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "platforms": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GamePlatform"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "platforms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "additionalProperties": false
+      },
+      "SetGamePlatforms": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "platform": {
+                  "$ref": "#/components/schemas/GamePlatform"
+                },
+                "monitored": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "platform"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "platforms"
+        ],
+        "additionalProperties": false
       },
       "Settings": {
         "type": "object",
@@ -14515,6 +16091,35 @@
         },
         "additionalProperties": false
       },
+      "UpdateMusicArtist": {
+        "type": "object",
+        "properties": {
+          "monitored": {
+            "type": "boolean"
+          },
+          "albumTypes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumType"
+            }
+          },
+          "includeSecondary": {
+            "type": "boolean"
+          },
+          "qualityProfileId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityProfileId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdatePlex": {
         "type": "object",
         "properties": {
@@ -14741,6 +16346,26 @@
       "Url": {
         "type": "string",
         "format": "uri"
+      },
+      "WantedGamePlatform": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/GamePlatform"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TitleStatus"
+          }
+        },
+        "required": [
+          "platform",
+          "monitored",
+          "status"
+        ],
+        "additionalProperties": false
       }
     }
   }

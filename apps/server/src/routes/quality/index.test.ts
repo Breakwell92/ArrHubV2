@@ -50,7 +50,7 @@ describe('quality profiles', () => {
           expect.objectContaining({ name: 'Series Ultra-HD' }),
           expect.objectContaining({ name: 'Series SD' }),
         ],
-        total: 18,
+        total: 21,
       },
     });
   });
@@ -136,6 +136,7 @@ describe('GET /api/quality/qualities', () => {
     expect(status).toBe(200);
     const page = body as { items: { name: string }[]; total: number };
     expect(page.total).toBeGreaterThan(20);
-    expect(page.items.map(({ name }) => name)).toEqual(['Raw-HD', 'BR-DISK', 'Remux-2160p']);
+    // Music's qualities are ordered after video's.
+    expect(page.items.map(({ name }) => name)).toEqual(['FLAC 24bit', 'ALAC 24bit', 'DSD']);
   });
 });

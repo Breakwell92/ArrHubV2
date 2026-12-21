@@ -3,15 +3,16 @@ import { expect, it } from 'vitest';
 import { generalSettingsKey, readSettings } from '../settings/general.js';
 import { addDefaultProfiles } from './defaults.js';
 
-it("adds Radarr's and Sonarr's profiles to an empty server, once", () => {
+it("adds Radarr's and Sonarr's profiles, and music's, to an empty server, once", () => {
   const database = openMemoryDatabase();
   addDefaultProfiles(database);
   addDefaultProfiles(database);
   const names = database.qualityProfiles.list().map(({ name }) => name);
-  expect(names).toHaveLength(18);
+  expect(names).toHaveLength(21);
   expect(names).toContain('Films HD-1080p');
   expect(names).toContain('Series Ultra-HD');
   expect(names).toContain('Anime HD - 720p/1080p');
+  expect(names).toContain('Music Lossless');
 });
 
 it('leaves profiles that are already there alone', () => {
@@ -34,9 +35,10 @@ it('gives each built-in profile its media type', () => {
   expect(typeOf('Films HD-1080p')).toBe('film');
   expect(typeOf('Series SD')).toBe('series');
   expect(typeOf('Anime Ultra-HD')).toBe('anime');
+  expect(typeOf('Music Any')).toBe('music');
 });
 
-it('makes HD-1080p the default for each type without one, and keeps a saved one', () => {
+it('makes HD-1080p, or Any for music, the default for each type without one, and keeps a saved one', () => {
   const database = openMemoryDatabase();
   addDefaultProfiles(database);
   const idOf = (name: string) =>
@@ -45,6 +47,7 @@ it('makes HD-1080p the default for each type without one, and keeps a saved one'
     film: idOf('Films HD-1080p'),
     series: idOf('Series HD-1080p'),
     anime: idOf('Anime HD-1080p'),
+    music: idOf('Music Any'),
   });
 
   const uhd = idOf('Films Ultra-HD');
@@ -57,6 +60,7 @@ it('makes HD-1080p the default for each type without one, and keeps a saved one'
     film: uhd,
     series: idOf('Series HD-1080p'),
     anime: idOf('Anime HD-1080p'),
+    music: idOf('Music Any'),
   });
 });
 

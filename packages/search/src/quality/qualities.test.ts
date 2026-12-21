@@ -18,4 +18,15 @@ it('ranks WEB-DL and WEBRip of one resolution alike, as Radarr does', () => {
 it('knows the names the parser gives', () => {
   expect(isQuality('Remux-2160p')).toBe(true);
   expect(isQuality('Bluray-1080p Remux')).toBe(false);
+  expect(isQuality('FLAC 24bit')).toBe(true);
+});
+
+it('lists music after video, marked as music', () => {
+  const music = qualities.filter(({ mediaType }) => mediaType === 'music');
+  expect(music.map(({ name }) => name)).toContain('MP3-320');
+  const lastVideo = Math.max(
+    ...qualities.filter(({ mediaType }) => mediaType === undefined).map(({ order }) => order),
+  );
+  expect(Math.min(...music.map(({ order }) => order))).toBeGreaterThan(lastVideo);
+  expect(qualities.find(({ name }) => name === 'MP3-V0')).toMatchObject({ codec: 'mp3' });
 });

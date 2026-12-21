@@ -161,6 +161,17 @@ describe('supports', () => {
     expect(supports(games, { ...query, platform: 'ps2' })).toBe(false);
     expect(supports(games, film)).toBe(false);
   });
+
+  it('matches the categories a query names, whatever they are for', () => {
+    const games = {
+      categories: [{ id: 1, name: 'Switch', mediaTypes: ['game'], platforms: ['switch'] }],
+      filmIds: [],
+      episodeIds: [],
+    } satisfies IndexerCapabilities;
+    const query = { mediaType: 'game', kind: 'text', text: 'Zelda', platform: 'ps2' } as const;
+    expect(supports(games, { ...query, categories: [1] })).toBe(true);
+    expect(supports(games, { ...query, platform: 'switch', categories: [2] })).toBe(false);
+  });
 });
 
 describe('dedupe', () => {

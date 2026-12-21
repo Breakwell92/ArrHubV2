@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@arrhub/contracts": "workspace:*",
-    "@arrhub/language": "workspace:*"
+    "@arrhub/language": "workspace:*",
+    "@arrhub/parser": "workspace:*"
   }
 }

@@ -2,11 +2,17 @@ import type {
   CallOptions,
   DiscoverRequest,
   DiscoverRow,
+  MetadataAlbum,
+  MetadataAlbumEdition,
+  MetadataAlbumEditionDetails,
+  MetadataAlbumsFilter,
+  MetadataArtist,
   MetadataChildren,
   MetadataGame,
   MetadataGameDescriber,
   MetadataGamePlatform,
   MetadataGameRelease,
+  MetadataMusicDescriber,
   MetadataProvider,
   MetadataRef,
   MetadataSource,
@@ -21,23 +27,40 @@ export interface FakeMetadataEntry {
   platforms?: MetadataGamePlatform[];
   /** A game's release dates, which `game` gives as they are here. */
   releaseDates?: MetadataGameRelease[];
+  /** An album's artist credit and types, which the music methods give beside its title. */
+  album?: Omit<MetadataAlbum, 'title'>;
+  /** An album's editions with their track lists, for `releases` and `release`. */
+  editions?: MetadataAlbumEditionDetails[];
 }
 
+const onlyInDetails = new Set(['artist', 'artistIds', 'tracks']);
+
+type MusicMethod =
+  'searchArtists' | 'artist' | 'searchAlbums' | 'album' | 'artistAlbums' | 'releases' | 'release';
+
 export class FakeMetadataProvider
-  extends Fake<'search' | 'get' | 'getChildren' | 'discover' | 'game'>
-  implements MetadataProvider, MetadataGameDescriber
+  extends Fake<'search' | 'get' | 'getChildren' | 'discover' | 'game' | MusicMethod>
+  implements MetadataProvider, MetadataGameDescriber, MetadataMusicDescriber
 {
   readonly id: MetadataSource;
   entries: FakeMetadataEntry[];
   rows: DiscoverRow[];
+  /** Artists, for the music methods. */
+  artists: MetadataArtist[];
 
   constructor(
-    seed: { id?: MetadataSource; entries?: FakeMetadataEntry[]; rows?: DiscoverRow[] } = {},
+    seed: {
+      id?: MetadataSource;
+      entries?: FakeMetadataEntry[];
+      rows?: DiscoverRow[];
+      artists?: MetadataArtist[];
+    } = {},
   ) {
     super();
     this.id = seed.id ?? 'tmdb';
     this.entries = seed.entries ?? [];
     this.rows = seed.rows ?? [];
+    this.artists = seed.artists ?? [];
   }
 
   search(
@@ -91,6 +114,86 @@ export class FakeMetadataProvider
           }
         : undefined;
     });
+  }
+
+  /** Seeded artists whose name holds the text. */
+  searchArtists(text: string, options?: CallOptions): Promise<MetadataArtist[]> {
+    const words = text.trim().toLowerCase();
+    return this.respond('searchArtists', [text], options, () =>
+      words === '' ? [] : this.artists.filter(({ name }) => name.toLowerCase().includes(words)),
+    );
+  }
+
+  artist(id: string, options?: CallOptions): Promise<MetadataArtist | undefined> {
+    return this.respond('artist', [id], options, () =>
+      this.artists.find((artist) => artist.id === id),
+    );
+  }
+
+  /** Seeded albums whose title holds the text, that year's first. */
+  searchAlbums(text: string, year?: number, options?: CallOptions): Promise<MetadataAlbum[]> {
+    const words = text.trim().toLowerCase();
+    return this.respond('searchAlbums', [text, year], options, () => {
+      const found = this.#albums().filter(
+        ({ title }) => words !== '' && title.title.toLowerCase().includes(words),
+      );
+      return [
+        ...found.filter(({ title }) => title.year === year),
+        ...found.filter(({ title }) => title.year !== year),
+      ];
+    });
+  }
+
+  album(id: string, options?: CallOptions): Promise<MetadataAlbum | undefined> {
+    return this.respond('album', [id], options, () =>
+      this.#albums().find(({ title }) => title.externalIds[this.id] === id),
+    );
+  }
+
+  /** The artist's seeded albums of the types asked for, album and EP by default, oldest first. */
+  artistAlbums(
+    artistId: string,
+    filter: MetadataAlbumsFilter = {},
+    options?: CallOptions,
+  ): Promise<MetadataAlbum[]> {
+    const types: readonly string[] = filter.types?.length ? filter.types : ['album', 'ep'];
+    return this.respond('artistAlbums', [artistId, filter], options, () =>
+      this.#albums()
+        .filter(
+          (album) =>
+            album.artistIds.includes(artistId) &&
+            types.includes((album.primaryType ?? 'other').toLowerCase()) &&
+            (filter.includeSecondary === true || album.secondaryTypes.length === 0),
+        )
+        .sort((left, right) => (left.title.year ?? Infinity) - (right.title.year ?? Infinity)),
+    );
+  }
+
+  /** The album's seeded editions, without their tracks. */
+  releases(albumId: string, options?: CallOptions): Promise<MetadataAlbumEdition[]> {
+    return this.respond('releases', [albumId], options, () => {
+      const entry = this.entries.find(
+        ({ title }) => title.mediaType === 'music' && title.externalIds[this.id] === albumId,
+      );
+      return (entry?.editions ?? []).map(
+        (edition) =>
+          Object.fromEntries(
+            Object.entries(edition).filter(([key]) => !onlyInDetails.has(key)),
+          ) as MetadataAlbumEdition,
+      );
+    });
+  }
+
+  release(id: string, options?: CallOptions): Promise<MetadataAlbumEditionDetails | undefined> {
+    return this.respond('release', [id], options, () =>
+      this.entries.flatMap((entry) => entry.editions ?? []).find((edition) => edition.id === id),
+    );
+  }
+
+  #albums(): MetadataAlbum[] {
+    return this.entries.flatMap(({ title, album }) =>
+      title.mediaType === 'music' ? [{ artistIds: [], secondaryTypes: [], ...album, title }] : [],
+    );
   }
 
   #find(ref: MetadataRef): FakeMetadataEntry | undefined {

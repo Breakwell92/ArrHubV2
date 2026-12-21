@@ -285,6 +285,12 @@ importers:
       '@arrhub/media-film':
         specifier: workspace:*
         version: link:../../packages/media-film
+      '@arrhub/media-games':
+        specifier: workspace:*
+        version: link:../../packages/media-games
+      '@arrhub/media-music':
+        specifier: workspace:*
+        version: link:../../packages/media-music
       '@arrhub/media-series':
         specifier: workspace:*
         version: link:../../packages/media-series
@@ -605,6 +611,24 @@ importers:
         specifier: workspace:*
         version: link:../parser
 
+  packages/media-games:
+    dependencies:
+      '@arrhub/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
+
+  packages/media-music:
+    dependencies:
+      '@arrhub/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
+
   packages/media-series:
     dependencies:
       '@arrhub/contracts':
@@ -682,6 +706,9 @@ importers:
       '@arrhub/language':
         specifier: workspace:*
         version: link:../language
+      '@arrhub/parser':
+        specifier: workspace:*
+        version: link:../parser
 
 packages:
 

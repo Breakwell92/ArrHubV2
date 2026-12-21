@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   canDescribeGames,
+  canDescribeMusic,
+  MetadataAlbumEditionDetailsSchema,
+  MetadataAlbumSchema,
+  MetadataTrackSchema,
   MetadataGameReleaseSchema,
   MetadataGameSchema,
   MetadataTitleSchema,
@@ -80,5 +84,70 @@ describe('canDescribeGames', () => {
     expect(canDescribeGames({ game: () => Promise.resolve(undefined) })).toBe(true);
     expect(canDescribeGames({ get: () => Promise.resolve(undefined) })).toBe(false);
     expect(canDescribeGames(undefined)).toBe(false);
+  });
+});
+
+describe('MetadataAlbumSchema', () => {
+  const title = (mediaType: 'music' | 'film') =>
+    MetadataTitleSchema.parse({
+      mediaType,
+      title: 'OK Computer',
+      alternativeTitles: [],
+      externalIds: { musicbrainz: 'b1392450-e666-3926-a536-22c65f834433' },
+    });
+
+  it('is a music title with its artist credit', () => {
+    const album = {
+      title: title('music'),
+      artist: 'Radiohead',
+      artistIds: ['a74b1b7f-71a5-4011-9441-d0b5e4122711'],
+      primaryType: 'Album',
+      secondaryTypes: [],
+    };
+    expect(MetadataAlbumSchema.parse(album)).toEqual(album);
+  });
+
+  it('refuses a title of another media type', () => {
+    const film = { title: title('film'), artistIds: [], secondaryTypes: [] };
+    expect(MetadataAlbumSchema.safeParse(film).success).toBe(false);
+  });
+});
+
+describe('MetadataAlbumEditionDetailsSchema', () => {
+  it('has tracks with their length, number as printed and recording', () => {
+    const edition = {
+      id: '1834eae1-741b-3c03-9ca5-0df3decb43ea',
+      title: 'OK Computer',
+      status: 'Official',
+      date: '1997-05',
+      formats: ['12" Vinyl', '12" Vinyl'],
+      discCount: 2,
+      trackCount: 2,
+      artistIds: [],
+      tracks: [
+        { discNumber: 1, trackNumber: 1, title: 'Airbag', number: 'A1', lengthSeconds: 284 },
+        { discNumber: 2, trackNumber: 1, title: 'Karma Police', artist: 'Radiohead' },
+      ],
+    };
+    expect(MetadataAlbumEditionDetailsSchema.parse(edition)).toEqual(edition);
+    expect(MetadataAlbumEditionDetailsSchema.safeParse({ ...edition, date: '97' }).success).toBe(
+      false,
+    );
+  });
+
+  it('leaves the length optional on a plain track', () => {
+    const track = { discNumber: 1, trackNumber: 2, title: 'Paranoid Android' };
+    expect(MetadataTrackSchema.parse(track)).toEqual(track);
+    expect(MetadataTrackSchema.safeParse({ ...track, lengthSeconds: -1 }).success).toBe(false);
+  });
+});
+
+describe('canDescribeMusic', () => {
+  it('is true only with the music methods', () => {
+    const none = () => Promise.resolve(undefined);
+    expect(canDescribeMusic({ artistAlbums: none, release: none })).toBe(true);
+    expect(canDescribeMusic({ artistAlbums: none })).toBe(false);
+    expect(canDescribeMusic({ game: none })).toBe(false);
+    expect(canDescribeMusic(null)).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ import { chatRoutes } from './chat.js';
 import { eventRoutes } from './events.js';
 import { healthRoutes } from './health.js';
 import { copyRoutes, fileRoutes } from './files.js';
+import { gameRoutes } from './games.js';
 import { indexerRoutes } from './indexers.js';
 import { languageRoutes } from './language.js';
 import { calendarRoutes, libraryRoutes } from './library.js';
@@ -13,6 +14,7 @@ import { libraryImportRoutes } from './library-import.js';
 import { metadataRoutes } from './metadata.js';
 import { migrateRoutes } from './migrate.js';
 import { feedbackRoutes } from './feedback.js';
+import { musicRoutes } from './music.js';
 import { plexRoutes } from './plex.js';
 import { deviceRoutes, pairingRoutes } from './pairing.js';
 import { qualityRoutes } from './quality.js';
@@ -26,6 +28,7 @@ export const routes = {
   pairing: pairingRoutes,
   devices: deviceRoutes,
   library: libraryRoutes,
+  games: gameRoutes,
   calendar: calendarRoutes,
   metadata: metadataRoutes,
   discovery: discoveryRoutes,
@@ -52,5 +55,6 @@ export const routes = {
   backup: backupRoutes,
   plex: plexRoutes,
   feedback: feedbackRoutes,
+  music: musicRoutes,
 };
 export type Routes = typeof routes;

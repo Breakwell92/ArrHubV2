@@ -16,15 +16,19 @@ import { orchestratorOf } from '../search/orchestrator.js';
 import { readSettings } from '../settings/general.js';
 import { animeLibrary } from './anime/index.js';
 import { filmLibrary } from './film/index.js';
+import { gamesLibrary } from './games/index.js';
+import { musicLibrary } from './music/index.js';
 import { seriesLibrary } from './series/index.js';
 import { inside, invalid, libraryTitle } from './kind.js';
 import type { LibraryKind, LibraryKindFactory } from './kind.js';
 
-/** The media types the library serves. Series and anime add theirs here. */
+/** The media types the library serves. Each type adds its own here. */
 const kinds: Partial<Record<MediaType, LibraryKindFactory>> = {
   film: filmLibrary,
   series: seriesLibrary,
   anime: animeLibrary,
+  game: gamesLibrary,
+  music: musicLibrary,
 };
 
 // What the queue shows: everything on its way until it is imported.
@@ -77,7 +81,7 @@ export const createLibraryFeature = (
       });
     const served = new Map<MediaType, LibraryKind>();
     for (const [mediaType, factory] of Object.entries(kinds) as [MediaType, LibraryKindFactory][]) {
-      served.set(mediaType, factory(context));
+      served.set(mediaType, factory(context, { search: searchFor }));
     }
 
     const kindOf = (mediaType: MediaType) =>
