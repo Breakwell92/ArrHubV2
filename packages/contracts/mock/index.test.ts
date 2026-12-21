@@ -485,6 +485,16 @@ describe('the mock', () => {
     expect(added).toMatchObject({ item: { kind: 'failed_check' }, openCount: 12 });
   });
 
+  it('keeps the Plex token without sending it back, and tests it', async () => {
+    const saved = await client.plex.update({
+      body: { url: 'http://127.0.0.1:32400', token: 'a-plex-token' },
+    });
+    expect(saved).toEqual({ url: 'http://127.0.0.1:32400', hasToken: true });
+    const tested = await client.plex.test({ body: {} });
+    expect(tested.ok).toBe(true);
+    expect(tested.sections).toHaveLength(2);
+  });
+
   it('lists library folders no title holds, and adds them', async () => {
     const listed = await client.libraryImport.unmapped({ query: { mediaType: 'film' } });
     expect(listed.mediaFolder).toBe('/srv/media/Movies');
