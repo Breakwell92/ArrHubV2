@@ -6,6 +6,14 @@ import type {
   AiStatus,
   CallOptions,
 } from '@arrhub/contracts';
+import { streamChat } from '../chat/stream.js';
+import type {
+  ChatAnswer,
+  ChatCallOptions,
+  ChatMessage,
+  ChatModel,
+  ChatRequest,
+} from '../chat/types.js';
 import { ask, EndpointError, ping } from './endpoint.js';
 import type { AiEndpoint, OutputMode, Question } from './endpoint.js';
 import { readJson, toJsonSchema } from './schema.js';
@@ -41,7 +49,7 @@ const names: Record<AiSlot, string> = { local: 'the local model', frontier: 'the
  * anything stored from it): TMDB's terms forbid AI use. Build prompts from release names, indexer
  * data, file names, the user's own words and non-TMDB sources such as AniList. See `aiPrompt`.
  */
-export class HttpAiClient implements AiClient {
+export class HttpAiClient implements AiClient, ChatModel {
   readonly #settings: AiClientSettings;
   readonly #localPauseMs: number;
   readonly #now: () => number;
@@ -143,6 +151,86 @@ export class HttpAiClient implements AiClient {
     }
   }
 
+  /**
+   * One streamed answer of a chat, with tools, from the local model and then the fallback. A
+   * model that fails before any of its answer was shown makes way for the next; one that fails
+   * part way through ends the answer (`cutOff`), as what was shown can't be taken back. The
+   * timeout counts from the last bytes that came, so a long answer isn't cut off.
+   *
+   * Everything sent is scrubbed, as in `complete`, and the same rule holds: no TMDB data.
+   */
+  async chat(request: ChatRequest, options: ChatCallOptions = {}): Promise<ChatAnswer> {
+    const { signal: caller, onText } = options;
+    caller?.throwIfAborted();
+    const endpoints = this.#endpoints();
+    if (endpoints.length === 0)
+      return { reachable: false, reason: 'No AI is set up', cutOff: false };
+    const secrets = this.#secrets();
+    const scrubbed: ChatRequest = {
+      system: scrubText(request.system, secrets),
+      messages: request.messages.map((message) => scrubMessage(message, secrets)),
+      tools: request.tools,
+    };
+    const timeoutMs = this.#settings.timeoutSeconds * 1000;
+    const reasons: string[] = [];
+    for (const [slot, endpoint] of endpoints) {
+      if (slot === 'local' && this.#now() < this.#localDownUntil) {
+        reasons.push(`${names.local} gave no answer a moment ago`);
+        continue;
+      }
+      const idle = new AbortController();
+      let timer: NodeJS.Timeout | undefined;
+      const restart = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          idle.abort(new Error('timed out'));
+        }, timeoutMs);
+      };
+      restart();
+      const signal = caller ? AbortSignal.any([caller, idle.signal]) : idle.signal;
+      // An object, as the callback below changes it.
+      const progress = { shown: false };
+      try {
+        const turn = await streamChat(endpoint, scrubbed, {
+          signal,
+          onBytes: restart,
+          onText: (text) => {
+            progress.shown = true;
+            onText?.(text);
+          },
+        });
+        if (slot === 'local') this.#localDownUntil = 0;
+        return { reachable: true, endpoint: slot, model: endpoint.model, turn };
+      } catch (error) {
+        if (caller?.aborted) throw caller.reason;
+        let reason: string;
+        let down: boolean;
+        if (idle.signal.aborted) {
+          reason = `no answer within ${seconds(timeoutMs)}`;
+          down = true;
+        } else if (error instanceof EndpointError) {
+          reason = error.message;
+          down = error.kind === 'down';
+        } else {
+          throw error;
+        }
+        if (slot === 'local' && down && !progress.shown)
+          this.#localDownUntil = this.#now() + this.#localPauseMs;
+        if (progress.shown) {
+          return {
+            reachable: false,
+            reason: capitalise(`${names[slot]}: ${reason}`),
+            cutOff: true,
+          };
+        }
+        reasons.push(`${names[slot]}: ${reason}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return { reachable: false, reason: capitalise(reasons.join('; ')), cutOff: false };
+  }
+
   async getStatus(options: CallOptions = {}): Promise<AiStatus> {
     options.signal?.throwIfAborted();
     const reasons: string[] = [];
@@ -173,6 +261,18 @@ export class HttpAiClient implements AiClient {
     }
   }
 }
+
+/** Scrubs what a person or a tool wrote. The model's own blocks for Anthropic go back as they came. */
+const scrubMessage = (message: ChatMessage, secrets: readonly string[]): ChatMessage => {
+  switch (message.role) {
+    case 'user':
+      return { ...message, text: scrubText(message.text, secrets) };
+    case 'tool':
+      return { ...message, content: scrubText(message.content, secrets) };
+    case 'assistant':
+      return message;
+  }
+};
 
 const seconds = (ms: number) => `${String(Math.round(ms / 100) / 10)} s`;
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

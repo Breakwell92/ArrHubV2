@@ -1,6 +1,7 @@
 import { aiRoutes } from './ai.js';
 import { attentionRoutes } from './attention.js';
 import { discoveryRoutes } from './discovery.js';
+import { chatRoutes } from './chat.js';
 import { eventRoutes } from './events.js';
 import { fileRoutes } from './files.js';
 import { indexerRoutes } from './indexers.js';
@@ -32,6 +33,7 @@ export const routes = {
   quality: qualityRoutes,
   language: languageRoutes,
   ai: aiRoutes,
+  chat: chatRoutes,
   files: fileRoutes,
   settings: settingsRoutes,
   system: systemRoutes,

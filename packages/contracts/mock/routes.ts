@@ -29,6 +29,7 @@ import {
 import { HttpResponse } from 'msw';
 import type { z } from 'zod';
 import { mockArrPreview, mockArrResult } from './arr-import.js';
+import { createMockChat } from './chat.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
 import type { Simulation } from './simulation.js';
@@ -191,6 +192,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
     lastFinishedAt: new Date(Date.now() - 3_600_000).toISOString(),
   });
   let mcpTokens = 0;
+  const chat = createMockChat(state);
   const detail = (titleId: string): LibraryTitleDetail => {
     const title = find(state.titles, titleId);
     return { ...title, status: statusOf(title) };
@@ -729,6 +731,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         return { token: `mock-mcp-token-${String(mcpTokens)}` };
       },
     },
+    chat,
     files: {
       info: ({ params }) => {
         const { verdict, quality = '' } = findFile(params.fileId);

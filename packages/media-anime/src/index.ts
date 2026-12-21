@@ -17,3 +17,28 @@ export type { AnimeEpisodes, AnimeNumbering } from './library.js';
 export { animeNumbers, matchAnimeRelease, selectAnimeFiles } from './match.js';
 export { defaultAnimeNaming } from './naming.js';
 export { buildAnimeQueries } from './queries.js';
+export {
+  AnimeMapping,
+  AnimeMappingStore,
+  MappingListError,
+  animeListsUrl,
+  fribbListUrl,
+  fromAbsolute,
+  fromTvdb,
+  mappingFileName,
+  parseAnimeList,
+  parseFribbList,
+  placeEpisodes,
+  toTvdb,
+} from './mapping/index.js';
+export type {
+  AnimeListEntry,
+  AnimeMappingSource,
+  AnimeMappingStoreOptions,
+  AniListLink,
+  EpisodeMapping,
+  MappedAnime,
+  PlacedEpisode,
+  TvdbEpisode,
+  TvdbNumber,
+} from './mapping/index.js';

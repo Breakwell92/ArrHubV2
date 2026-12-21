@@ -8,6 +8,8 @@ import type {
 } from '@arrhub/contracts';
 import { findReleaseEpisodes, matchSeriesTitle, selectEpisodeFiles } from '@arrhub/media-series';
 import { animeReleaseParser } from '@arrhub/parser';
+import { placeEpisodes } from './mapping/mapping.js';
+import type { AnimeMapping, MappedAnime } from './mapping/mapping.js';
 
 type Numbers = Pick<
   ParsedRelease,
@@ -15,37 +17,49 @@ type Numbers = Pick<
 >;
 
 /**
- * A release's numbers as the series lookup reads them, for an anime stored with one season per
- * AniList entry and absolute numbers that carry on from its prequels:
+ * A release's numbers as the series lookup reads them, for an anime stored with its AniList entry's
+ * episodes at TVDB's seasons and numbers, and absolute numbers that carry on from its prequels:
  * - `S2 - 33` and `2nd Season - 05`: absolute numbers when they are known, else numbers within
- *   that season. A season the anime doesn't hold stays, so the lookup turns it down.
- * - `- 05` alone: an absolute number, else a number within the anime's only season. This is the
- *   simple AniList-to-TVDB offset; a full mapping comes in phase 2.
+ *   that season, else the entry's own numbers placed by the mapping. A season the anime doesn't
+ *   hold stays, so the lookup turns it down.
+ * - `- 05` alone: an absolute number, else a number within the anime's only season, else the
+ *   entry's own number placed by the mapping. Without the mapping that is the simple offset.
  * - no numbers: every episode for a complete batch, or the one episode of a film.
+ *
+ * `mapped` is the community mapping's place for the anime's AniList entry, when there is one.
  */
-export function animeNumbers<T extends Numbers>(release: T, episodes: readonly Episode[]): T {
+export function animeNumbers<T extends Numbers>(
+  release: T,
+  episodes: readonly Episode[],
+  mapped?: MappedAnime,
+): T {
   const { airDate, seasons, absoluteEpisodes } = release;
   if (airDate !== undefined) return release;
   const held = [...new Set(episodes.map((episode) => episode.seasonNumber))].sort((a, b) => a - b);
   const known = (number: number) => episodes.some((episode) => episode.absoluteNumber === number);
   const inSeason = (season: number, number: number) =>
     episodes.some((episode) => episode.seasonNumber === season && episode.episodeNumber === number);
+  const withinSeason = (season: number): T => ({
+    ...release,
+    seasons: [season],
+    episodes: absoluteEpisodes,
+    absoluteEpisodes: [],
+  });
   const [season] = seasons;
 
   if (absoluteEpisodes.length > 0 && release.episodes.length === 0) {
     if (season !== undefined && seasons.length === 1) {
       if (!held.includes(season)) return release;
       if (absoluteEpisodes.every(known)) return { ...release, seasons: [] };
-      return { ...release, episodes: absoluteEpisodes, absoluteEpisodes: [] };
+      if (absoluteEpisodes.every((number) => inSeason(season, number))) return withinSeason(season);
+      return ownNumbers(release, episodes, mapped, season) ?? withinSeason(season);
     }
     if (seasons.length > 0 || absoluteEpisodes.every(known)) return release;
     const [only] = held;
     if (only !== undefined && held.length === 1) {
-      if (absoluteEpisodes.every((number) => inSeason(only, number))) {
-        return { ...release, seasons: [only], episodes: absoluteEpisodes, absoluteEpisodes: [] };
-      }
+      if (absoluteEpisodes.every((number) => inSeason(only, number))) return withinSeason(only);
     }
-    return release;
+    return ownNumbers(release, episodes, mapped) ?? release;
   }
 
   if (seasons.length === 0 && release.episodes.length === 0 && absoluteEpisodes.length === 0) {
@@ -56,6 +70,47 @@ export function animeNumbers<T extends Numbers>(release: T, episodes: readonly E
     if (release.complete) return { ...release, seasons: held };
   }
   return release;
+}
+
+/**
+ * The release's numbers read as the AniList entry's own, as a group numbering a split cour from 1
+ * does, placed by the mapping. Undefined unless each is a stored episode, in `season` if given.
+ */
+function ownNumbers<T extends Numbers>(
+  release: T,
+  episodes: readonly Episode[],
+  mapped: MappedAnime | undefined,
+  season?: number,
+): T | undefined {
+  if (!mapped) return undefined;
+  const numbers = release.absoluteEpisodes;
+  // Only where they sit at TVDB is needed, which the episodes before the entry don't change.
+  const places = placeEpisodes(mapped, numbers, 0);
+  const found = numbers.map((number) => {
+    const place = places.get(number);
+    return episodes.find(
+      (episode) =>
+        place !== undefined &&
+        episode.seasonNumber === place.seasonNumber &&
+        episode.episodeNumber === place.episodeNumber &&
+        (season === undefined || episode.seasonNumber === season),
+    );
+  });
+  if (!found.every((episode) => episode !== undefined)) return undefined;
+  const absolute = found.map((episode) => episode.absoluteNumber);
+  if (absolute.every((number) => number !== undefined)) {
+    return { ...release, seasons: [], episodes: [], absoluteEpisodes: absolute };
+  }
+  const [first] = found;
+  if (first === undefined || found.some((episode) => episode.seasonNumber !== first.seasonNumber)) {
+    return undefined;
+  }
+  return {
+    ...release,
+    seasons: [first.seasonNumber],
+    episodes: found.map((episode) => episode.episodeNumber),
+    absoluteEpisodes: [],
+  };
 }
 
 const ordinal = (number: number) => {
@@ -81,12 +136,20 @@ const withSeason = (release: ParsedRelease): ParsedRelease => {
   return { ...release, alternativeTitles: [...release.alternativeTitles, ...named] };
 };
 
+/** The community mapping's place for the library anime, by its AniList id. */
+const mappedFor = (item: LibraryItem, mapping: AnimeMapping | undefined) =>
+  mapping?.forAniList(item.title.externalIds.anilist);
+
 /**
  * A release is for the anime when it names it, by any of its AniList titles, and holds episodes
- * the library knows. A batch matches each episode it holds. Reasons name only what the release
- * says.
+ * the library knows, read with the community mapping when there is one. A batch matches each
+ * episode it holds. Reasons name only what the release says.
  */
-export function matchAnimeRelease(release: ParsedRelease, item: LibraryItem): ReleaseMatch {
+export function matchAnimeRelease(
+  release: ParsedRelease,
+  item: LibraryItem,
+  mapping?: AnimeMapping,
+): ReleaseMatch {
   if (matchSeriesTitle(withSeason(release), item) !== undefined) {
     // The reason names the titles as the release gives them.
     const reason = matchSeriesTitle(release, item) ?? 'a different title';
@@ -95,14 +158,21 @@ export function matchAnimeRelease(release: ParsedRelease, item: LibraryItem): Re
   if (release.special === 'movie' && item.episodes.length > 1) {
     return { matches: false, reason: 'a film, not an episode' };
   }
-  const lookup = findReleaseEpisodes(animeNumbers(release, item.episodes), item.episodes);
+  const numbers = animeNumbers(release, item.episodes, mappedFor(item, mapping));
+  const lookup = findReleaseEpisodes(numbers, item.episodes);
   return lookup.found
     ? { matches: true, episodes: lookup.episodes }
     : { matches: false, reason: lookup.reason };
 }
 
 /** Each video that names episodes of the anime, read with the anime parser and its numbering. */
-export const selectAnimeFiles = (files: readonly FileEntry[], item: LibraryItem): ImportFile[] =>
-  selectEpisodeFiles(files, item, {
-    parse: (name) => animeNumbers(animeReleaseParser.parse(name), item.episodes),
+export const selectAnimeFiles = (
+  files: readonly FileEntry[],
+  item: LibraryItem,
+  mapping?: AnimeMapping,
+): ImportFile[] => {
+  const mapped = mappedFor(item, mapping);
+  return selectEpisodeFiles(files, item, {
+    parse: (name) => animeNumbers(animeReleaseParser.parse(name), item.episodes, mapped),
   });
+};

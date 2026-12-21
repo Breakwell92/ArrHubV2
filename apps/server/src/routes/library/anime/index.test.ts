@@ -1,3 +1,4 @@
+import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LanguageCodeSchema, PluginError } from '@arrhub/contracts';
@@ -13,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Feature, FeatureContext } from '../../../app/feature.js';
 import { asAdmin, createTestApp } from '../../../testing/app.js';
 import library from '../index.js';
+import { mappingJob } from './index.js';
 import { refreshAnime } from './refresh.js';
 
 const cleanups: (() => unknown)[] = [];
@@ -246,5 +248,65 @@ describe('refreshing episodes', () => {
     await vi.waitFor(() => {
       expect(database.episodes.listByTitle(anime.id)).toHaveLength(4);
     });
+  });
+});
+
+describe('the community mapping', () => {
+  // Frieren's second season placed as if it were a split cour of season 1, unlike its prequels.
+  const xml = `<anime-list>
+    <anime anidbid="18886" tvdbid="424536" defaulttvdbseason="1" episodeoffset="3"><name>Sousou no Frieren (2026)</name></anime>
+  </anime-list>`;
+  const json = JSON.stringify([{ anidb_id: 18886, anilist_id: 182255, tvdb_id: 424536 }]);
+  const serve = (fail = false) => {
+    const fetch = vi.fn((url: string) =>
+      fail
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(new Response(url.endsWith('.xml') ? xml : json)),
+    );
+    vi.stubGlobal('fetch', fetch);
+    cleanups.push(() => vi.unstubAllGlobals());
+    return fetch;
+  };
+  const begin = async () => {
+    const server = await start();
+    const dataDir = server.context?.config.dataDir ?? '';
+    cleanups.push(() => {
+      rmSync(dataDir, { recursive: true, force: true });
+    });
+    return { ...server, file: join(dataDir, 'cache', 'anime-mapping.json') };
+  };
+
+  it('is downloaded weekly, kept in the data folder, and numbers anime added after', async () => {
+    const fetch = serve();
+    const { context, file, added } = await begin();
+    expect(context?.jobs.runNow(mappingJob)).toBe(true);
+    await vi.waitFor(() => {
+      expect(existsSync(file)).toBe(true);
+    });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://raw.githubusercontent.com/Anime-Lists/anime-lists/master/anime-list.xml',
+      'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json',
+    ]);
+    // By the mapping: season 1 after episode 3. Absolute numbers still follow the prequel.
+    expect(numbers(await added({ externalIds: { anilist: '182255' } }))).toEqual([
+      [1, 4, 4],
+      [1, 5, 5],
+    ]);
+  });
+
+  it('leaves anime numbered by their prequels when it cannot be fetched, and tries again', async () => {
+    serve(true);
+    const { context, file, lines, added } = await begin();
+    context?.jobs.runNow(mappingJob);
+    await vi.waitFor(() => {
+      expect(lines.join('\n')).toContain('the anime mapping could not be fetched');
+    });
+    expect(existsSync(file)).toBe(false);
+    // The retry is waiting, so another can't be added.
+    expect(context?.jobs.once({ name: `${mappingJob}.retry`, run: () => undefined })).toBe(false);
+    expect(numbers(await added({ externalIds: { anilist: '182255' } }))).toEqual([
+      [2, 1, 4],
+      [2, 2, 5],
+    ]);
   });
 });

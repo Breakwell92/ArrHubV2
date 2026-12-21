@@ -1,7 +1,8 @@
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { PluginError, problemTypes } from '@arrhub/contracts';
 import type { MetadataProvider, Title } from '@arrhub/contracts';
 import {
+  AnimeMappingStore,
   animeNumbering,
   animeStatus,
   createAnimeModule,
@@ -11,6 +12,7 @@ import {
 } from '@arrhub/media-anime';
 import { defaultPreference } from '@arrhub/language';
 import { fail } from '../../../app/problem.js';
+import type { JobContext } from '../../../jobs/jobs.js';
 import type { Registry } from '../../../registry/registry.js';
 import { readLanguageSettings } from '../../language/settings.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
@@ -20,6 +22,13 @@ import { refreshAnime, storeEpisodes } from './refresh.js';
 
 /** How often every anime's episodes are fetched again. */
 export const refreshEveryMs = 12 * 60 * 60 * 1000;
+/** How often the community mapping from AniList to TVDB numbering is downloaded again. */
+export const mappingEveryMs = 7 * 24 * 60 * 60 * 1000;
+/** How long after a failed download, with no mapping yet, it is tried again. */
+export const mappingRetryMs = 6 * 60 * 60 * 1000;
+/** How long after the start a lost copy of the mapping is downloaded again. */
+export const mappingStartDelayMs = 60 * 1000;
+export const mappingJob = 'anime.mapping';
 
 /** AniList as registered when it is asked, since the AniList feature loads after this one. */
 const aniListFrom = (registry: Registry): MetadataProvider => {
@@ -48,8 +57,15 @@ const asProblem = (error: unknown): never => {
  * prequels. Registers the anime module and a job that refreshes episodes from AniList. Season and
  * episode monitoring use the series kind's routes, which serve anime too.
  */
-export const animeLibrary: LibraryKindFactory = ({ registry, database, config, jobs }) => {
-  const module = createAnimeModule({ metadata: aniListFrom(registry) });
+export const animeLibrary: LibraryKindFactory = ({ registry, database, config, jobs, log }) => {
+  // The last good copy is kept in the data folder, so a restart needs no download.
+  const mapping = new AnimeMappingStore({ directory: join(config.dataDir, 'cache') });
+  try {
+    mapping.load();
+  } catch (error) {
+    log.warn({ err: error }, 'the anime mapping could not be read, so it will be downloaded again');
+  }
+  const module = createAnimeModule({ metadata: aniListFrom(registry), mapping });
   registry.mediaTypes.register(module);
 
   const detail = (title: Title) => {
@@ -86,7 +102,7 @@ export const animeLibrary: LibraryKindFactory = ({ registry, database, config, j
   const lookUp = async (externalIds: AddTitle['externalIds']) => {
     try {
       const found = (await lookUpAnime(module.metadata, externalIds)) ?? fail(404, 'No such anime');
-      const numbering = await animeNumbering(module.metadata, found);
+      const numbering = await animeNumbering(module.metadata, found, {}, mapping.current());
       return { found, episodes: await fetchAnimeEpisodes(module.metadata, found, numbering) };
     } catch (error) {
       return asProblem(error);
@@ -110,7 +126,7 @@ export const animeLibrary: LibraryKindFactory = ({ registry, database, config, j
       for (const anime of database.titles.list({ mediaType: 'anime' })) {
         signal.throwIfAborted();
         try {
-          await refreshAnime(database, module.metadata, anime, { signal });
+          await refreshAnime(database, module.metadata, anime, { signal }, mapping.current());
         } catch (error) {
           if (signal.aborted) throw error;
           log.warn({ err: error, titleId: anime.id }, 'an anime could not be refreshed');
@@ -118,6 +134,29 @@ export const animeLibrary: LibraryKindFactory = ({ registry, database, config, j
       }
     },
   });
+
+  // Wrong numbering is a common reason anime is missed or imported as the wrong episode.
+  const refreshMapping = async ({ signal, log: jobLog }: JobContext) => {
+    try {
+      const fresh = await mapping.refresh(signal);
+      jobLog.info({ anime: fresh.size }, 'the anime mapping was refreshed');
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const kept = mapping.current() !== undefined;
+      jobLog.warn(
+        { err: error },
+        kept
+          ? 'the anime mapping could not be refreshed, so the last copy is kept'
+          : 'the anime mapping could not be fetched, so anime are numbered by their prequels',
+      );
+      if (!kept) jobs.once({ name: `${mappingJob}.retry`, run: refreshMapping }, mappingRetryMs);
+    }
+  };
+  jobs.every(mappingEveryMs, { name: mappingJob, run: refreshMapping });
+  // The weekly run would wait for its time, though the copy it kept is gone or unreadable.
+  if (!mapping.current() && jobs.lastRunAt(mappingJob) !== undefined) {
+    jobs.once({ name: `${mappingJob}.retry`, run: refreshMapping }, mappingStartDelayMs);
+  }
 
   return {
     status,

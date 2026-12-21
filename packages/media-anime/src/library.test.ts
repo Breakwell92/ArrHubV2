@@ -10,6 +10,7 @@ import {
   newAnime,
 } from './library.js';
 import { episode } from './testing/anime.js';
+import { aniListTitle, fixtureAniList, fixtureMapping } from './testing/mapping.js';
 
 const anime = (id: string, rest: Partial<MetadataTitle> = {}): MetadataTitle => ({
   mediaType: 'anime',
@@ -64,6 +65,70 @@ describe('numbering', () => {
     });
     const eight = anime('8', { relations: [prequel('7')] });
     expect(await animeNumbering(loop, eight)).toEqual({ seasonNumber: 2, offset: 1 });
+  });
+});
+
+describe('numbering with the community mapping', () => {
+  const aniList = fixtureAniList();
+  const mapping = fixtureMapping();
+  const numbered = async (id: string, withMapping = true) => {
+    const found = aniListTitle(id);
+    const numbering = await animeNumbering(aniList, found, {}, withMapping ? mapping : undefined);
+    const placed = await fetchAnimeEpisodes(aniList, found, numbering);
+    return {
+      seasons: placed?.seasons.map((season) => season.seasonNumber),
+      first: placed?.episodes.at(0),
+      last: placed?.episodes.at(-1),
+    };
+  };
+  const at = (seasonNumber: number, episodeNumber: number, absoluteNumber: number) => ({
+    seasonNumber,
+    episodeNumber,
+    absoluteNumber,
+  });
+
+  it("places a split cour in its TVDB season after the cour before, where the offset can't", async () => {
+    // Attack on Titan Season 3 Part 2 is TVDB's S03E13 to S03E22, absolute 50 to 59.
+    expect(await numbered('104578')).toEqual({
+      seasons: [3],
+      first: at(3, 13, 50),
+      last: at(3, 22, 59),
+    });
+    // The simple offset counts each part as a season.
+    expect(await numbered('104578', false)).toEqual({
+      seasons: [4],
+      first: at(4, 1, 50),
+      last: at(4, 10, 59),
+    });
+    expect(await numbered('185874')).toEqual({
+      seasons: [17],
+      first: at(17, 41, 407),
+      last: at(17, 53, 419),
+    });
+  });
+
+  it('spreads an entry spanning several TVDB seasons over them, numbered by its own episodes', async () => {
+    const onePiece = await numbered('21');
+    expect(onePiece.seasons).toEqual(Array.from({ length: 23 }, (_, index) => index + 1));
+    expect(onePiece.first).toEqual(at(1, 1, 1));
+    expect(onePiece.last).toEqual(at(23, 15, 1170));
+    expect((await numbered('21', false)).seasons).toEqual([1]);
+  });
+
+  it('uses the simple offset for an entry the mapping lacks', async () => {
+    const found = aniListTitle('154587');
+    const unmapped = new FakeMetadataProvider({ id: 'anilist' });
+    expect(
+      await animeNumbering(unmapped, { ...found, externalIds: { anilist: '1' } }, {}, mapping),
+    ).toEqual({
+      seasonNumber: 1,
+      offset: 0,
+    });
+    expect(await numbered('182255')).toEqual({
+      seasons: [2],
+      first: at(2, 1, 29),
+      last: at(2, 10, 38),
+    });
   });
 });
 

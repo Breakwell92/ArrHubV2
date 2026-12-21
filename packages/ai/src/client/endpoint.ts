@@ -14,9 +14,9 @@ export const anthropicDefaults = {
   model: 'claude-sonnet-5-5',
 };
 // The latest version, from https://platform.claude.com/docs/en/api/versioning.
-const anthropicVersion = '2026-10-21';
+export const anthropicVersion = '2026-10-21';
 // Thinking counts toward this. The answers asked for are small.
-const anthropicMaxTokens = 8192;
+export const anthropicMaxTokens = 8192;
 
 /**
  * - `schema`: the server holds the model to the JSON schema.
@@ -51,13 +51,13 @@ export interface Question {
 }
 
 /** The address of the API's root. A bare host gets `/v1`, as Ollama and Anthropic use. */
-const apiRoot = (baseUrl: string): string => {
+export const apiRoot = (baseUrl: string): string => {
   const url = new URL(baseUrl);
   const path = url.pathname.replace(/\/+$/, '');
   return `${url.origin}${path === '' ? '/v1' : path}`;
 };
 
-const headersFor = ({ protocol, apiKey }: AiEndpoint): Record<string, string> => {
+export const headersFor = ({ protocol, apiKey }: AiEndpoint): Record<string, string> => {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (protocol === 'anthropic') {
     headers['anthropic-version'] = anthropicVersion;
@@ -69,13 +69,13 @@ const headersFor = ({ protocol, apiKey }: AiEndpoint): Record<string, string> =>
 };
 
 /** The code of a network failure, such as ECONNREFUSED, which says why without the address. */
-const codeOf = (error: unknown): string => {
+export const codeOf = (error: unknown): string => {
   const cause: unknown = error instanceof Error ? error.cause : undefined;
   const code = cause instanceof Error && 'code' in cause ? cause.code : undefined;
   return typeof code === 'string' && /^[A-Z_]+$/.test(code) ? ` (${code})` : '';
 };
 
-const errorFor = (status: number): EndpointError => {
+export const errorFor = (status: number): EndpointError => {
   if (status === 401 || status === 403)
     return new EndpointError('refused', 'the API key was refused');
   if (status === 404) return new EndpointError('refused', 'the model or address was not found');

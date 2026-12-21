@@ -1,7 +1,7 @@
 import type { CallOptions, Episode, MetadataProvider, Title } from '@arrhub/contracts';
 import type { Database } from '@arrhub/db';
 import { animeNumbering, fetchAnimeEpisodes, lookUpAnime } from '@arrhub/media-anime';
-import type { AnimeEpisodes } from '@arrhub/media-anime';
+import type { AnimeEpisodes, AnimeMapping } from '@arrhub/media-anime';
 import { seasonsToStore } from '@arrhub/media-series';
 
 const key = (episode: Pick<Episode, 'seasonNumber' | 'episodeNumber'>) =>
@@ -39,18 +39,20 @@ export function storeEpisodes(database: Database, anime: Title, episodes: AnimeE
 }
 
 /**
- * Brings an anime's episodes in line with AniList, numbered again from its prequels, since a
- * prequel still airing changes the offset. Does nothing when AniList has no episodes for it.
+ * Brings an anime's episodes in line with AniList, numbered again by the community mapping, or
+ * from its prequels without one, since a prequel still airing or a new mapping changes them. Does
+ * nothing when AniList has no episodes for it.
  */
 export async function refreshAnime(
   database: Database,
   metadata: MetadataProvider,
   anime: Title,
   options?: CallOptions,
+  mapping?: AnimeMapping,
 ): Promise<void> {
   const found = await lookUpAnime(metadata, anime.externalIds, options);
   if (!found) return;
-  const numbering = await animeNumbering(metadata, found, options);
+  const numbering = await animeNumbering(metadata, found, options, mapping);
   const episodes = await fetchAnimeEpisodes(metadata, found, numbering, options);
   if (episodes) storeEpisodes(database, anime, episodes);
 }
