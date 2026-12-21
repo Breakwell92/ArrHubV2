@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   aiUnreachable,
   failedCheck,
+  indexerFailing,
   libraryMismatch,
   lowConfidence,
   nothingMeets,
@@ -23,6 +24,7 @@ describe('cardActions', () => {
       lowConfidence,
       failedCheck,
       vpnFailed,
+      indexerFailing,
       libraryMismatch,
     ]) {
       for (const action of cardActions(item)) {
@@ -66,6 +68,13 @@ describe('cardActions', () => {
   it('checks the VPN again for an item about the server', () => {
     const [first] = cardActions(vpnFailed);
     expect(first).toMatchObject({ label: 'Check again', primary: true });
+  });
+
+  it('tries a failing indexer again first', () => {
+    expect(cardActions(indexerFailing).map(({ label, primary }) => [label, primary])).toEqual([
+      ['Try again', true],
+      ['Dismiss', false],
+    ]);
   });
 });
 

@@ -19,6 +19,8 @@ import type { Feature } from '../../app/feature.js';
 import { fail, sendProblem } from '../../app/problem.js';
 import { LinkSigner } from './links.js';
 import type { LinkOwner } from './links.js';
+import { registerCopies } from './transcode/index.js';
+import type { CopiesOptions } from './transcode/index.js';
 
 // Long enough to watch a long film. Each seek is a new request, so it checks the link again.
 export const linkLifetimeMs = 6 * 60 * 60_000;
@@ -27,14 +29,18 @@ export interface FilesOptions {
   /** ffprobe is ARRHUB_FFPROBE, or the one on the PATH. */
   probe?: ProbeOptions;
   now?: () => number;
+  /** Smaller copies for phones, made with ffmpeg. */
+  copies?: CopiesOptions;
 }
 
 /** Plays and downloads library files, and says what is in them. Nothing is converted. */
 export const createFilesFeature = ({
   probe = { command: process.env.ARRHUB_FFPROBE ?? 'ffprobe' },
   now,
+  copies,
 }: FilesOptions = {}): Feature =>
-  defineFeature(({ route, database, config, auth, log }) => {
+  defineFeature((context) => {
+    const { route, database, config, auth, log } = context;
     const signer = new LinkSigner(config.adminToken, now);
     // Without an admin token every route is open, so a link needs no signature that is right.
     const open = config.adminToken === undefined;
@@ -147,6 +153,17 @@ export const createFilesFeature = ({
     );
     route(fileRoutes.download).handle(({ params }, request, reply) =>
       serve(params.fileId, request, reply, true),
+    );
+
+    registerCopies(
+      context,
+      {
+        openFile,
+        fileNameOf,
+        sign: (fileId, request) => signer.sign(fileId, ownerOf(request), linkLifetimeMs),
+        probe,
+      },
+      copies,
     );
 
     route(fileRoutes.info).handle(async ({ params }) => {

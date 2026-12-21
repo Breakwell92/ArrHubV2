@@ -144,3 +144,15 @@ export const vpnFailed: AttentionEntry = {
   createdAt: '2026-12-20T10:05:00.000Z',
   updatedAt: '2026-12-20T10:05:00.000Z',
 };
+
+export const indexerFailing: AttentionEntry = {
+  id: itemId(9),
+  kind: 'indexer_failing',
+  indexerId: uuid(14, 2) as NonNullable<AttentionEntry['indexerId']>,
+  message: 'RuTor has failed 3 times in a row: no answer within 60s',
+  offers: [],
+  releases: [],
+  resolved: false,
+  createdAt: '2026-12-20T10:06:00.000Z',
+  updatedAt: '2026-12-20T10:06:00.000Z',
+};

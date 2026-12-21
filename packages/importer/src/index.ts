@@ -24,3 +24,26 @@ export { categoryPrefix, isOurs } from './failures/ports.js';
 export type { FailureDeps, FailureStore } from './failures/ports.js';
 export { SeedingCleaner } from './seeding/seeding.js';
 export type { SeedingDeps, SeedTarget } from './seeding/seeding.js';
+export {
+  CleanupAdvisor,
+  CleanupError,
+  defaultDiskWarningGb,
+  diskWarningBytes,
+  downloadFolders,
+  foldersWithRoles,
+  formatBytes,
+  isLow,
+  lowSpaceMessage,
+  markLow,
+  removeSupersededFile,
+  seedingDone,
+} from './disk/index.js';
+export type {
+  CleanupDeps,
+  CleanupResult,
+  CleanupStore,
+  DiskFolders,
+  FileFacts,
+  ReadFile,
+  RemoveFileOptions,
+} from './disk/index.js';

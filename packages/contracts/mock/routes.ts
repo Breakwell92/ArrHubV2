@@ -7,7 +7,13 @@ import {
   type DiscoverSection,
   DownloadClientConfigSchema,
   type ExternalIds,
+  type Copy,
+  type CopyHeight,
+  CopySchema,
+  CopySettingsSchema,
+  type MediaInfo,
   IndexerEntrySchema,
+  type IndexerHealthEntry,
   LanguageSettingsSchema,
   type LibraryTitleDetail,
   LibraryTitleDetailSchema,
@@ -234,6 +240,72 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
       state.titles.flatMap((title) => title.files),
       fileId,
     );
+
+  /** Each indexer's health with made-up stats. A failing one is backed off for 15 minutes. */
+  const mockIndexerHealth = (): IndexerHealthEntry[] =>
+    state.indexers.map(({ id, name, enabled, health }) => {
+      const failing = health.status === 'failing';
+      const attempts = health.status === 'unknown' ? 0 : 20;
+      return {
+        indexerId: id,
+        ...health,
+        name,
+        enabled,
+        attempts,
+        ...(attempts > 0 && { successRate: failing ? 0.4 : 0.95 }),
+        ...(health.responseMs !== undefined && { averageResponseMs: health.responseMs + 80 }),
+        ...(failing &&
+          health.lastFailureAt !== undefined && {
+            backedOffUntil: new Date(Date.parse(health.lastFailureAt) + 15 * 60_000).toISOString(),
+          }),
+      };
+    });
+
+  /** The warning threshold from the settings: 20 GB unless set, and 0 for none. */
+  const diskWarningBytes = () => Math.round((state.settings.diskSpaceWarningGb ?? 20) * 1024 ** 3);
+
+  const infoOf = ({ verdict, quality = '' }: MediaFile): MediaInfo => {
+    const uhd = quality.includes('2160p');
+    const audio = verdict?.audioLanguages ?? [undefined];
+    return {
+      container: 'matroska',
+      durationSeconds: 1440,
+      video: uhd
+        ? { codec: 'hevc', width: 3840, height: 2160 }
+        : { codec: 'h264', width: 1920, height: 1080 },
+      audio: audio.map((language, index) => ({
+        index: index + 1,
+        codec: uhd ? 'truehd' : 'aac',
+        ...(language && { language }),
+        channels: uhd ? 8 : 2,
+      })),
+      subtitles: (verdict?.subtitleLanguages ?? []).map((language, index) => ({
+        index: audio.length + index + 1,
+        codec: 'ass',
+        language,
+      })),
+      ...(uhd && { notPlayableReason: 'TrueHD audio' }),
+    };
+  };
+
+  // As the server guesses: a typical bitrate for the size, and 160 kbit/s of audio.
+  const estimate = (height: CopyHeight) =>
+    Math.round(((1440 * ((height === 720 ? 2_500_000 : 5_000_000) + 160_000)) / 8) * 1.02);
+
+  const findCopy = (fileId: string, copyId: string) => {
+    const copy = find(state.copies, copyId);
+    return copy.fileId === fileId ? copy : fail(404, 'No such copy');
+  };
+
+  // A ready copy gets a fresh link each time it is asked for, as from the server.
+  const withLink = (copy: Copy): Copy =>
+    copy.status === 'ready'
+      ? {
+          ...copy,
+          downloadUrl: `/api/files/${copy.fileId}/copies/${copy.id}/download?signature=${signature}`,
+          downloadExpiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString(),
+        }
+      : copy;
 
   return {
     pairing: {
@@ -493,6 +565,14 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
           query,
         ),
       remove: ({ params, query }) => {
+        // Accepting a finished torrent's cleanup suggestion. The mock lists no imported downloads.
+        const suggested = state.cleanup.findIndex(
+          (one) => one.kind === 'seeded_torrent' && one.downloadItemId === params.downloadItemId,
+        );
+        if (suggested >= 0) {
+          state.cleanup.splice(suggested, 1);
+          if (!state.queue.some((one) => one.id === params.downloadItemId)) return undefined;
+        }
         const item = find(state.queue, params.downloadItemId);
         remove(state.queue, item.id);
         if (query.blocklist) simulation.blocklist(item);
@@ -734,30 +814,7 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
     },
     chat,
     files: {
-      info: ({ params }) => {
-        const { verdict, quality = '' } = findFile(params.fileId);
-        const uhd = quality.includes('2160p');
-        const audio = verdict?.audioLanguages ?? [undefined];
-        return {
-          container: 'matroska',
-          durationSeconds: 1440,
-          video: uhd
-            ? { codec: 'hevc', width: 3840, height: 2160 }
-            : { codec: 'h264', width: 1920, height: 1080 },
-          audio: audio.map((language, index) => ({
-            index: index + 1,
-            codec: uhd ? 'truehd' : 'aac',
-            language,
-            channels: uhd ? 8 : 2,
-          })),
-          subtitles: (verdict?.subtitleLanguages ?? []).map((language, index) => ({
-            index: audio.length + index + 1,
-            codec: 'ass',
-            language,
-          })),
-          ...(uhd && { notPlayableReason: 'TrueHD audio' }),
-        };
-      },
+      info: ({ params }) => infoOf(findFile(params.fileId)),
       createLinks: ({ params }) => linksTo(findFile(params.fileId)),
       createSeasonLinks: ({ params }) => {
         const title =
@@ -781,6 +838,86 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         });
       },
     },
+    copies: {
+      list: ({ params }) => {
+        const file = findFile(params.fileId);
+        return {
+          sizeBytes: file.sizeBytes,
+          estimates: ([720, 1080] as const).map((height) => ({
+            height,
+            estimatedSizeBytes: estimate(height),
+          })),
+          copies: state.copies.filter((copy) => copy.fileId === file.id).map(withLink),
+        };
+      },
+      // Converts nothing: the simulation moves each copy on a tenth a tick, one at a time.
+      start: ({ params, body }) => {
+        const file = findFile(params.fileId);
+        const info = infoOf(file);
+        if (!info.audio.some(({ index }) => index === body.audioTrack)) {
+          fail(422, `The file has no audio track ${String(body.audioTrack)}`);
+        }
+        const subtitle = info.subtitles.find(({ index }) => index === body.subtitleTrack);
+        if (body.subtitleTrack !== undefined && !subtitle) {
+          fail(422, `The file has no subtitle track ${String(body.subtitleTrack)}`);
+        }
+        const same = state.copies.find(
+          (copy) =>
+            copy.fileId === file.id &&
+            copy.height === body.height &&
+            copy.audioTrack === body.audioTrack &&
+            copy.subtitleTrack === body.subtitleTrack &&
+            copy.status !== 'failed',
+        );
+        if (same) return withLink(same);
+        const name = linksTo(file).fileName.replace(/\.[^.]{1,5}$/, '');
+        const copy = CopySchema.parse({
+          id: (state.copies.length + 1).toString(16).padStart(32, '0'),
+          fileId: file.id,
+          ...body,
+          status: 'queued',
+          progress: 0,
+          subtitles: subtitle ? 'track' : 'none',
+          estimatedSizeBytes: estimate(body.height),
+          fileName: `${name} (${String(body.height)}p).mp4`,
+          createdAt: new Date().toISOString(),
+        });
+        state.copies.unshift(copy);
+        simulation.emit({
+          type: 'copy_progress',
+          fileId: copy.fileId,
+          copyId: copy.id,
+          status: copy.status,
+          progress: 0,
+        });
+        return copy;
+      },
+      get: ({ params }) => withLink(findCopy(params.fileId, params.copyId)),
+      cancel: ({ params }) => {
+        const copy = findCopy(params.fileId, params.copyId);
+        remove(state.copies, copy.id);
+        simulation.emit({
+          type: 'copy_progress',
+          fileId: copy.fileId,
+          copyId: copy.id,
+          status: 'cancelled',
+          progress: copy.progress,
+        });
+      },
+      download: ({ query, params }, request) => {
+        checkSignature(query.signature);
+        const copy = findCopy(params.fileId, params.copyId);
+        if (copy.status !== 'ready') fail(404, 'The copy is not ready');
+        return sendFile(request, {
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(copy.fileName)}`,
+        });
+      },
+      getSettings: () => state.copySettings,
+      updateSettings: ({ body }) => {
+        state.copySettings = CopySettingsSchema.parse({ ...state.copySettings, ...body });
+        return state.copySettings;
+      },
+    },
     settings: {
       get: () => state.settings,
       update: ({ body }) => {
@@ -801,6 +938,49 @@ export const createRouteHandlers = (state: MockState, simulation: Simulation): H
         tools: { ffmpeg: { ok: true }, ffprobe: { ok: true } },
         libraryScan: libraryScanStatus(),
       }),
+    },
+    health: {
+      summary: () => {
+        const indexers = mockIndexerHealth().filter(({ enabled }) => enabled);
+        const threshold = diskWarningBytes();
+        return {
+          indexers: {
+            total: indexers.length,
+            healthy: indexers.filter(({ status }) => status === 'healthy').length,
+            failing: indexers.filter(({ status }) => status === 'failing').length,
+            backedOff: indexers.filter(({ backedOffUntil }) => backedOffUntil).length,
+          },
+          disks: state.disks.map((disk) => ({
+            ...disk,
+            role: disk.path === '/downloads' ? ('downloads' as const) : ('media' as const),
+            low: threshold > 0 && disk.freeBytes < threshold,
+          })),
+          diskWarningBytes: threshold,
+        };
+      },
+      indexers: () => ({ items: mockIndexerHealth() }),
+      cleanup: () => ({
+        items: structuredClone(state.cleanup),
+        reclaimableBytes: state.cleanup.reduce((sum, one) => sum + one.reclaimableBytes, 0),
+        warnings: [],
+      }),
+      removeFile: ({ body }) => {
+        const index = state.cleanup.findIndex(
+          (one) => one.kind === 'superseded_file' && one.path === body.path,
+        );
+        const found =
+          state.cleanup[index] ??
+          fail(404, 'ArrHub does not know that file as one a later import replaced');
+        if (body.deletePermanently !== true) {
+          fail(
+            400,
+            'There is no recycle folder, so the file would be deleted for good. Send deletePermanently: true to confirm',
+            problemTypes.validationFailed,
+          );
+        }
+        state.cleanup.splice(index, 1);
+        return { path: body.path, outcome: 'deleted', freedBytes: found.reclaimableBytes };
+      },
     },
     events: {
       stream: (_, request) =>

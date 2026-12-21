@@ -5775,6 +5775,590 @@
         }
       }
     },
+    "/api/files/{fileId}/copies": {
+      "get": {
+        "operationId": "copies.list",
+        "tags": [
+          "copies"
+        ],
+        "summary": "List a file's smaller copies, with estimated sizes for new ones",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCopies"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "copies.start",
+        "tags": [
+          "copies"
+        ],
+        "summary": "Queue a smaller copy for a phone, or find the one already made",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyOptions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Copy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{fileId}/copies/{copyId}": {
+      "get": {
+        "operationId": "copies.get",
+        "tags": [
+          "copies"
+        ],
+        "summary": "Get a copy, with its progress, or its download link once ready",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "copyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CopyId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Copy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "copies.cancel",
+        "tags": [
+          "copies"
+        ],
+        "summary": "Cancel a copy, or remove a ready one from the cache. The original is untouched",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "copyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CopyId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{fileId}/copies/{copyId}/download": {
+      "get": {
+        "operationId": "copies.download",
+        "tags": [
+          "copies"
+        ],
+        "summary": "Save a ready copy, named by Content-Disposition. Supports Range",
+        "security": [],
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "copyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CopyId"
+            }
+          },
+          {
+            "name": "signature",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "Partial Content",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range Not Satisfiable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/copy-settings": {
+      "get": {
+        "operationId": "copies.getSettings",
+        "tags": [
+          "copies"
+        ],
+        "summary": "Get how long copies are kept, and how much space they may take",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "copies.updateSettings",
+        "tags": [
+          "copies"
+        ],
+        "summary": "Change how long copies are kept, or how much space they may take",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "keepDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "maxCacheGb": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 100000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings": {
       "get": {
         "operationId": "settings.get",
@@ -5956,6 +6540,236 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/summary": {
+      "get": {
+        "operationId": "health.summary",
+        "tags": [
+          "health"
+        ],
+        "summary": "Get indexer health and disk space at a glance",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/indexers": {
+      "get": {
+        "operationId": "health.indexers",
+        "tags": [
+          "health"
+        ],
+        "summary": "List each indexer's success rate, response time, last error and backoff",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IndexerHealthEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/cleanup": {
+      "get": {
+        "operationId": "health.cleanup",
+        "tags": [
+          "health"
+        ],
+        "summary": "Suggest what could go to free disk space. Nothing is removed",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/cleanup/remove-file": {
+      "post": {
+        "operationId": "health.removeFile",
+        "tags": [
+          "health"
+        ],
+        "summary": "Remove a library file a later import replaced: to the recycle folder, or for good when confirmed",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7891,10 +8705,303 @@
         ],
         "additionalProperties": false
       },
+      "CleanupList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CleanupSuggestion"
+            }
+          },
+          "reclaimableBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "reclaimableBytes",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "CleanupSuggestion": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "seeded_torrent"
+              },
+              "id": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "titleId": {
+                "$ref": "#/components/schemas/TitleId"
+              },
+              "titleName": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reclaimableBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "downloadItemId": {
+                "$ref": "#/components/schemas/DownloadItemId"
+              },
+              "torrentName": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "ratio": {
+                "type": "number",
+                "minimum": 0
+              },
+              "seedingSeconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "titleId",
+              "reason",
+              "reclaimableBytes",
+              "downloadItemId",
+              "torrentName"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "superseded_file"
+              },
+              "id": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "titleId": {
+                "$ref": "#/components/schemas/TitleId"
+              },
+              "titleName": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reclaimableBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "path": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "replacedAt": {
+                "$ref": "#/components/schemas/IsoDateTime"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "titleId",
+              "reason",
+              "reclaimableBytes",
+              "path",
+              "replacedAt"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "Confidence": {
         "type": "number",
         "minimum": 0,
         "maximum": 1
+      },
+      "Copy": {
+        "type": "object",
+        "properties": {
+          "height": {
+            "$ref": "#/components/schemas/CopyHeight"
+          },
+          "audioTrack": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subtitleTrack": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "id": {
+            "$ref": "#/components/schemas/CopyId"
+          },
+          "fileId": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CopyStatus"
+          },
+          "progress": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "subtitles": {
+            "type": "string",
+            "enum": [
+              "none",
+              "track",
+              "burned"
+            ]
+          },
+          "estimatedSizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "fileName": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "error": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "downloadUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "downloadExpiresAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "height",
+          "audioTrack",
+          "id",
+          "fileId",
+          "status",
+          "progress",
+          "subtitles",
+          "estimatedSizeBytes",
+          "fileName",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "CopyEstimate": {
+        "type": "object",
+        "properties": {
+          "height": {
+            "$ref": "#/components/schemas/CopyHeight"
+          },
+          "estimatedSizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "height",
+          "estimatedSizeBytes"
+        ],
+        "additionalProperties": false
+      },
+      "CopyHeight": {
+        "anyOf": [
+          {
+            "type": "number",
+            "const": 720
+          },
+          {
+            "type": "number",
+            "const": 1080
+          }
+        ]
+      },
+      "CopyId": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "CopyOptions": {
+        "type": "object",
+        "properties": {
+          "height": {
+            "$ref": "#/components/schemas/CopyHeight"
+          },
+          "audioTrack": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subtitleTrack": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "height",
+          "audioTrack"
+        ],
+        "additionalProperties": false
+      },
+      "CopySettings": {
+        "type": "object",
+        "properties": {
+          "keepDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "maxCacheGb": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "keepDays",
+          "maxCacheGb"
+        ],
+        "additionalProperties": false
+      },
+      "CopyStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "converting",
+          "ready",
+          "failed",
+          "cancelled"
+        ]
       },
       "CreateIndexer": {
         "type": "object",
@@ -8072,6 +9179,14 @@
           }
         ]
       },
+      "DiskRole": {
+        "type": "string",
+        "enum": [
+          "media",
+          "downloads",
+          "data"
+        ]
+      },
       "DiskSpace": {
         "type": "object",
         "properties": {
@@ -8087,6 +9202,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "low": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8250,6 +9368,34 @@
         },
         "additionalProperties": false
       },
+      "FileCopies": {
+        "type": "object",
+        "properties": {
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "estimates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyEstimate"
+            }
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Copy"
+            }
+          }
+        },
+        "required": [
+          "sizeBytes",
+          "estimates",
+          "copies"
+        ],
+        "additionalProperties": false
+      },
       "FileHash": {
         "type": "string",
         "minLength": 1
@@ -8385,6 +9531,92 @@
           "status",
           "createdAt",
           "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "HealthDisk": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "freeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "low": {
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/DiskRole"
+          }
+        },
+        "required": [
+          "path",
+          "freeBytes",
+          "totalBytes",
+          "low",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "HealthSummary": {
+        "type": "object",
+        "properties": {
+          "indexers": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "healthy": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failing": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "backedOff": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "total",
+              "healthy",
+              "failing",
+              "backedOff"
+            ],
+            "additionalProperties": false
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthDisk"
+            }
+          },
+          "diskWarningBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "indexers",
+          "disks",
+          "diskWarningBytes"
         ],
         "additionalProperties": false
       },
@@ -8692,6 +9924,75 @@
           "indexerId",
           "status",
           "consecutiveFailures"
+        ],
+        "additionalProperties": false
+      },
+      "IndexerHealthEntry": {
+        "type": "object",
+        "properties": {
+          "indexerId": {
+            "$ref": "#/components/schemas/IndexerId"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "failing",
+              "unknown"
+            ]
+          },
+          "consecutiveFailures": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "lastSuccessAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "lastFailureAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "lastError": {
+            "type": "string",
+            "minLength": 1
+          },
+          "responseMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "successRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "averageResponseMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "backedOffUntil": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "indexerId",
+          "status",
+          "consecutiveFailures",
+          "name",
+          "enabled",
+          "attempts"
         ],
         "additionalProperties": false
       },
@@ -10006,6 +11307,50 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
+      "RemoveFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "deletePermanently": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "RemovedFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "recycled",
+              "deleted"
+            ]
+          },
+          "recycledTo": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "freedBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "path",
+          "outcome",
+          "freedBytes"
+        ],
+        "additionalProperties": false
+      },
       "Reputation": {
         "type": "object",
         "properties": {
@@ -10506,6 +11851,37 @@
               "searchId"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "copy_progress"
+              },
+              "fileId": {
+                "$ref": "#/components/schemas/MediaFileId"
+              },
+              "copyId": {
+                "$ref": "#/components/schemas/CopyId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/CopyStatus"
+              },
+              "progress": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "type",
+              "fileId",
+              "copyId",
+              "status",
+              "progress"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -10575,6 +11951,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "diskSpaceWarningGb": {
+            "type": "number",
+            "minimum": 0
           },
           "addresses": {
             "type": "object",
@@ -11099,6 +12479,17 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "diskSpaceWarningGb": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
               },
               {
                 "type": "null"

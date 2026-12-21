@@ -6,6 +6,7 @@ export * from './common.js';
 export * from './discovery.js';
 export * from './events.js';
 export * from './files.js';
+export * from './health.js';
 export * from './indexers.js';
 export * from './language.js';
 export * from './library.js';
