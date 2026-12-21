@@ -87,12 +87,17 @@ export const createSystemFeature = ({
       return settled(result);
     };
 
-    const disks = () =>
-      measureDisks([
+    // With the health feature, the download folders too, each marked when its disk is low.
+    const disks = async () => {
+      const health = app.hasDecorator('health') ? app.health : undefined;
+      const measured = await measureDisks([
         config.dataDir,
         ...config.mediaRoots,
         ...readSettings(database).mediaFolders.map(({ path }) => path),
+        ...(health?.diskFolders().map(({ path }) => path) ?? []),
       ]);
+      return health ? health.markDisks(measured) : measured;
+    };
 
     jobs.every(diskSpaceEveryMs, {
       name: 'system.disk-space',

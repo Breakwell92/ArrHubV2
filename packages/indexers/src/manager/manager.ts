@@ -2,6 +2,7 @@ import type { Indexer, IndexerId, IndexerProvider, IndexerQuery } from '@arrhub/
 import { CardigannIndexer } from '../cardigann/cardigann.js';
 import type { CardigannDefinition } from '../cardigann/definition.js';
 import { DefinitionError } from '../cardigann/errors.js';
+import { BackoffProvider, type BackoffPolicy } from '../health/backoff.js';
 import { TorznabIndexer } from '../torznab/torznab.js';
 import { HealthRecordingProvider, type HealthStore } from './health.js';
 import { searchAll, type SearchAllOptions, type SearchAllResult } from './search-all.js';
@@ -49,6 +50,11 @@ export interface IndexerManagerOptions {
   definitions: ReadonlyMap<string, CardigannDefinition>;
   /** Where each search's and test's health goes. Left out, none is kept. */
   health?: HealthStore | undefined;
+  /**
+   * With `health`, searches skip an indexer that keeps failing until its backoff ends. Left out,
+   * every search reaches every indexer.
+   */
+  backoff?: BackoffPolicy | undefined;
   /** For tests. `createIndexerProvider` by default. */
   createProvider?: CreateProvider | undefined;
   /** Each indexer's share of `searchAll`. 60 seconds by default. */
@@ -71,11 +77,13 @@ export class IndexerManager {
   readonly #entries = new Map<IndexerId, Entry>();
   readonly #create: CreateProvider;
   readonly #health: HealthStore | undefined;
+  readonly #backoff: BackoffPolicy | undefined;
   readonly #timeoutMs: number | undefined;
 
   constructor({
     definitions,
     health,
+    backoff,
     createProvider,
     timeoutMs,
     flareSolverrUrl,
@@ -84,6 +92,7 @@ export class IndexerManager {
       createProvider ??
       ((settings) => createIndexerProvider(settings, definitions, flareSolverrUrl));
     this.#health = health;
+    this.#backoff = backoff;
     this.#timeoutMs = timeoutMs;
   }
 
@@ -144,7 +153,10 @@ export class IndexerManager {
 
   #wrap(settings: ProviderSettings): IndexerProvider {
     const provider = this.#create(settings);
-    return this.#health ? new HealthRecordingProvider(provider, this.#health) : provider;
+    if (!this.#health) return provider;
+    const recorded = new HealthRecordingProvider(provider, this.#health);
+    // Outside the recording, so a skipped search isn't another failure.
+    return this.#backoff ? new BackoffProvider(recorded, this.#health, this.#backoff) : recorded;
   }
 }
 

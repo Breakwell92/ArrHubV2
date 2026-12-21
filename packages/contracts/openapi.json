@@ -5977,6 +5977,236 @@
         }
       }
     },
+    "/api/health/summary": {
+      "get": {
+        "operationId": "health.summary",
+        "tags": [
+          "health"
+        ],
+        "summary": "Get indexer health and disk space at a glance",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/indexers": {
+      "get": {
+        "operationId": "health.indexers",
+        "tags": [
+          "health"
+        ],
+        "summary": "List each indexer's success rate, response time, last error and backoff",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IndexerHealthEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/cleanup": {
+      "get": {
+        "operationId": "health.cleanup",
+        "tags": [
+          "health"
+        ],
+        "summary": "Suggest what could go to free disk space. Nothing is removed",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/cleanup/remove-file": {
+      "post": {
+        "operationId": "health.removeFile",
+        "tags": [
+          "health"
+        ],
+        "summary": "Remove a library file a later import replaced: to the recycle folder, or for good when confirmed",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveFile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "operationId": "events.stream",
@@ -7440,6 +7670,131 @@
         ],
         "additionalProperties": false
       },
+      "CleanupList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CleanupSuggestion"
+            }
+          },
+          "reclaimableBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "reclaimableBytes",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "CleanupSuggestion": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "seeded_torrent"
+              },
+              "id": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "titleId": {
+                "$ref": "#/components/schemas/TitleId"
+              },
+              "titleName": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reclaimableBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "downloadItemId": {
+                "$ref": "#/components/schemas/DownloadItemId"
+              },
+              "torrentName": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "ratio": {
+                "type": "number",
+                "minimum": 0
+              },
+              "seedingSeconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "titleId",
+              "reason",
+              "reclaimableBytes",
+              "downloadItemId",
+              "torrentName"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "superseded_file"
+              },
+              "id": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "titleId": {
+                "$ref": "#/components/schemas/TitleId"
+              },
+              "titleName": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "reclaimableBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "path": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "replacedAt": {
+                "$ref": "#/components/schemas/IsoDateTime"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "titleId",
+              "reason",
+              "reclaimableBytes",
+              "path",
+              "replacedAt"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "Confidence": {
         "type": "number",
         "minimum": 0,
@@ -7621,6 +7976,14 @@
           }
         ]
       },
+      "DiskRole": {
+        "type": "string",
+        "enum": [
+          "media",
+          "downloads",
+          "data"
+        ]
+      },
       "DiskSpace": {
         "type": "object",
         "properties": {
@@ -7636,6 +7999,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "low": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7934,6 +8300,92 @@
           "status",
           "createdAt",
           "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "HealthDisk": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "freeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "low": {
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/DiskRole"
+          }
+        },
+        "required": [
+          "path",
+          "freeBytes",
+          "totalBytes",
+          "low",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "HealthSummary": {
+        "type": "object",
+        "properties": {
+          "indexers": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "healthy": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failing": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "backedOff": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "total",
+              "healthy",
+              "failing",
+              "backedOff"
+            ],
+            "additionalProperties": false
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthDisk"
+            }
+          },
+          "diskWarningBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "indexers",
+          "disks",
+          "diskWarningBytes"
         ],
         "additionalProperties": false
       },
@@ -8241,6 +8693,75 @@
           "indexerId",
           "status",
           "consecutiveFailures"
+        ],
+        "additionalProperties": false
+      },
+      "IndexerHealthEntry": {
+        "type": "object",
+        "properties": {
+          "indexerId": {
+            "$ref": "#/components/schemas/IndexerId"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "failing",
+              "unknown"
+            ]
+          },
+          "consecutiveFailures": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "lastSuccessAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "lastFailureAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "lastError": {
+            "type": "string",
+            "minLength": 1
+          },
+          "responseMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "successRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "averageResponseMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "backedOffUntil": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "indexerId",
+          "status",
+          "consecutiveFailures",
+          "name",
+          "enabled",
+          "attempts"
         ],
         "additionalProperties": false
       },
@@ -9555,6 +10076,50 @@
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
+      "RemoveFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "deletePermanently": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "RemovedFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "recycled",
+              "deleted"
+            ]
+          },
+          "recycledTo": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "freedBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "path",
+          "outcome",
+          "freedBytes"
+        ],
+        "additionalProperties": false
+      },
       "Reputation": {
         "type": "object",
         "properties": {
@@ -10098,6 +10663,10 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "diskSpaceWarningGb": {
+            "type": "number",
+            "minimum": 0
+          },
           "addresses": {
             "type": "object",
             "properties": {
@@ -10589,6 +11158,17 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "diskSpaceWarningGb": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
               },
               {
                 "type": "null"

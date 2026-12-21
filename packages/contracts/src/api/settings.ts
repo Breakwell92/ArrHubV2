@@ -65,6 +65,9 @@ export const SettingsSchema = z.strictObject({
   // Stop seeding once either is reached. Absent means no limit.
   seedRatio: z.number().min(0).optional(),
   seedMinutes: z.number().int().min(0).optional(),
+  // Warn when a media, download or data folder's disk has less free than this. Absent means 20 GB,
+  // and 0 turns the warning off.
+  diskSpaceWarningGb: z.number().min(0).optional(),
   // Sent to devices when they pair.
   addresses: ServerAddressesSchema.partial(),
 });
@@ -75,6 +78,7 @@ export const UpdateSettingsSchema = SettingsSchema.extend({
   flareSolverrUrl: UrlSchema.nullable(),
   seedRatio: SettingsSchema.shape.seedRatio.nullable(),
   seedMinutes: SettingsSchema.shape.seedMinutes.nullable(),
+  diskSpaceWarningGb: SettingsSchema.shape.diskSpaceWarningGb.nullable(),
   addresses: z
     .strictObject({ lan: UrlSchema.nullable(), tailscale: UrlSchema.nullable() })
     .partial(),
@@ -102,6 +106,8 @@ export const DiskSpaceSchema = z.strictObject({
   path: NonEmptyStringSchema,
   freeBytes: z.number().int().min(0),
   totalBytes: z.number().int().min(0),
+  // Below the disk space warning in the settings. Absent when not checked.
+  low: z.boolean().optional(),
 });
 export type DiskSpace = z.infer<typeof DiskSpaceSchema>;
 

@@ -67,3 +67,8 @@ All notable changes to `@arrhub/contracts` are documented here.
   whole library or one title; and `SystemStatus.libraryScan`, its progress (`LibraryScanStatus`).
 - `ParsedRelease.part` (DEV-410): the part or cour of a season an anime name says it holds, as in
   "S3, Part 2" or "(Cour 4)", so a release is matched to the right AniList entry. Optional.
+- `health` routes: a summary of indexer health and disk space, each indexer's success rate,
+  average response time and backoff, cleanup suggestions, and removing a superseded library file.
+  `Settings.diskSpaceWarningGb` sets the disk space warning (20 GB when absent, 0 for none), and
+  `DiskSpace.low` marks a disk below it. `indexer_failing` allows `search_again`, which tests the
+  indexer now (DEV-379).
