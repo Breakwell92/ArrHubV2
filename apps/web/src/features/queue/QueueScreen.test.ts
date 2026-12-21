@@ -17,12 +17,11 @@ beforeEach(() => {
     return () => undefined;
   });
   vi.spyOn(api.attention, 'list').mockResolvedValue({ items: [], total: 0 });
-  vi.spyOn(api.library, 'list').mockResolvedValue({
-    items: [{ id: titleId(1), posterUrl: '/api/images/one' } as never],
-    total: 1,
-  });
   vi.spyOn(api.queue, 'list').mockResolvedValue({
-    items: [queueItem(2, { status: 'stalled', etaSeconds: undefined }), queueItem(1)],
+    items: [
+      queueItem(2, { status: 'stalled', etaSeconds: undefined, error: 'No peers' }),
+      queueItem(1, { torrentName: 'Show.S01E03.1080p.WEB-DL-GRP', seeders: 40 }),
+    ],
     total: 2,
   });
 });
@@ -48,28 +47,35 @@ const open = async () => {
 
 const card = (number: number) => {
   const element = document.querySelector(`[data-download="${downloadId(number)}"]`);
-  if (!element) throw new Error(`no card for download ${String(number)}`);
+  if (!element) throw new Error(`no row for download ${String(number)}`);
   return element as HTMLElement;
 };
+const header = (number: number) => {
+  const button = card(number).querySelector<HTMLButtonElement>('button[aria-expanded]');
+  if (!button) throw new Error(`no row button for download ${String(number)}`);
+  return button;
+};
+const drawer = (number: number) => {
+  const id = header(number).getAttribute('aria-controls') ?? '';
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`no drawer for download ${String(number)}`);
+  return element;
+};
+const isOpen = (number: number) => header(number).getAttribute('aria-expanded') === 'true';
+const testId = (within: Element, id: string) =>
+  within.querySelector(`[data-testid="${id}"]`)?.textContent.trim();
 
 const emit = async (event: ServerEvent) => {
   send(event);
   await flushPromises();
 };
 
-const dialog = () => document.querySelector('[role="alertdialog"]');
-
-const choose = async (number: number, label: string) => {
-  const trigger = card(number).querySelector<HTMLButtonElement>('button[aria-label^="Actions"]');
-  trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  await flushPromises();
-  const item = [...document.querySelectorAll('[role="menuitem"]')].find((element) =>
-    element.textContent.trim().startsWith(label),
-  );
-  if (!item) throw new Error(`no menu item ${label}`);
-  (item as HTMLElement).click();
+const toggle = async (number: number) => {
+  header(number).click();
   await flushPromises();
 };
+
+const dialog = () => document.querySelector('[role="alertdialog"]');
 
 const clickButton = async (within: Element | null, text: string) => {
   const button = [...(within?.querySelectorAll('button') ?? [])].find(
@@ -80,40 +86,87 @@ const clickButton = async (within: Element | null, text: string) => {
   await flushPromises();
 };
 
-it('shows each download with its state, progress, speed and time left', async () => {
+const choose = async (number: number, label: string) => {
+  if (!isOpen(number)) await toggle(number);
+  await clickButton(drawer(number), label);
+};
+
+it('shows each download as a row with its title, episode, time left and speed', async () => {
   await open();
-  const downloading = card(1);
-  expect(downloading.textContent).toContain('Title 1');
-  expect(downloading.textContent).toContain('Release.1.1080p-GRP');
-  expect(downloading.textContent).toContain('Downloading');
-  expect(downloading.textContent).toContain('25%');
-  expect(downloading.textContent).toContain('500 MB of 2.0 GB');
-  expect(downloading.textContent).toContain('5.0 MB/s · 5 min left');
-  expect(downloading.querySelector('a')?.getAttribute('href')).toBe(`/library/${titleId(1)}`);
-  expect(downloading.querySelector('img')?.getAttribute('src')).toBe('/api/images/one');
-  expect(downloading.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe(
-    '25',
-  );
-  expect(card(2).textContent).toContain('Stalled');
-  expect(card(2).textContent).not.toContain('MB/s');
+  const row = header(1);
+  expect(testId(row, 'title')).toBe('Title 1');
+  expect(testId(row, 'episode')).toBe('S01E03');
+  expect(testId(row, 'eta')).toBe('5 min left');
+  expect(testId(row, 'speed')).toBe('5.0 MB/s');
+  expect(row.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25');
+  // Downloading is the usual state, so the row doesn't say it.
+  expect(row.querySelector('[data-testid="status"]')).toBeNull();
+  expect(row.textContent).not.toContain('Show.S01E03');
+
+  expect(testId(header(2), 'status')).toBe('Stalled');
+  expect(testId(header(2), 'speed')).toBe('');
+  expect(testId(header(2), 'eta')).toBe('');
 });
 
-it('moves with queue_progress events, without fetching again', async () => {
+it('opens a drawer under the row with the rest, one at a time', async () => {
   await open();
+  expect(isOpen(1)).toBe(false);
+  expect(drawer(1).hidden).toBe(true);
+
+  await toggle(1);
+  expect(isOpen(1)).toBe(true);
+  const details = drawer(1);
+  expect(details.hidden).toBe(false);
+  expect(card(1).contains(details)).toBe(true);
+  expect(testId(details, 'size')).toContain('500 MB of 2.0 GB');
+  expect(testId(details, 'percent')).toBe('25%');
+  expect(testId(details, 'state')).toBe('Downloading');
+  expect(testId(details, 'release')).toBe('Show.S01E03.1080p.WEB-DL-GRP');
+  expect(details.textContent).toContain('WEB-DL 1080p');
+  expect(details.textContent).toContain('40');
+  expect(details.querySelector('a[href^="/library/"]')?.getAttribute('href')).toBe(
+    `/library/${titleId(1)}`,
+  );
+  expect(details.querySelector('a[href^="/search"]')?.getAttribute('href')).toBe(
+    `/search?titleId=${titleId(1)}`,
+  );
+
+  await toggle(2);
+  expect(isOpen(2)).toBe(true);
+  expect(isOpen(1)).toBe(false);
+  expect(testId(drawer(2), 'error')).toBe('No peers');
+
+  await toggle(2);
+  expect(isOpen(2)).toBe(false);
+});
+
+it('moves with queue_progress events, keeping the open drawer open', async () => {
+  await open();
+  await toggle(1);
   expect(api.queue.list).toHaveBeenCalledTimes(1);
   await emit({
     type: 'queue_progress',
-    items: [queueItem(1, { progress: 0.6, downloadedBytes: 1_200_000_000, etaSeconds: 30 })],
+    items: [
+      queueItem(1, {
+        torrentName: 'Show.S01E03.1080p.WEB-DL-GRP',
+        progress: 0.6,
+        downloadedBytes: 1_200_000_000,
+        etaSeconds: 30,
+      }),
+    ],
     removed: [],
   });
-  expect(card(1).textContent).toContain('60%');
-  expect(card(1).textContent).toContain('30 s left');
+  expect(testId(header(1), 'eta')).toBe('30 s left');
+  expect(testId(drawer(1), 'percent')).toBe('60%');
+  expect(isOpen(1)).toBe(true);
 
   await emit({ type: 'queue_progress', items: [queueItem(3)], removed: [downloadId(2)] });
   const ids = [...document.querySelectorAll('[data-download]')].map((element) =>
     element.getAttribute('data-download'),
   );
   expect(ids).toEqual([downloadId(3), downloadId(1)]);
+  expect(isOpen(1)).toBe(true);
+  expect(isOpen(3)).toBe(false);
   expect(api.queue.list).toHaveBeenCalledTimes(1);
 });
 
@@ -126,31 +179,36 @@ it('shows the import and the language check once they ran', async () => {
     passed: false,
     verdict: verdict(['ja']),
   });
-  expect(card(2).textContent).toContain('Language check failed');
-  expect(card(2).textContent).toContain('Audio ja');
+  expect(testId(header(2), 'status')).toBe('Language check failed');
+  await toggle(2);
+  expect(testId(drawer(2), 'language-check')).toBe('Failed · Audio ja');
 
   const done = queueItem(1, { status: 'complete', progress: 1, downloadedBytes: 2_000_000_000 });
   await emit({ type: 'queue_progress', items: [done], removed: [] });
-  expect(card(1).textContent).toContain('Waiting to import');
-  expect(card(1).textContent).toContain('2.0 GB');
+  expect(testId(header(1), 'status')).toBe('Waiting to import');
+  await toggle(1);
+  expect(testId(drawer(1), 'size')).toBe('2.0 GB · 100%');
+  expect(testId(drawer(1), 'state')).toBe('Downloaded');
   await emit({
     type: 'import_done',
     result: importResult(done, { status: 'failed', files: [], error: 'Not enough disk space' }),
   });
-  expect(card(1).textContent).toContain('Import failed');
-  expect(card(1).textContent).toContain('Not enough disk space');
+  expect(testId(header(1), 'status')).toBe('Import failed');
+  expect(testId(drawer(1), 'import')).toBe('Import failed');
+  expect(testId(drawer(1), 'error')).toBe('Not enough disk space');
 });
 
 it('asks before removing and blocklisting, and can be cancelled', async () => {
   const remove = vi.spyOn(api.queue, 'remove').mockResolvedValue(undefined);
   await open();
-  await choose(1, 'Remove and blocklist');
+  await choose(1, 'Remove and blocklist…');
   expect(dialog()?.textContent).toContain('Remove and blocklist?');
   expect(dialog()?.textContent).toContain('never grabbed again');
   await clickButton(dialog(), 'Cancel');
   expect(remove).not.toHaveBeenCalled();
+  expect(isOpen(1)).toBe(true);
 
-  await choose(1, 'Remove and blocklist');
+  await choose(1, 'Remove and blocklist…');
   await clickButton(dialog(), 'Remove and blocklist');
   expect(remove).toHaveBeenCalledWith({
     params: { downloadItemId: downloadId(1) },
@@ -170,7 +228,7 @@ it('removes alone, or blocklists and searches again', async () => {
     expect.objectContaining({ query: { blocklist: false, searchAgain: false } }),
   );
 
-  await choose(2, 'Search again');
+  await choose(2, 'Search again…');
   expect(dialog()?.textContent).toContain('searches for another release');
   await clickButton(dialog(), 'Search again');
   expect(remove).toHaveBeenLastCalledWith(
@@ -186,15 +244,4 @@ it('keeps the dialog open with the reason when removing fails', async () => {
   await clickButton(dialog(), 'Remove');
   expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain("didn't answer");
   expect(card(1)).toBeTruthy();
-});
-
-it('links to a search of its own for the title', async () => {
-  await open();
-  const trigger = card(1).querySelector<HTMLButtonElement>('button[aria-label^="Actions"]');
-  trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  await flushPromises();
-  const link = [...document.querySelectorAll('[role="menuitem"]')].find((element) =>
-    element.textContent.includes('Pick a release yourself'),
-  );
-  expect(link?.getAttribute('href')).toBe(`/search?titleId=${titleId(1)}`);
 });

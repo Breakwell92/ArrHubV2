@@ -9,45 +9,79 @@ const openQueue = async (page: Page) => {
   await expect(page.locator('[data-download]')).toHaveCount(3);
 };
 
-test('follows downloads live, through the language check', async ({ page }) => {
+const openRow = async (page: Page, name: string) => {
+  const button = download(page, name).locator('button[aria-expanded]');
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  const drawer = page.locator(`#${(await button.getAttribute('aria-controls')) ?? ''}`);
+  await expect(drawer).toBeVisible();
+  return drawer;
+};
+
+test('follows downloads live in compact rows, through the language check', async ({ page }) => {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
   await openQueue(page);
-  // Cards on a phone, a table on a desktop.
-  await expect(page.getByRole('table')).toHaveCount(isPhone() ? 0 : 1);
+  // The same rows on a phone and a desktop.
+  await expect(page.getByRole('table')).toHaveCount(0);
 
   const frieren = download(page, 'Frieren');
-  const percent = frieren.getByTestId('percent');
-  const first = await percent.textContent();
-  // The mock moves each download on every second, and pushes the change.
-  await expect(percent).not.toHaveText(first ?? '', { timeout: 5_000 });
+  const header = frieren.locator('button[aria-expanded]');
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
+  await expect(frieren.getByTestId('episode')).toHaveText('Episode 6');
   await expect(frieren.getByTestId('speed')).toContainText('/s');
-  await expect(frieren.getByRole('link').first()).toHaveAttribute('href', /^\/library\//);
+  await expect(frieren.getByTestId('eta')).toContainText('left');
+  await expect(frieren.getByTestId('release')).toBeHidden();
+
+  const drawer = await openRow(page, 'Frieren');
+  await expect(drawer).toContainText('[FakeSubs] Frieren - 06');
+  await expect(drawer.getByRole('link', { name: 'Open in library' })).toHaveAttribute(
+    'href',
+    /^\/library\//,
+  );
+  // The drawer sits right under its row.
+  const headerBox = await header.boundingBox();
+  const drawerBox = await drawer.boundingBox();
+  expect(
+    Math.abs((drawerBox?.y ?? 0) - ((headerBox?.y ?? 0) + (headerBox?.height ?? 0))),
+  ).toBeLessThan(2);
+
+  // The mock moves each download on every second, and pushes the change. The drawer stays open.
+  const percent = drawer.getByTestId('percent');
+  const first = await percent.textContent();
+  await expect(percent).not.toHaveText(first ?? '', { timeout: 5_000 });
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
 
   // Its name promised English, but the file has only Japanese audio.
   await expect(frieren.getByTestId('status')).toHaveText('Rejected by the language check', {
     timeout: 20_000,
   });
-  await expect(frieren).toContainText('Audio ja');
+  await expect(drawer).toContainText('Audio ja');
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
   await expect(download(page, 'Dandadan').getByTestId('status')).toHaveText('Stalled');
+
+  // One drawer at a time.
+  await openRow(page, 'Dandadan');
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
+  await expect(drawer).toBeHidden();
   expect(problems).toEqual([]);
 });
 
 test('removes and blocklists after asking, and history says so', async ({ page }) => {
   await openQueue(page);
   const dandadan = download(page, 'Dandadan');
-  const menu = async () => {
-    await dandadan.getByRole('button', { name: /^Actions for/ }).click();
-    await page.getByRole('menuitem', { name: 'Remove and blocklist…' }).click();
+  const choose = async () => {
+    const drawer = await openRow(page, 'Dandadan');
+    await drawer.getByRole('button', { name: 'Remove and blocklist…' }).click();
   };
-  await menu();
+  await choose();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('never grabbed again');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(dandadan).toHaveCount(1);
 
-  await menu();
+  await choose();
   await dialog.getByRole('button', { name: 'Remove and blocklist' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(dandadan).toHaveCount(0);
@@ -79,6 +113,7 @@ test('fits the screen, with controls big enough to touch', async ({ page }) => {
   for (const path of ['/queue', '/queue/history']) {
     await page.goto(path);
     await expect(page.locator('[data-download], [data-history]').first()).toBeVisible();
+    if (path === '/queue') await openRow(page, 'Severance');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

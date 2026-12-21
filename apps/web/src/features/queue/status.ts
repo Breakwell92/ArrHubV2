@@ -1,12 +1,5 @@
 import type { QueueItem } from '@arrhub/contracts';
-import {
-  describeVerdict,
-  downloadStatusDetails,
-  formatEta,
-  formatSpeed,
-  importStatusDetails,
-  type Tone,
-} from './format';
+import { describeVerdict, downloadStatusDetails, importStatusDetails, type Tone } from './format';
 import type { LanguageCheck } from './queue-store';
 
 export interface QueueStatus {
@@ -44,14 +37,6 @@ export const queueStatus = (item: QueueItem, check?: LanguageCheck): QueueStatus
   }
   const { label, tone } = downloadStatusDetails[item.status];
   return { label, tone, note: item.error, active: item.status === 'downloading' };
-};
-
-/** Speed and time left, such as "9.0 MB/s · 4 min left", while it downloads. */
-export const transferText = (item: QueueItem): string | undefined => {
-  if (item.status !== 'downloading') return undefined;
-  const parts = [formatSpeed(item.downloadBytesPerSecond)];
-  if (item.etaSeconds !== undefined) parts.push(`${formatEta(item.etaSeconds)} left`);
-  return parts.join(' · ');
 };
 
 export type QueueAction = 'remove' | 'blocklist' | 'searchAgain';
