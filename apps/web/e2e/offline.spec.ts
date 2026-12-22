@@ -43,7 +43,6 @@ test('opens without a connection, and never stores API answers', async ({ page, 
 });
 
 test('shows a notification from the server', async ({ page, context }) => {
-  await context.grantPermissions(['notifications']);
   const devtools = await context.newCDPSession(page);
   const registered = new Promise<string>((resolve) => {
     devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
@@ -54,24 +53,29 @@ test('shows a notification from the server', async ({ page, context }) => {
   await devtools.send('ServiceWorker.enable');
   await page.goto('/films');
   await page.evaluate(() => navigator.serviceWorker.ready);
-  const message = { title: 'Alien', body: 'Ready to watch', tag: 'title:1', path: '/queue' };
+  // Playwright's headless shell always refuses notifications, so note what would be shown.
+  const [worker] = context.serviceWorkers();
+  if (!worker) throw new Error('no service worker');
+  await worker.evaluate(() => {
+    const scope = globalThis as unknown as {
+      registration: ServiceWorkerRegistration;
+      shown: unknown[];
+    };
+    scope.shown = [];
+    scope.registration.showNotification = (title, options) => {
+      scope.shown.push({ title, ...options });
+      return Promise.resolve();
+    };
+  });
+  const message = { title: 'Alien', body: 'Ready to watch', tag: 'title:1' };
+  const path = '/queue';
   await devtools.send('ServiceWorker.deliverPushMessage', {
     origin: new URL(page.url()).origin,
     registrationId: await registered,
-    data: JSON.stringify(message),
+    data: JSON.stringify({ ...message, path }),
   });
-  const shown = () =>
-    page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.ready;
-      const notifications = await registration.getNotifications();
-      return notifications.map(({ title, body, tag, data }) => ({
-        title,
-        body,
-        tag,
-        path: (data as { path: string }).path,
-      }));
-    });
-  await expect.poll(shown).toEqual([message]);
+  const shown = () => worker.evaluate(() => (globalThis as unknown as { shown: unknown[] }).shown);
+  await expect.poll(shown).toEqual([expect.objectContaining({ ...message, data: { path } })]);
 });
 
 let restoreWorker: (() => Promise<void>) | undefined;
