@@ -45,6 +45,7 @@ import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
 import { createMockMusic } from './music.js';
 import { createMockPlex } from './plex.js';
+import { createMockPush } from './push.js';
 import { createMockGames } from './games.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
@@ -1164,6 +1165,7 @@ export const createRouteHandlers = (
     backup: createMockBackups(),
     plex: createMockPlex(),
     feedback: createMockFeedback(),
+    push: createMockPush(),
     games: createMockGames({
       detail,
       title: (titleId) => find(state.titles, titleId),

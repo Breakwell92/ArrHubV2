@@ -9,6 +9,7 @@ import { ImportRepository } from './imports.js';
 import { IndexerRepository } from './indexers.js';
 import { HistoryRepository, MediaFileRepository } from './library.js';
 import { MusicAlbumRepository, MusicArtistRepository, MusicTrackRepository } from './music.js';
+import { PushSubscriptionRepository } from './push.js';
 import { QualityProfileRepository } from './quality.js';
 import { ReleaseRepository } from './releases.js';
 import { ReputationRepository } from './reputation.js';
@@ -38,6 +39,7 @@ export const createRepositories = (context: Context) => ({
   reputation: new ReputationRepository(context),
   cache: new CacheRepository(context),
   devices: new DeviceRepository(context),
+  pushSubscriptions: new PushSubscriptionRepository(context),
   gamePlatforms: new GamePlatformRepository(context),
   gameCategories: new GameCategoryPlatformRepository(context),
   musicArtists: new MusicArtistRepository(context),

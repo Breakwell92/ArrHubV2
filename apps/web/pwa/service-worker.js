@@ -1,6 +1,6 @@
 // Opens ArrHub's own screens without a connection. It answers only for the page and the files
 // listed here, so API calls, the event stream and media always go straight to the server.
-// pwa/plugin.ts fills in the two placeholders and writes the result to dist/sw.js.
+// It also shows notifications. pwa/plugin.ts fills in the two placeholders and writes the result to dist/sw.js.
 
 const cachePrefix = 'arrhub-shell-';
 const cacheName = cachePrefix + '__VERSION__';
@@ -45,4 +45,40 @@ self.addEventListener('fetch', (event) => {
   else if (files.includes(pathname)) {
     event.respondWith(fromCache(pathname).then((cached) => cached ?? fetch(request)));
   }
+});
+
+// A PushMessage from the contract. A browser wants every push shown, so an unreadable one is too.
+const readMessage = (data) => {
+  try {
+    return data.json();
+  } catch {
+    return { title: 'ArrHub', body: 'Something happened in ArrHub', tag: 'unknown', path: '/' };
+  }
+};
+
+self.addEventListener('push', (event) => {
+  const { title, body, tag, path } = readMessage(event.data);
+  const show = self.registration.showNotification(title, {
+    body,
+    tag,
+    // One that replaces another still makes a sound.
+    renotify: true,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
+    data: { path },
+  });
+  event.waitUntil(show);
+});
+
+/** Opens the notification's screen, in ArrHub's own window when there is one. */
+const openScreen = async (path) => {
+  const [client] = await self.clients.matchAll({ type: 'window' });
+  if (!client) return self.clients.openWindow(path);
+  await client.focus();
+  return client.navigate(path);
+};
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(openScreen(event.notification.data?.path ?? '/'));
 });

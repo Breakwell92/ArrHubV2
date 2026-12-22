@@ -52,7 +52,7 @@ A test also fails when the schema and the migrations don't match.
 | Release              | Refused while a pick, grab or download item uses it                                                                                                    | File records, history, attention, blocklist |
 | Grab                 | Download items                                                                                                                                         | History                                     |
 | Shortlist            |                                                                                                                                                        | Picks, Needs attention items                |
-| Device               | Its tokens                                                                                                                                             |                                             |
+| Device               | Its tokens, its notification subscriptions                                                                                                             |                                             |
 | Music artist         |                                                                                                                                                        | Their albums                                |
 
 ## Why these libraries
