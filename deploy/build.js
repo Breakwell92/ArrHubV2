@@ -109,6 +109,7 @@ for (const file of [
   'update.sh',
   'qbittorrent.sh',
   'family.sh',
+  'duckdns.sh',
   'family.md',
   'README.md',
 ]) {
