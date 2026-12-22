@@ -66,6 +66,11 @@ describe('loadTools', () => {
     const folder = await folderWith({ 'find.ts': toolFile('find', "['user', 'tmdb']") });
     await expect(loadTools(folder)).rejects.toThrow(/uses tmdb, which no tool may use/);
   });
+
+  it('refuses a tool that uses IGDB', async () => {
+    const folder = await folderWith({ 'game.ts': toolFile('game', "['user', 'igdb']") });
+    await expect(loadTools(folder)).rejects.toThrow(/uses igdb, which no tool may use/);
+  });
 });
 
 describe('checkTool', () => {

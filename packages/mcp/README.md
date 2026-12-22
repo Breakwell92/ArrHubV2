@@ -53,7 +53,7 @@ export default defineTool({
 
 ## TMDB data never reaches a model
 
-TMDB's terms forbid AI use (see `CLAUDE.md`). No tool may put anything from TMDB in its answer: titles, overviews, images, ratings, cast, alternative titles, ids, or anything stored from them. Build answers from release names, indexer data, file lists, the user's own words and settings, and other sources such as AniList.
+TMDB's terms forbid AI use (see `CLAUDE.md`). IGDB is held to the same rule: the Twitch Developer Services Agreement, which covers IGDB's API, forbids making its data available to any third party without Twitch's written permission (section VI.C), and a model host is a third party. So everything below about TMDB holds for IGDB too, and `igdb` is refused as a source as `tmdb` is. MusicBrainz's core data is CC0 and may be used, as the `musicbrainz` source; its cover art may not. No tool may put anything from TMDB in its answer: titles, overviews, images, ratings, cast, alternative titles, ids, or anything stored from them. Build answers from release names, indexer data, file lists, the user's own words and settings, and other sources such as AniList.
 
 Two checks back this up:
 

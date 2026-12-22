@@ -28,7 +28,7 @@ export const checkTool = (tool: Tool, file?: string): void => {
   }
   for (const source of tool.sources) {
     if (!(toolSources as readonly string[]).includes(source)) {
-      // TMDB above all: its data must never reach a model.
+      // TMDB and IGDB above all: their data must never reach a model.
       throw new Error(`The MCP tool ${where} uses ${source}, which no tool may use`);
     }
   }

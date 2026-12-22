@@ -8,8 +8,9 @@ import type {
 import type { z } from 'zod';
 
 /**
- * Where a tool's answer comes from. TMDB is not on the list and never will be: its terms forbid
- * AI use, so nothing from it may reach a model (see CLAUDE.md and the README).
+ * Where a tool's answer comes from. TMDB and IGDB are not on the list and never will be: TMDB's
+ * terms forbid AI use, and IGDB's (the Twitch Developer Services Agreement) forbid sharing its data
+ * with third parties, so nothing from either may reach a model (see CLAUDE.md and the README).
  */
 export const toolSources = [
   // ArrHub's own state that no metadata provider gave: ids, settings, queue, health, versions.
@@ -20,6 +21,8 @@ export const toolSources = [
   'download-client',
   'anilist',
   'tvdb',
+  // MusicBrainz's core data is CC0. Not its cover art, which the Cover Art Archive holds for others.
+  'musicbrainz',
   // What the user typed or chose.
   'user',
   // TMDB results the server keeps, which the model sees only as opaque candidate handles. Not
