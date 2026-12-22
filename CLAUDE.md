@@ -68,5 +68,6 @@ TMDB data is for showing titles in the app and nothing else. Never send any of i
 - TypeScript stays on 6.0 until typescript-eslint supports 7.
 - A package that needs its own test setup, such as jsdom, adds a `vitest.config.ts`, named after the package.
 - `docs/local-model-lessons.md` holds review lessons for the local coding model, which OpenCode loads through `opencode.json`. After reviewing its work, add what it should do differently.
+- Tickets labelled "In-app report" come from the Feedback screen. `docs/in-app-reports.md` says how to work on them.
 - Agent skills in `.claude/skills` come from `skills-lock.json`. Update them with `npx skills update -p`, not by hand.
 - The licence is GPL-3.0 because parser rules are ported from Radarr and Sonarr. Name the source file when you port one.

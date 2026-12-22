@@ -16,6 +16,7 @@ const pages = [
   ['/settings/appearance', 'Appearance'],
   ['/settings/remote-access', 'Remote access'],
   ['/settings/backup', 'Backup and restore'],
+  ['/settings/feedback', 'Feedback'],
   ['/settings/system', 'System status'],
 ] as const;
 
@@ -46,6 +47,7 @@ test('lists the pages, as a list on a phone and beside the page on a desktop', a
     'Appearance',
     'Remote access',
     'Backup and restore',
+    'Feedback',
     'System status',
   ]);
   const firstPage = page.getByRole('heading', { level: 2, name: 'Indexers' });

@@ -501,6 +501,18 @@ describe('the mock', () => {
     expect(tested.sections).toHaveLength(2);
   });
 
+  it('sends feedback once Linear is set up', async () => {
+    const report = { kind: 'bug' as const, title: 'The queue is stuck' };
+    await expect(client.feedback.send({ body: report })).rejects.toMatchObject({
+      problem: { status: 409 },
+    });
+    const { projects } = await client.feedback.test({ body: { apiKey: 'lin_api_mock' } });
+    const [project] = projects;
+    const saved = await client.feedback.updateConfig({ body: { apiKey: 'lin_api_mock', project } });
+    expect(saved).toEqual({ hasApiKey: true, project });
+    expect(await client.feedback.send({ body: report })).toMatchObject({ identifier: 'MOCK-1' });
+  });
+
   it('adds an artist found by the lookup, and changes and removes them', async () => {
     const { items } = await client.music.lookupArtists({ query: { text: 'radio' } });
     const [radiohead] = items;

@@ -116,6 +116,10 @@ All notable changes to `@arrhub/contracts` are documented here.
   failed with the reason. 409 when the import hasn't failed or the download hasn't finished, 502
   when qBittorrent didn't answer. The mock has a download whose import failed, for Andor
   (DEV-415). Additive only.
+- `feedback.*`: bug reports and feature requests, filed as Linear issues. `feedback.getConfig`,
+  `feedback.updateConfig` and `feedback.test` hold and test the Linear key and project, and
+  `feedback.send` (`POST /api/feedback`) answers with the new ticket's number and address. 409 when
+  Linear isn't set up, 502 when it didn't take the report (DEV-426). Additive only.
 - Games' platforms and release dates: `MetadataGame` is a game's `MetadataTitle` with its platforms
   (`MetadataGamePlatform`: ArrHub's `GamePlatform` with the provider's id, name and abbreviation)
   and its release dates per platform and region (`MetadataGameRelease`: a `GameRegion` and a

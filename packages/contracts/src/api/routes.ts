@@ -13,6 +13,7 @@ import { calendarRoutes, libraryRoutes } from './library.js';
 import { libraryImportRoutes } from './library-import.js';
 import { metadataRoutes } from './metadata.js';
 import { migrateRoutes } from './migrate.js';
+import { feedbackRoutes } from './feedback.js';
 import { musicRoutes } from './music.js';
 import { plexRoutes } from './plex.js';
 import { deviceRoutes, pairingRoutes } from './pairing.js';
@@ -53,6 +54,7 @@ export const routes = {
   libraryImport: libraryImportRoutes,
   backup: backupRoutes,
   plex: plexRoutes,
+  feedback: feedbackRoutes,
   music: musicRoutes,
 };
 export type Routes = typeof routes;
