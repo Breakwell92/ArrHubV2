@@ -95,7 +95,15 @@ export type AniListSchedule = NonNullable<z.infer<typeof ScheduleSchema>['Media'
 const browsed = summary.extend({ genres: z.array(z.string().nullable()).nullish() });
 export type AniListBrowsed = z.infer<typeof browsed>;
 
-export const BrowseSchema = z.object({ Page: z.object({ media: listOf(browsed) }) });
+const browsedPage = z.object({ media: listOf(browsed) });
+
+export const BrowseSchema = z.object({ Page: browsedPage });
+
+export const GenresSchema = z.object({
+  first: browsedPage,
+  second: browsedPage,
+  third: browsedPage,
+});
 
 export const BrowseLikeSchema = z.object({
   Media: z

@@ -249,6 +249,52 @@ describe('discover', () => {
       ['popular', ['Frieren: Beyond Journey’s End']],
     ]);
     expect(rows[0]).toMatchObject({ because: 'Anime 154587' });
+    // Recommendations, these lists, and the genres, which this fake has none of.
+    expect(bodies).toHaveLength(3);
+  });
+
+  it('ends with a row for each genre that enough popular anime have', async () => {
+    const anime = (id: number, genres: (string | null)[], extra: object = {}) => ({
+      id,
+      format: 'TV',
+      isAdult: false,
+      title: { romaji: `Anime ${String(id)}`, english: null, native: null },
+      coverImage: {
+        extraLarge: `https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx${String(id)}-a.jpg`,
+      },
+      genres,
+      ...extra,
+    });
+    const page = (first: number, genres: string[]) => ({
+      media: Array.from({ length: 12 }, (_, index) => anime(first + index, genres)),
+    });
+    const { provider, bodies } = fakeAniList(({ query }) =>
+      query.includes('first: Page')
+        ? {
+            data: {
+              first: page(1, ['Action', 'Fantasy']),
+              second: page(101, ['Action']),
+              third: {
+                media: [
+                  ...[201, 202, 203, 204].map((id) => anime(id, ['Mecha', null])),
+                  // No cover, so it doesn't count.
+                  anime(205, ['Mecha'], { coverImage: null }),
+                ],
+              },
+            },
+          }
+        : 'lists',
+    );
+    const rows = await provider.discover({ mediaType: 'anime', library: [] });
+    const genres = rows.flatMap((row) => (row.kind === 'genre' ? [row] : []));
+    expect(genres.map(({ genre, titles }) => [genre, titles.length])).toEqual([
+      ['Action', 20],
+      ['Fantasy', 12],
+    ]);
+    // The most popular first.
+    expect(genres[0]?.titles[0]?.title).toBe('Anime 1');
+    expect(genres[0]?.titles[12]?.title).toBe('Anime 101');
+    expect(rows[0]?.kind).toBe('trending');
     expect(bodies).toHaveLength(2);
   });
 

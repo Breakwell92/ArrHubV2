@@ -577,6 +577,13 @@ export const createRouteHandlers = (
             items: all.filter((result) => result.mediaType === 'anime' && !result.library),
           });
         }
+        // Made up: the seed has no genres, so each row starts further along the catalogue.
+        ['Action', 'Action & Adventure', 'Comedy', 'Drama', 'Fantasy', 'Sci-Fi'].forEach(
+          (genre, index) => {
+            const items = [...all.slice(index), ...all.slice(0, index)].slice(0, 10);
+            rows.push({ kind: 'genre', genre, items });
+          },
+        );
         const unavailable = tmdb
           ? []
           : (['film', 'series'] as const).map((mediaType) => ({

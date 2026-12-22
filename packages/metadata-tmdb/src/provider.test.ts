@@ -328,14 +328,15 @@ describe('discover', () => {
     const rows = await provider.discover(
       request([{ title: 'Breaking Bad', externalIds: { tvdb: '81189' } }], 'series'),
     );
-    expect(rows.map((row) => row.kind)).toEqual([
+    expect(rows.map((row) => row.kind).slice(0, 5)).toEqual([
       'because_you_have',
       'trending',
       'popular',
       'upcoming',
+      'genre',
     ]);
     expect(rows[0]?.titles[1]).toMatchObject({ title: 'The Walking Dead' });
-    const upcoming = requests.find((url) => url.pathname.endsWith('/discover/tv'));
+    const upcoming = requests.find((url) => url.searchParams.has('first_air_date.gte'));
     expect(upcoming?.searchParams.get('first_air_date.gte')).toBe('2026-12-20');
     expect(upcoming?.searchParams.get('sort_by')).toBe('popularity.desc');
   });
@@ -392,6 +393,43 @@ describe('discover', () => {
   it('fails only when every row fails', async () => {
     const { provider } = fakeTmdb({ '/trending/movie/week': 401, '/movie/popular': 401 });
     await expect(provider.discover(request([]))).rejects.toMatchObject({ kind: 'auth' });
+  });
+
+  it('ends with the most popular in each genre', async () => {
+    const { provider, requests } = fakeTmdb({
+      ...filmLists,
+      '/discover/movie': fixture('movie-popular'),
+    });
+    const rows = await provider.discover(request([]));
+    const genres = rows.flatMap((row) => (row.kind === 'genre' ? [row.genre] : []));
+    expect(genres).toHaveLength(19);
+    expect(genres).toEqual(expect.arrayContaining(['Action', 'Fantasy', 'Sci-Fi']));
+    expect(rows.slice(0, 3).map((row) => row.kind)).toEqual(['trending', 'popular', 'upcoming']);
+    expect(rows.at(-1)?.titles).toHaveLength(3);
+    const asked = requests.filter((url) => url.pathname.endsWith('/discover/movie'));
+    expect(asked).toHaveLength(19);
+    expect(Object.fromEntries(asked[0]?.searchParams ?? [])).toMatchObject({
+      with_genres: '28',
+      sort_by: 'popularity.desc',
+      'vote_count.gte': '100',
+      include_adult: 'false',
+    });
+  });
+
+  it("gives series TMDB's own TV genres", async () => {
+    const { provider } = fakeTmdb({ '/discover/tv': fixture('discover-tv') });
+    const rows = await provider.discover(request([], 'series'));
+    const genres = rows.flatMap((row) => (row.kind === 'genre' ? [row.genre] : []));
+    expect(genres).toHaveLength(16);
+    expect(genres).toContain('Action & Adventure');
+    expect(genres).toContain('Sci-Fi & Fantasy');
+  });
+
+  it('stops asking for genres once two have failed', async () => {
+    const { provider, paths } = fakeTmdb({ ...filmLists, '/discover/movie': 429 });
+    const rows = await provider.discover(request([]));
+    expect(rows.map((row) => row.kind)).toEqual(['trending', 'popular', 'upcoming']);
+    expect(paths().filter((path) => path === '/discover/movie')).toHaveLength(2);
   });
 
   it('has nothing for anime', async () => {

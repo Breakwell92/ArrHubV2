@@ -56,6 +56,54 @@ const becauseRows = 3;
 
 type Kind = 'movie' | 'tv';
 
+/** TMDB's genres, by id, as `/genre/movie/list` and `/genre/tv/list` give them. */
+const genres: Record<Kind, readonly (readonly [id: number, name: string])[]> = {
+  movie: [
+    [28, 'Action'],
+    [12, 'Adventure'],
+    [16, 'Animation'],
+    [35, 'Comedy'],
+    [80, 'Crime'],
+    [99, 'Documentary'],
+    [18, 'Drama'],
+    [10751, 'Family'],
+    [14, 'Fantasy'],
+    [36, 'History'],
+    [27, 'Horror'],
+    [10402, 'Music'],
+    [9648, 'Mystery'],
+    [10749, 'Romance'],
+    // TMDB says Science Fiction. AniList says Sci-Fi, and they share a row.
+    [878, 'Sci-Fi'],
+    [53, 'Thriller'],
+    [10770, 'TV Movie'],
+    [10752, 'War'],
+    [37, 'Western'],
+  ],
+  tv: [
+    [10759, 'Action & Adventure'],
+    [16, 'Animation'],
+    [35, 'Comedy'],
+    [80, 'Crime'],
+    [99, 'Documentary'],
+    [18, 'Drama'],
+    [10751, 'Family'],
+    [10762, 'Kids'],
+    [9648, 'Mystery'],
+    [10763, 'News'],
+    [10764, 'Reality'],
+    [10765, 'Sci-Fi & Fantasy'],
+    [10766, 'Soap'],
+    [10767, 'Talk'],
+    [10768, 'War & Politics'],
+    [37, 'Western'],
+  ],
+};
+/** Leaves obscure titles out of a genre's row. */
+const genreMinVotes = 100;
+/** After this many genres fail, TMDB is down or wants us to stop, so the rest aren't asked for. */
+const genreMaxFailures = 2;
+
 /** TMDB numbers films and TV separately. Anime belongs to AniList and TVDB. */
 const kindOf = (mediaType: MediaType): Kind | undefined =>
   mediaType === 'film' ? 'movie' : mediaType === 'series' ? 'tv' : undefined;
@@ -157,7 +205,8 @@ export class TmdbMetadataProvider implements MetadataProvider, MetadataDescriber
 
   /**
    * "Because you have X" for up to three library titles, which change each day, then trending,
-   * popular and upcoming. A row that fails is left out, unless they all fail.
+   * popular and upcoming, then the most popular in each genre. A row that fails is left out,
+   * unless they all fail.
    */
   async discover(request: DiscoverRequest, options?: CallOptions): Promise<DiscoverRow[]> {
     const kind = kindOf(request.mediaType);
@@ -196,13 +245,35 @@ export class TmdbMetadataProvider implements MetadataProvider, MetadataDescriber
       upcoming.then((titles) => ({ kind: 'upcoming' as const, titles })),
     ];
 
-    const settled = await Promise.allSettled(rows);
+    // One at a time, to stay under TMDB's rate limit.
+    const byGenre = async () => {
+      const found: DiscoverRow[] = [];
+      let failures = 0;
+      for (const [id, genre] of genres[kind]) {
+        try {
+          const titles = await list(`/discover/${kind}`, {
+            with_genres: id,
+            sort_by: 'popularity.desc',
+            'vote_count.gte': genreMinVotes,
+            include_adult: 'false',
+          });
+          if (titles.length > 0) found.push({ kind: 'genre', genre, titles });
+        } catch {
+          failures += 1;
+          if (options?.signal?.aborted || failures >= genreMaxFailures) break;
+        }
+      }
+      return found;
+    };
+
+    const [settled, genreRows] = await Promise.all([Promise.allSettled(rows), byGenre()]);
     options?.signal?.throwIfAborted();
     const found = settled.flatMap((result) =>
       result.status === 'fulfilled' && result.value && result.value.titles.length > 0
         ? [result.value]
         : [],
     );
+    found.push(...genreRows);
     const failure = settled.find((result) => result.status === 'rejected');
     if (found.length === 0 && failure) throw failure.reason;
     return found;

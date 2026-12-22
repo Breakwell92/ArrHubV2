@@ -22,6 +22,14 @@ it('shows the rows the server suggests, marking what is owned, wanted or new', a
   const headings = wrapper.findAll('h2').map((heading) => heading.text());
   expect(headings.slice(0, 3)).toEqual(['Trending', 'Popular', 'Coming soon']);
   expect(headings[3]).toMatch(/^Because you have /);
+  expect(headings.slice(4)).toEqual([
+    'Top in Action',
+    'Top in Action & Adventure',
+    'Top in Comedy',
+    'Top in Drama',
+    'Top in Fantasy',
+    'Top in Sci-Fi',
+  ]);
   expect(wrapper.get('h2 a').attributes('href')).toMatch(/^\/library\/[\w-]+$/);
 
   expect(cardNamed(wrapper, 'Trending', 'Arrival').attributes('data-card')).toBe('new');

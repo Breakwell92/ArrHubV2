@@ -101,6 +101,13 @@ export const DiscoverRowSchema = z.discriminatedUnion('kind', [
     because: NonEmptyStringSchema,
     titles: z.array(MetadataTitleSchema),
   }),
+  z.strictObject({
+    kind: z.literal('genre'),
+    /** Its name, such as Fantasy. Providers that name the same genre share a row. */
+    genre: NonEmptyStringSchema,
+    /** The most popular first. */
+    titles: z.array(MetadataTitleSchema),
+  }),
 ]);
 export type DiscoverRow = z.infer<typeof DiscoverRowSchema>;
 

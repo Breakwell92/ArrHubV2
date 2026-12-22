@@ -52,10 +52,20 @@ const typeOptions: FilterOption<LibraryMediaType>[] = libraryMediaTypes.map((typ
   label: typeLabels[type],
 }));
 
-const headings: Record<Exclude<DiscoverSection['kind'], 'because_you_have'>, string> = {
-  trending: 'Trending',
-  popular: 'Popular',
-  upcoming: 'Coming soon',
+/** What tells a row from the others, and its heading. */
+const labelOf = (row: DiscoverSection): { key: string; heading: string } => {
+  switch (row.kind) {
+    case 'trending':
+      return { key: row.kind, heading: 'Trending' };
+    case 'popular':
+      return { key: row.kind, heading: 'Popular' };
+    case 'upcoming':
+      return { key: row.kind, heading: 'Coming soon' };
+    case 'because_you_have':
+      return { key: `${row.kind}:${row.titleId}`, heading: `Because you have ${row.titleName}` };
+    case 'genre':
+      return { key: `${row.kind}:${row.genre}`, heading: `Top in ${row.genre}` };
+  }
 };
 
 /** The rows with something left after the media type, music and games taken out. */
@@ -63,9 +73,7 @@ const rows = computed(() =>
   (store.data ?? [])
     .map((row) => ({
       row,
-      key: row.kind === 'because_you_have' ? `${row.kind}:${row.titleId}` : row.kind,
-      heading:
-        row.kind === 'because_you_have' ? `Because you have ${row.titleName}` : headings[row.kind],
+      ...labelOf(row),
       items: row.items.filter((item) =>
         mediaType.value
           ? item.mediaType === mediaType.value

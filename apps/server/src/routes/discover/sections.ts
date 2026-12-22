@@ -15,7 +15,8 @@ export interface TypeRows {
 
 /**
  * One trending, popular and upcoming row across every media type, as the screen keys them by kind,
- * then a row for each library title with suggestions. Rows left empty are dropped.
+ * then a row for each library title with suggestions, then one for each genre by name. Rows left
+ * empty are dropped.
  */
 export const toSections = (
   types: readonly TypeRows[],
@@ -50,5 +51,21 @@ export const toSections = (
   const once = because.filter(
     (row, index) => because.findIndex(({ titleId }) => titleId === row.titleId) === index,
   );
-  return [...lists, ...once].filter((row) => row.items.length > 0);
+  // A row for each genre, with every media type whose provider names it the same.
+  const byGenre = new Map<string, MetadataTitle[][]>();
+  for (const { rows } of types) {
+    for (const row of rows) {
+      if (row.kind !== 'genre') continue;
+      byGenre.set(row.genre, [...(byGenre.get(row.genre) ?? []), [...row.titles]]);
+    }
+  }
+  const genres = [...byGenre]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([genre, titles]) => ({
+      kind: 'genre' as const,
+      genre,
+      // No overviews: the screen doesn't show them, and these rows hold hundreds of titles.
+      items: unique(interleave(titles).map((title) => toResult({ ...title, overview: undefined }))),
+    }));
+  return [...lists, ...once, ...genres].filter((row) => row.items.length > 0);
 };
