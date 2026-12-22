@@ -10,7 +10,7 @@ const badge = (page: Page) =>
 
 const count = (open: number) => {
   const shown = open + (isPhone() ? 1 : 0);
-  return shown === 0 ? /\D$/ : new RegExp(`\\D${shown}$`);
+  return shown === 0 ? /\D$/ : new RegExp(`\\D${String(shown)}$`);
 };
 
 const openAttention = async (page: Page) => {
