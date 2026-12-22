@@ -80,6 +80,8 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
   const sheet = document.querySelector('[role="dialog"]');
   const links = [...(sheet?.querySelectorAll('a') ?? [])];
   expect(links.map((link) => link.textContent)).toEqual([
+    'Music',
+    'Games',
     'Search',
     'Calendar',
     'Needs attention3',
@@ -88,7 +90,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
     'Feedback',
     'Settings',
   ]);
-  links[1]?.click();
+  links[3]?.click();
   await vi.waitFor(() => {
     expect(router.currentRoute.value.path).toBe('/calendar');
   });

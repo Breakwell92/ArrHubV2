@@ -30,7 +30,8 @@ const scope = computed(() => {
     if (!season) return 'One season';
     return season.name ?? `Season ${String(season.seasonNumber)}`;
   }
-  return title.mediaType === 'film' ? undefined : 'Every season';
+  if (title.mediaType === 'music') return 'Whole album';
+  return title.mediaType === 'series' || title.mediaType === 'anime' ? 'Every season' : undefined;
 });
 </script>
 

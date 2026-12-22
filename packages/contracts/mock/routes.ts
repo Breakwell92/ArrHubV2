@@ -99,7 +99,21 @@ const matches = <T>(wanted: readonly T[] | undefined, value: T) =>
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** As the server's games module has it. A platform's file is known by its stored status. */
+const gameStatusOf = (title: LibraryTitleDetail): TitleStatus => {
+  const platforms = title.platforms ?? [];
+  if (platforms.length === 0) {
+    return title.files.length > 0 ? 'downloaded' : title.monitored ? 'wanted' : 'missing';
+  }
+  const missing = platforms.filter(({ monitored, status }) => monitored && status !== 'downloaded');
+  const any = platforms.some(({ status }) => status === 'downloaded') || title.files.length > 0;
+  if (missing.length === 0 && any) return 'downloaded';
+  if (title.monitored && missing.length > 0) return 'wanted';
+  return any ? 'downloaded' : 'missing';
+};
+
 const statusOf = (title: LibraryTitleDetail): TitleStatus => {
+  if (title.mediaType === 'game') return gameStatusOf(title);
   const held = new Set(title.files.flatMap((file) => file.episodeIds));
   const absent =
     title.mediaType === 'film'
@@ -404,9 +418,15 @@ export const createRouteHandlers = (
       list: ({ query }) => {
         const search = query.search?.toLowerCase() ?? '';
         const titles = state.titles
-          .map(({ seasons, episodes, files, ...title }) => ({
+          .map(({ seasons, episodes, files, platforms, ...title }) => ({
             ...title,
-            status: statusOf({ ...title, seasons, episodes, files }),
+            status: statusOf({
+              ...title,
+              seasons,
+              episodes,
+              files,
+              ...(platforms && { platforms }),
+            }),
             downloading: state.queue.some(
               (item) => item.titleId === title.id && item.status !== 'imported',
             ),
@@ -430,6 +450,10 @@ export const createRouteHandlers = (
           fail(409, `${result.title} is already in the library`, problemTypes.alreadyInLibrary);
         }
         const { mediaFolders, defaultQualityProfiles } = state.settings;
+        // Like the server, a game needs its platforms, as the mock can't tell which it is on.
+        if (body.mediaType === 'game' && body.platforms === undefined) {
+          fail(400, 'Choose the platforms to want this game on', problemTypes.validationFailed);
+        }
         const now = simulation.now();
         const title = LibraryTitleDetailSchema.parse({
           ...result,
@@ -443,6 +467,13 @@ export const createRouteHandlers = (
           qualityProfileId: body.qualityProfileId ?? defaultQualityProfiles[body.mediaType],
           languagePreference: body.languagePreference,
           status: 'missing',
+          ...(body.platforms && {
+            platforms: body.platforms.map((platform) => ({
+              platform,
+              monitored: true,
+              status: 'wanted',
+            })),
+          }),
           seasons: [],
           episodes: [],
           files: [],
@@ -523,7 +554,12 @@ export const createRouteHandlers = (
       }),
       discover: () => {
         // Without TMDB, only anime.
-        const all = metadata().filter((result) => tmdb || result.mediaType === 'anime');
+        // Discover is for films, series and anime.
+        const all = metadata().filter(
+          (result) =>
+            (tmdb && (result.mediaType === 'film' || result.mediaType === 'series')) ||
+            result.mediaType === 'anime',
+        );
         const rows: DiscoverSection[] = [
           { kind: 'trending', items: all.slice(0, 8) },
           { kind: 'popular', items: all.slice(3, 12) },
@@ -606,7 +642,7 @@ export const createRouteHandlers = (
       }),
     },
     search: {
-      start: ({ body }) => {
+      start: ({ body: { platform, ...body } }) => {
         find(state.titles, body.titleId);
         const search = SearchSchema.parse({
           ...body,
@@ -621,6 +657,8 @@ export const createRouteHandlers = (
           createdAt: simulation.now(),
         });
         state.searches.push(search);
+        // A search for a game asks for one platform. The search itself doesn't say which.
+        if (platform !== undefined) state.searchPlatforms.set(search.id, platform);
         return search;
       },
       get: ({ params }) => find(state.searches, params.searchId),
@@ -1116,8 +1154,12 @@ export const createRouteHandlers = (
     backup: createMockBackups(),
     plex: createMockPlex(),
     feedback: createMockFeedback(),
-    games: createMockGames({ detail, indexers: () => state.indexers }),
-    music: createMockMusic(),
+    games: createMockGames({
+      detail,
+      title: (titleId) => find(state.titles, titleId),
+      indexers: () => state.indexers,
+    }),
+    music: createMockMusic(state, detail),
     libraryImport: createMockLibraryImport(),
   };
 };

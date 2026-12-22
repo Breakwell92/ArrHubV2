@@ -148,6 +148,13 @@ All notable changes to `@arrhub/contracts` are documented here.
     seeded `artists` and each entry's `album` and `editions`.
   - `music` routes: list, look up (at MusicBrainz), add, get, change, refresh and remove artists, and
     `getAlbum`, an album's credit, edition and tracks. Single albums use `library.add`.
+- The mock has music and games (DEV-388), with made-up names: two artists and three albums with
+  their tracks, three games wanted on their platforms, music qualities and two music profiles, and
+  releases for an album and a game. A game search asks only for the platform it names, and
+  `library.add` keeps a game's platforms. Additive only.
 - `Title.format` keeps what AniList calls an anime, and `librarySectionOf` says whether a title is
   listed with the films or the TV shows. The library list takes `section`, `monitored` and
   `downloading`, and each `LibraryTitle` says whether it is `downloading`.
+- Golden release cases can be games (`mediaType: 'game'`), and a case's source can be `invented`, a
+  name written after a real naming habit (`pattern`) with no listing behind it. For a game,
+  `language` audio means the game's languages, spoken or written. Additive (DEV-393).

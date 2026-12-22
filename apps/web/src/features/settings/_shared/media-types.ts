@@ -4,8 +4,13 @@ import type { MediaType } from '@arrhub/contracts';
 export const settingsMediaTypes = ['film', 'series', 'anime'] as const satisfies MediaType[];
 export type SettingsMediaType = (typeof settingsMediaTypes)[number];
 
-export const mediaTypeNames: Record<SettingsMediaType, string> = {
+/** The media types a quality profile can be for. Music's qualities are its own. */
+export const qualityMediaTypes = [...settingsMediaTypes, 'music'] as const satisfies MediaType[];
+export type QualityMediaType = (typeof qualityMediaTypes)[number];
+
+export const mediaTypeNames: Record<QualityMediaType, string> = {
   film: 'Films',
   series: 'Series',
   anime: 'Anime',
+  music: 'Music',
 };

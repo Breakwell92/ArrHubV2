@@ -10,10 +10,13 @@ import {
   HistoryEntrySchema,
   IndexerDefinitionSchema,
   IndexerEntrySchema,
+  type GamePlatform,
   type LanguageSettings,
   LibraryTitleDetailSchema,
   type McpConfig,
   MetadataResultSchema,
+  MusicAlbumSchema,
+  MusicArtistSchema,
   QualityProfileSchema,
   QualitySchema,
   QueueItemSchema,
@@ -329,6 +332,109 @@ export const createSeed = (now: Date) => {
     };
   };
 
+  /**
+   * A music album: its tracks are its episodes, all in season 1. `files` holds the numbers of the
+   * tracks downloaded, and the names are made up.
+   */
+  const album = (
+    number: number,
+    title: string,
+    year: number,
+    musicbrainz: string,
+    tracks: string[],
+    files: number[],
+    more: object = {},
+  ) => ({
+    id: id('title', number),
+    mediaType: 'music',
+    title,
+    year,
+    releaseDate: `${String(year)}-05-10`,
+    externalIds: { musicbrainz },
+    alternativeTitles: [],
+    monitored: true,
+    waitForMatch: false,
+    rootFolder: '/media/music',
+    qualityProfileId: id('profile', 3),
+    posterUrl: `/api/images/title-${String(number)}`,
+    status: 'missing',
+    ...stamps(24 * number),
+    ...more,
+    seasons: [
+      {
+        id: id('season', number * 10 + 1),
+        titleId: id('title', number),
+        seasonNumber: 1,
+        monitored: true,
+        episodeCount: tracks.length,
+        ...stamps(24 * number),
+      },
+    ],
+    episodes: tracks.map((name, index) => ({
+      id: id('episode', number * 1000 + index + 1),
+      titleId: id('title', number),
+      seasonId: id('season', number * 10 + 1),
+      seasonNumber: 1,
+      episodeNumber: index + 1,
+      title: name,
+      airDate: `${String(year)}-05-10`,
+      monitored: true,
+      runtimeMinutes: 4,
+      ...stamps(24 * number),
+    })),
+    files: files.map((track) => ({
+      id: id('file', number * 1000 + track),
+      titleId: id('title', number),
+      episodeIds: [id('episode', number * 1000 + track)],
+      path: `/media/music/${title} (${String(year)})/${String(track).padStart(2, '0')} - ${tracks[track - 1] ?? 'Track'}.flac`,
+      sizeBytes: 32_000_000,
+      quality: 'FLAC',
+      addedAt: ago(96),
+    })),
+  });
+
+  /** A game, wanted on some platforms. Each `[platform, downloaded]`; the names are made up. */
+  const game = (
+    number: number,
+    title: string,
+    year: number,
+    igdb: string,
+    platforms: [string, boolean][],
+    more: object = {},
+  ) => ({
+    id: id('title', number),
+    mediaType: 'game',
+    title,
+    year,
+    releaseDate: `${String(year)}-09-15`,
+    externalIds: { igdb },
+    alternativeTitles: [],
+    monitored: true,
+    waitForMatch: false,
+    rootFolder: '/media/games',
+    posterUrl: `/api/images/title-${String(number)}`,
+    status: platforms.every(([, downloaded]) => downloaded) ? 'downloaded' : 'wanted',
+    ...stamps(24 * number),
+    ...more,
+    platforms: platforms.map(([platform, downloaded]) => ({
+      platform,
+      monitored: true,
+      status: downloaded ? 'downloaded' : 'wanted',
+    })),
+    seasons: [],
+    episodes: [],
+    files: platforms
+      .filter(([, downloaded]) => downloaded)
+      .map(([platform], index) => ({
+        id: id('file', number * 1000 + index + 1),
+        titleId: id('title', number),
+        episodeIds: [],
+        path: `/media/games/${platform}/${title} (${String(year)})/${title}.iso`,
+        sizeBytes: 9 * gigabyte,
+        addedAt: ago(120),
+      })),
+  });
+
   const none = undefined;
   const titles = z.array(LibraryTitleDetailSchema).parse([
     film(
@@ -393,7 +499,80 @@ export const createSeed = (now: Date) => {
       [{ files: [none], lastAired: -900 }],
       { format: 'movie', runtimeMinutes: 58 },
     ),
+    // Music: albums by made-up artists. Every track of the first is downloaded.
+    album(
+      11,
+      'Harbour Lights',
+      2014,
+      '5b0f8a52-31c1-4d1e-9f57-0c1a2b3c4d01',
+      ['Tidewater', 'Signal Fires', 'Paper Boats', 'Northern Pier', 'Last Ferry Home'],
+      [1, 2, 3, 4, 5],
+    ),
+    album(
+      12,
+      'Static Bloom',
+      2019,
+      '5b0f8a52-31c1-4d1e-9f57-0c1a2b3c4d02',
+      ['Overture in Grey', 'Static Bloom', 'Glasshouse', 'Telegraph', 'Wildflower Radio', 'Coda'],
+      [1, 2],
+    ),
+    album(
+      13,
+      'Sundial',
+      2023,
+      '5b0f8a52-31c1-4d1e-9f57-0c1a2b3c4d03',
+      ['Morning Hours', 'Sundial', 'Shade', 'Dusk Song'],
+      [],
+      { monitored: false },
+    ),
+    // Games, each wanted on its own platforms. The names are made up.
+    game(14, 'Starfall Drift', 2023, '900101', [
+      ['windows', true],
+      ['switch', false],
+    ]),
+    game(15, 'Lantern Keep', 2021, '900102', [['ps5', false]]),
+    game(16, 'Moss & Rivet', 1995, '900103', [['snes', true]]),
   ]);
+
+  // Music's artists and what each album keeps beyond its title. The names are made up.
+  const artist = (number: number, name: string, more: object) => ({
+    id: `0000000a-0000-4000-8000-${String(number).padStart(12, '0')}`,
+    musicbrainzId: `7c1d2e3f-0000-4000-8000-${String(number).padStart(12, '0')}`,
+    name,
+    sortName: name.replace(/^The (.*)$/, '$1, The'),
+    monitored: true,
+    albumTypes: ['album', 'ep'],
+    includeSecondary: false,
+    qualityProfileId: id('profile', 3),
+    rootFolder: '/media/music',
+    ...stamps(400),
+    ...more,
+  });
+  const artists = z
+    .array(MusicArtistSchema)
+    .parse([
+      artist(1, 'The Paper Lanterns', { type: 'Group', country: 'GB', beginYear: 2009 }),
+      artist(2, 'Mira Okafor', { type: 'Person', country: 'NG', beginYear: 2015 }),
+    ]);
+  const albums = z.array(MusicAlbumSchema).parse(
+    (
+      [
+        [11, 1],
+        [12, 1],
+        [13, 2],
+      ] as const
+    ).map(([title, by]) => {
+      const owner = artists[by - 1];
+      return {
+        titleId: id('title', title),
+        artistId: owner?.id,
+        artistCredit: owner?.name,
+        artistMusicbrainzIds: owner ? [owner.musicbrainzId] : [],
+        primaryType: 'Album',
+        secondaryTypes: [],
+      };
+    }),
+  );
 
   const names = new Map(titles.map((title) => [title.id as string, title.title]));
   const titleName = (number: number) => names.get(id('title', number));
@@ -592,6 +771,100 @@ export const createSeed = (now: Date) => {
       quality: 'Bluray-1080p',
       audioLanguages: ['ja'],
     }),
+    // An album by a made-up artist: how each is encoded is what tells them apart.
+    ...(
+      [
+        [
+          30,
+          'The Paper Lanterns - Static Bloom (2019) [FLAC 24bit 96kHz] WEB',
+          1,
+          1.1,
+          64,
+          'FLAC 24bit',
+          { format: 'flac', lossless: true, bitDepth: 24, sampleRateKhz: 96 },
+          'WEB',
+        ],
+        [
+          31,
+          'The Paper Lanterns - Static Bloom (2019) [FLAC] CD',
+          3,
+          0.32,
+          120,
+          'FLAC',
+          { format: 'flac', lossless: true, bitDepth: 16, sampleRateKhz: 44.1 },
+          'CD',
+        ],
+        [
+          32,
+          'The Paper Lanterns - Static Bloom (2019) [MP3 320]',
+          1,
+          0.11,
+          210,
+          'MP3-320',
+          { format: 'mp3', lossless: false, bitrateKbps: 320 },
+          'WEB',
+        ],
+        [
+          33,
+          'The Paper Lanterns - Static Bloom 2019 MP3 V0',
+          3,
+          0.09,
+          45,
+          'MP3-V0',
+          { format: 'mp3', lossless: false, vbr: 'V0' },
+          'WEB',
+        ],
+      ] as const
+    ).map(([number, name, indexer, sizeGb, seeders, quality, music, source]) =>
+      release(number, 12, name, indexer, sizeGb, seeders, {
+        title: 'Static Bloom',
+        year: 2019,
+        quality,
+        source,
+        music: { artist: 'The Paper Lanterns', discography: false, ...music },
+      }),
+    ),
+    // A made-up game on two platforms. A search asks for one of them.
+    ...(
+      [
+        [40, 'Starfall.Drift.NSW-VENOM', 1, 7.2, 88, 'switch', { regions: [] }],
+        [
+          41,
+          'Starfall Drift v1.0.2 [Switch] [EUR]',
+          3,
+          7.4,
+          31,
+          'switch',
+          { regions: ['europe'], version: '1.0.2' },
+        ],
+        [
+          42,
+          'Starfall.Drift.Update.v1.1.NSW-VENOM',
+          1,
+          0.6,
+          54,
+          'switch',
+          { regions: [], version: '1.1', update: true },
+        ],
+        [43, 'Starfall.Drift-GOG', 3, 12.5, 140, 'windows', { regions: [] }],
+      ] as const
+    ).map(([number, name, indexer, sizeGb, seeders, platform, game]) =>
+      release(
+        number,
+        14,
+        name,
+        indexer,
+        sizeGb,
+        seeders,
+        {
+          title: 'Starfall Drift',
+          releaseGroup: name.split('-').at(-1),
+          platform,
+          game: { update: false, dlc: false, ...game },
+        },
+        40,
+      ),
+    ),
   ]);
   const findRelease = (number: number) => {
     const found = releases.find((entry) => entry.id === id('release', number));
@@ -1097,6 +1370,11 @@ export const createSeed = (now: Date) => {
         ['anime', 'Delicious in Dungeon', 2024, { anilist: '153518' }],
         ['anime', 'The Apothecary Diaries', 2023, { anilist: '161645' }],
         ['anime', 'Spy x Family', 2022, { anilist: '140960' }],
+        // Made up, for adding music and games.
+        ['music', 'Paper Moons', 2021, { musicbrainz: '5b0f8a52-31c1-4d1e-9f57-0c1a2b3c4d11' }],
+        ['music', 'Low Tide Choir', 2024, { musicbrainz: '5b0f8a52-31c1-4d1e-9f57-0c1a2b3c4d12' }],
+        ['game', 'Copper Comet', 2022, { igdb: '900111' }],
+        ['game', 'Lantern Keep II', 2025, { igdb: '900112' }],
       ] as const
     ).map(([mediaType, title, year, externalIds], index) => ({
       mediaType,
@@ -1120,9 +1398,18 @@ export const createSeed = (now: Date) => {
     ['Bluray-2160p', 2160, 'bluray', 300],
     ['Remux-2160p', 2160, 'remux', 600],
   ] as const;
-  const profile = (number: number, name: string, qualities: string[], best: string) => ({
+  // Music's, named by format and bitrate, after the video ones.
+  const musicQualityNames = ['MP3-192', 'MP3-V0', 'MP3-320', 'AAC-256', 'FLAC', 'FLAC 24bit'];
+  const profile = (
+    number: number,
+    name: string,
+    qualities: string[],
+    best: string,
+    more: object = {},
+  ) => ({
     id: id('profile', number),
     name,
+    ...more,
     allowedQualities: qualities,
     sizeLimits: qualityNames
       .filter(([quality]) => qualities.includes(quality))
@@ -1187,6 +1474,10 @@ export const createSeed = (now: Date) => {
       },
     ],
     searches: [] as Search[],
+    /** The platform each game search asks for, by search id. */
+    searchPlatforms: new Map<string, GamePlatform>(),
+    artists,
+    albums,
     // Smaller copies for phones. The simulation makes them.
     copies: [] as Copy[],
     copySettings: { keepDays: 7, maxCacheGb: 50 },
@@ -1201,14 +1492,20 @@ export const createSeed = (now: Date) => {
     cleanup,
     language,
     mcp,
-    qualities: z.array(QualitySchema).parse(
-      qualityNames.map(([name, resolution, source], order) => ({
+    qualities: z.array(QualitySchema).parse([
+      ...qualityNames.map(([name, resolution, source], order) => ({
         name,
         resolution,
         source,
         order,
       })),
-    ),
+      ...musicQualityNames.map((name, order) => ({
+        name,
+        source: 'Audio',
+        order: qualityNames.length + order,
+        mediaType: 'music',
+      })),
+    ]),
     profiles: z.array(QualityProfileSchema).parse([
       profile(
         1,
@@ -1217,6 +1514,8 @@ export const createSeed = (now: Date) => {
         'Remux-2160p',
       ),
       profile(2, '1080p', ['WEBRip-1080p', 'WEBDL-1080p', 'Bluray-1080p'], 'Bluray-1080p'),
+      profile(3, 'Music Any', musicQualityNames, 'FLAC', { mediaType: 'music' }),
+      profile(4, 'Music Lossless', ['FLAC', 'FLAC 24bit'], 'FLAC 24bit', { mediaType: 'music' }),
     ]),
     reputation: z.array(ReputationSchema).parse([
       {
@@ -1276,12 +1575,15 @@ export const createSeed = (now: Date) => {
         { mediaType: 'film', path: '/media/films' },
         { mediaType: 'series', path: '/media/series' },
         { mediaType: 'anime', path: '/media/anime' },
+        { mediaType: 'music', path: '/media/music' },
+        { mediaType: 'game', path: '/media/games' },
       ],
       pathMappings: [{ downloadClientPath: '/data/torrents', serverPath: '/downloads' }],
       defaultQualityProfiles: {
         film: id('profile', 1),
         series: id('profile', 1),
         anime: id('profile', 2),
+        music: id('profile', 3),
       },
       flareSolverrUrl: 'http://192.168.1.10:8191',
       seedRatio: 2,

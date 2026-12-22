@@ -30,9 +30,17 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import ToggleSwitch from '../_shared/SettingsSwitch.vue';
-import { mediaTypeNames, settingsMediaTypes } from '../_shared/media-types';
+import { mediaTypeNames, qualityMediaTypes } from '../_shared/media-types';
 import { problemMessage } from '../_shared/problem';
-import { profileProblems, setAllowed, toProfileBody, toProfileForm } from './profile-form';
+import {
+  type ProfileForm,
+  profileProblems,
+  qualitiesFor,
+  setAllowed,
+  setMediaType,
+  toProfileBody,
+  toProfileForm,
+} from './profile-form';
 import SizeLimitRow from './SizeLimitRow.vue';
 
 /** Changes one quality profile, or makes a new one when `profile` is left out. */
@@ -41,6 +49,14 @@ const emit = defineEmits<{ saved: [profile: QualityProfile]; removed: []; cancel
 
 const form = ref(toProfileForm(props.profile, props.qualities));
 const qualityNamed = (name: string) => props.qualities.find((quality) => quality.name === name);
+// Only those the profile's type can have: music's for music, video ones for the rest.
+const shownQualities = computed(() => qualitiesFor(props.qualities, form.value.mediaType));
+const mediaType = computed({
+  get: () => form.value.mediaType,
+  set: (value: ProfileForm['mediaType']) => {
+    form.value = setMediaType(form.value, value, props.qualities);
+  },
+});
 
 const allowed = computed({
   get: () => form.value.allowedQualities,
@@ -123,11 +139,11 @@ const remove = async () => {
         <FieldLabel for="profile-media-type">For</FieldLabel>
         <NativeSelect
           id="profile-media-type"
-          v-model="form.mediaType"
+          v-model="mediaType"
           class="w-full [&_select]:h-11 md:[&_select]:h-9"
         >
           <NativeSelectOption value="">Any type</NativeSelectOption>
-          <NativeSelectOption v-for="type in settingsMediaTypes" :key="type" :value="type">
+          <NativeSelectOption v-for="type in qualityMediaTypes" :key="type" :value="type">
             {{ mediaTypeNames[type] }}
           </NativeSelectOption>
         </NativeSelect>
@@ -149,7 +165,7 @@ const remove = async () => {
           @update:model-value="chooseAllowed"
         >
           <ToggleGroupItem
-            v-for="quality in qualities"
+            v-for="quality in shownQualities"
             :key="quality.name"
             :value="quality.name"
             class="h-11 px-3 text-muted-foreground md:h-8 data-[state=on]:border-brand/50 data-[state=on]:bg-primary/14 data-[state=on]:text-brand"
@@ -185,7 +201,11 @@ const remove = async () => {
       </Field>
     </FieldGroup>
 
-    <section v-if="form.sizeLimits.length > 0" aria-labelledby="sizes-label">
+    <!-- Music has no running time, so its sizes aren't checked. -->
+    <section
+      v-if="form.sizeLimits.length > 0 && form.mediaType !== 'music'"
+      aria-labelledby="sizes-label"
+    >
       <h3 id="sizes-label" class="text-sm font-semibold">Sizes</h3>
       <p class="text-sm text-muted-foreground">
         In MB per minute, so one limit fits a film and an episode. The thumbs are the smallest, the

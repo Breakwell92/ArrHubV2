@@ -6,7 +6,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useGeneralSettingsStore } from '../_shared/general-settings-store';
 import LoadState from '../_shared/LoadState.vue';
-import { mediaTypeNames, settingsMediaTypes, type SettingsMediaType } from '../_shared/media-types';
+import { mediaTypeNames, qualityMediaTypes, type QualityMediaType } from '../_shared/media-types';
 import { problemMessage } from '../_shared/problem';
 import { profilesFor } from '@/stores/quality-profiles';
 
@@ -17,7 +17,7 @@ const settings = useGeneralSettingsStore();
 settings.keepFresh();
 
 const status = shallowRef('');
-const choose = async (mediaType: SettingsMediaType, value: unknown) => {
+const choose = async (mediaType: QualityMediaType, value: unknown) => {
   const profileId = typeof value === 'string' && value !== '' ? (value as QualityProfileId) : null;
   status.value = 'Saving…';
   try {
@@ -39,8 +39,8 @@ const choose = async (mediaType: SettingsMediaType, value: unknown) => {
     </CardHeader>
     <CardContent class="flex flex-col gap-3">
       <LoadState :state="settings.state" :error="settings.error" @retry="settings.refresh">
-        <FieldGroup class="grid gap-4 sm:grid-cols-3">
-          <Field v-for="mediaType in settingsMediaTypes" :key="mediaType">
+        <FieldGroup class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field v-for="mediaType in qualityMediaTypes" :key="mediaType">
             <FieldLabel :for="`default-profile-${mediaType}`">{{
               mediaTypeNames[mediaType]
             }}</FieldLabel>

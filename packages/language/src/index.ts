@@ -23,6 +23,7 @@ export type {
 } from './stages/details/details-stage.js';
 export * from './stages/name/index.js';
 export * from './stages/ai/index.js';
+export * from './stages/games/index.js';
 export * from './stages/filelist/index.js';
 export * from './stages/postcheck/index.js';
 export * from './reputation/index.js';

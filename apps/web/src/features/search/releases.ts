@@ -8,6 +8,7 @@ import type {
   SearchRelease,
   ShortlistRejected,
 } from '@arrhub/contracts';
+import { encodingOf } from '@/features/music/format';
 
 /** One release as the screen shows it, shortlisted or rejected. */
 export interface ReleaseRow {
@@ -34,6 +35,9 @@ export interface ReleaseRow {
   verdict?: LanguageVerdict | undefined;
   /** How the verdict meets the title's preference, when the server says. */
   languageMatch?: LanguageMatch | undefined;
+  /** Music only: the format and bitrate, such as "FLAC · 24-bit/96 kHz", and whether lossless. */
+  encoding?: string | undefined;
+  lossless?: boolean | undefined;
 }
 
 export interface RejectedGroup {
@@ -74,6 +78,8 @@ const baseRow = (search: Search, release: SearchRelease, top: ReleaseId | undefi
     pickedBy: search.pick?.releaseId === release.id ? search.pick.pickedBy : undefined,
     verdict: release.verdict,
     languageMatch: release.languageMatch,
+    encoding: encodingOf(release.parsed.music),
+    lossless: release.parsed.music?.lossless,
   };
 };
 

@@ -53,6 +53,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
   const links = wrapper.findAll('nav[aria-label="Settings"] a');
   expect(links.map((link) => link.text())).toEqual([
     'Indexers',
+    'Game categories',
     'Download client',
     'Quality and size',
     'Language',
@@ -69,6 +70,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
   ]);
   expect(links.map((link) => link.attributes('href'))).toEqual([
     '/settings/indexers',
+    '/settings/game-categories',
     '/settings/download-client',
     '/settings/quality',
     '/settings/language',

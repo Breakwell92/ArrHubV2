@@ -8,6 +8,8 @@ import type {
   Reputation,
 } from '@arrhub/contracts';
 import { baseLanguage } from '../../verdict/languages.js';
+import { GameReleaseNameStage } from '../games/game-name-stage.js';
+import { readGameName, type GameNameBasis } from '../games/read-game-name.js';
 import { readClaims, type NameClaim } from './claims.js';
 import { loadGroupHabits, type GroupHabit, type GroupHabits } from './groups.js';
 
@@ -55,17 +57,21 @@ export class ReleaseNameStage implements LanguageStagePlugin {
   readonly #groups: GroupHabits;
   readonly #reputation: ReputationPrior;
   readonly #now: () => Date;
+  /** Game releases follow their own habits: regions, MULTi and scene rules. */
+  readonly #games: GameReleaseNameStage;
 
   constructor(options: NameStageOptions = {}) {
     this.#groups = options.groups ?? loadGroupHabits();
     this.#reputation = options.reputation ?? neutralReputation;
     this.#now = options.now ?? (() => new Date());
+    this.#games = new GameReleaseNameStage({ reputation: this.#reputation, now: this.#now });
   }
 
   evaluate(
     release: LanguageStageRelease,
     context: LanguageStageContext,
   ): Promise<LanguageStageResult | undefined> {
+    if (context.title.mediaType === 'game') return this.#games.evaluate(release);
     return Promise.resolve(this.#evaluate(release, context));
   }
 
@@ -115,7 +121,7 @@ type NameTitle = Pick<LanguageStageContext['title'], 'mediaType' | 'originalLang
 /** The audio stage 1 reads from a release, and what that claim rests on. */
 export interface NameClaimReading {
   audio: string[];
-  basis: NameBasis;
+  basis: NameBasis | GameNameBasis;
 }
 
 /**
@@ -127,7 +133,8 @@ export function readNameClaim(
   title: NameTitle,
   groups: GroupHabits = loadGroupHabits(),
 ): NameClaimReading | undefined {
-  const reading = readRelease(release, title, groups);
+  const reading =
+    title.mediaType === 'game' ? readGameName(release) : readRelease(release, title, groups);
   return reading && { audio: reading.audio, basis: reading.basis };
 }
 

@@ -1,6 +1,13 @@
 import type { Quality, QualityProfile, QualityProfileId } from '@arrhub/contracts';
 import { expect, it } from 'vitest';
-import { profileProblems, setAllowed, toProfileBody, toProfileForm } from './profile-form';
+import {
+  profileProblems,
+  qualitiesFor,
+  setAllowed,
+  setMediaType,
+  toProfileBody,
+  toProfileForm,
+} from './profile-form';
 
 const qualities: Quality[] = ['HDTV-720p', 'WEBDL-1080p', 'Bluray-1080p', 'Remux-2160p'].map(
   (name, order) => ({ name, source: 'web', order }),
@@ -47,4 +54,23 @@ it('starts a new profile with everything allowed, and needs a name', () => {
   expect(profileProblems(setAllowed({ ...form, name: 'x' }, [], qualities))).toEqual({
     allowedQualities: 'Allow at least one quality.',
   });
+});
+
+it("offers music's qualities only to a music profile, and video ones to the rest", () => {
+  const mixed: Quality[] = [
+    ...qualities,
+    { name: 'MP3-320', source: 'Audio', order: 10, mediaType: 'music' },
+    { name: 'FLAC', source: 'Audio', order: 11, mediaType: 'music' },
+  ];
+  const names = (list: Quality[]) => list.map(({ name }) => name);
+  expect(names(qualitiesFor(mixed, 'music'))).toEqual(['MP3-320', 'FLAC']);
+  expect(names(qualitiesFor(mixed, 'film'))).toEqual(names(qualities));
+  expect(names(qualitiesFor(mixed, ''))).toEqual(names(qualities));
+  expect(toProfileForm(undefined, mixed).allowedQualities).toEqual(names(qualities));
+
+  const music = setMediaType(toProfileForm(profile, mixed), 'music', mixed);
+  expect(music.allowedQualities).toEqual(['MP3-320', 'FLAC']);
+  expect(music.upgradeUntilQuality).toBe('FLAC');
+  const back = setMediaType({ ...music, allowedQualities: ['FLAC'] }, 'music', mixed);
+  expect(back.allowedQualities).toEqual(['FLAC']);
 });

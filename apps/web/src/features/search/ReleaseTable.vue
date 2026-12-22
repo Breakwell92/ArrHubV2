@@ -63,7 +63,11 @@ const emit = defineEmits<{ grab: [row: ReleaseRow] }>();
             </span>
           </div>
         </TableCell>
-        <TableCell class="truncate">{{ row.quality ?? '—' }}</TableCell>
+        <TableCell v-if="row.encoding" class="whitespace-normal" data-encoding>
+          <span class="font-bold">{{ row.encoding }}</span>
+          <span v-if="row.lossless" class="block text-xs text-brand">Lossless</span>
+        </TableCell>
+        <TableCell v-else class="truncate">{{ row.quality ?? '—' }}</TableCell>
         <TableCell><ReleaseSize :row /></TableCell>
         <TableCell class="text-right tabular-nums">{{ row.seeders ?? '—' }}</TableCell>
         <TableCell class="truncate">{{ row.indexerName }}</TableCell>

@@ -1,0 +1,91 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const watchProblems = (page: Page) => {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) problems.push(message.text());
+  });
+  return problems;
+};
+
+/** Its label is shorter on a phone. */
+const searchLink = (page: Page) =>
+  page.getByRole('main').getByRole('link', { name: /^(Interactive search|Search)$/ });
+
+const noSideScroll = async (page: Page) => {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, page.url()).toBe(0);
+};
+
+test('goes from an artist to an album and its tracks, and searches for it', async ({ page }) => {
+  const problems = watchProblems(page);
+  await page.goto('/music');
+  const artists = page.getByRole('list', { name: 'Artists' }).getByRole('listitem');
+  await expect(artists).toHaveCount(2);
+  await noSideScroll(page);
+
+  await artists.filter({ hasText: 'The Paper Lanterns' }).getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'The Paper Lanterns' })).toBeVisible();
+  const albums = page.getByRole('list', { name: 'Albums' }).getByRole('listitem');
+  await expect(albums).toHaveCount(2);
+  await noSideScroll(page);
+
+  await albums.filter({ hasText: 'Static Bloom' }).getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Static Bloom' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Tracks' }).getByRole('listitem')).toHaveCount(6);
+  await noSideScroll(page);
+
+  await searchLink(page).click();
+  await expect(page).toHaveURL(/\/search\?titleId=/);
+  await expect(page.getByText('Whole album')).toBeVisible();
+  // The format and bitrate lead each music release.
+  const encodings = page.locator('[data-encoding]:visible');
+  await expect(encodings.first()).toBeVisible({ timeout: 15_000 });
+  await expect(encodings.filter({ hasText: 'FLAC · 24-bit/96 kHz' })).not.toHaveCount(0);
+  await noSideScroll(page);
+  expect(problems).toEqual([]);
+});
+
+test('asks for the platform before searching for a game', async ({ page }) => {
+  const problems = watchProblems(page);
+  await page.goto('/games');
+  const games = page.getByRole('list', { name: 'Games' }).getByRole('listitem');
+  await expect(games).toHaveCount(3);
+  await expect(games.filter({ hasText: 'Starfall Drift' })).toContainText('Switch');
+  await noSideScroll(page);
+
+  await games.filter({ hasText: 'Starfall Drift' }).getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Starfall Drift' })).toBeVisible();
+  await noSideScroll(page);
+  await searchLink(page).click();
+  await expect(page.getByText('Which platform should it look for?')).toBeVisible();
+  await expect(page.locator('[data-release]')).toHaveCount(0);
+
+  await page
+    .locator('[aria-labelledby="platform-heading"] button', { hasText: 'Nintendo Switch' })
+    .click();
+  await expect(page).toHaveURL(/platform=switch/);
+  const releases = page.locator('[data-release]:visible');
+  await expect(releases.filter({ hasText: 'NSW' }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(releases.filter({ hasText: 'GOG' })).toHaveCount(0);
+  await noSideScroll(page);
+  expect(problems).toEqual([]);
+});
+
+test('adds a game on the platforms chosen', async ({ page }) => {
+  const problems = watchProblems(page);
+  await page.goto('/games/add?q=comet');
+  await page.getByRole('button', { name: 'Add Copper Comet' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByLabel('Folder')).toHaveValue('/media/games');
+  await sheet.getByRole('button', { name: 'Add to library' }).click();
+  await expect(sheet.getByText('Choose at least one platform.')).toBeVisible();
+  await sheet.getByRole('button', { name: 'PlayStation 5', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Add to library' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Copper Comet' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Platforms' })).toContainText('PlayStation 5');
+  expect(problems).toEqual([]);
+});

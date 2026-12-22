@@ -114,6 +114,28 @@ describe('adding a game', () => {
     });
   });
 
+  it('takes the library default language preference, or the one given', async () => {
+    const { send, database } = await start();
+    database.settings.setLanguage({
+      libraryDefault: 'english_required',
+      animeDefault: 'english_preferred',
+      confidenceThreshold: 0.8,
+    });
+    const added = await send('POST', '/api/library', {
+      mediaType: 'game',
+      externalIds: { igdb: '77' },
+    });
+    expect(added.body).toMatchObject({ languagePreference: 'english_required' });
+
+    const own = await send('POST', '/api/library', {
+      mediaType: 'game',
+      externalIds: { igdb: '1942' },
+      platforms: ['switch'],
+      languagePreference: 'any',
+    });
+    expect(own.body).toMatchObject({ languagePreference: 'any' });
+  });
+
   it('wants the one platform a game is on when none is chosen', async () => {
     const { send } = await start();
     const added = await send('POST', '/api/library', {
