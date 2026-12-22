@@ -50,7 +50,7 @@ export const openLibraryFile = async (
   return { path: file, size: stats.size, modified: stats.mtime, handle };
 };
 
-const videoTypes: Record<string, string> = {
+const mediaTypes: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.m4v': 'video/mp4',
   '.mov': 'video/quicktime',
@@ -58,11 +58,21 @@ const videoTypes: Record<string, string> = {
   '.mkv': 'video/x-matroska',
   '.avi': 'video/x-msvideo',
   '.ts': 'video/mp2t',
+  '.aac': 'audio/aac',
+  '.aif': 'audio/aiff',
+  '.aiff': 'audio/aiff',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.oga': 'audio/ogg',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.wav': 'audio/wav',
 };
 
 /** What a player needs to see in Content-Type. */
-export const videoType = (path: string): string =>
-  videoTypes[extname(path).toLowerCase()] ?? 'application/octet-stream';
+export const mediaType = (path: string): string =>
+  mediaTypes[extname(path).toLowerCase()] ?? 'application/octet-stream';
 
 export interface FileRequest {
   range?: string | undefined;

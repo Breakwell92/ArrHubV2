@@ -6,6 +6,7 @@ import {
   MediaFileSchema,
   NonEmptyStringSchema,
   SeasonIdSchema,
+  TitleIdSchema,
 } from '../domain/index.js';
 import { ServerPathSchema } from './common.js';
 import { defineRoute } from './route.js';
@@ -51,6 +52,18 @@ export const FileLinksSchema = MediaFileSchema.pick({
 });
 export type FileLinks = z.infer<typeof FileLinksSchema>;
 
+/** A signed link that saves a whole album as one ZIP. */
+export const AlbumDownloadSchema = FileLinksSchema.pick({
+  fileName: true,
+  downloadUrl: true,
+  expiresAt: true,
+}).extend({
+  /** The album's files together. The ZIP is a few kilobytes larger. */
+  sizeBytes: z.number().int().min(0),
+});
+export type AlbumDownload = z.infer<typeof AlbumDownloadSchema>;
+
+const albumParams = z.strictObject({ titleId: TitleIdSchema });
 const params = z.strictObject({ fileId: MediaFileIdSchema });
 const signature = z.strictObject({ signature: NonEmptyStringSchema });
 // 206 answers a Range header, so playback can seek and downloads can resume.
@@ -108,6 +121,27 @@ export const fileRoutes = {
     query: signature,
     responses: { 200: bytes, 206: bytes },
     errors: [404, 416],
+  }),
+  createAlbumDownload: defineRoute({
+    method: 'POST',
+    path: '/api/files/albums/:titleId/links',
+    summary: 'Create a short-lived link that saves an album as one ZIP',
+    auth: 'device',
+    access: 'member',
+    params: albumParams,
+    responses: { 201: AlbumDownloadSchema },
+    errors: [404],
+  }),
+  downloadAlbum: defineRoute({
+    method: 'GET',
+    path: '/api/files/albums/:titleId/download',
+    summary: "Save an album's files as one ZIP, made as it is sent. No Range",
+    auth: 'signed',
+    access: 'member',
+    params: albumParams,
+    query: signature,
+    responses: { 200: { contentType: 'application/zip' } },
+    errors: [404],
   }),
 };
 

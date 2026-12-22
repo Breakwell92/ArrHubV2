@@ -89,3 +89,22 @@ test('adds a game on the platforms chosen', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Platforms' })).toContainText('PlayStation 5');
   expect(problems).toEqual([]);
 });
+
+test('plays an album while going from screen to screen', async ({ page }) => {
+  const problems = watchProblems(page);
+  await page.goto('/music?view=albums');
+  await page.getByRole('link', { name: /Static Bloom/ }).click();
+  await page.getByRole('button', { name: 'Play Overture in Grey' }).click();
+  const player = page.getByRole('region', { name: 'Music player' });
+  await expect(player).toContainText('Overture in Grey');
+  await expect(player.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await noSideScroll(page);
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link').first().click();
+  await expect(player).toBeVisible();
+  // The mock's file lasts three seconds, then the next track starts by itself.
+  await expect(player).not.toContainText('Overture in Grey', { timeout: 15_000 });
+  await player.getByRole('button', { name: 'Close the player' }).click();
+  await expect(player).toBeHidden();
+  expect(problems).toEqual([]);
+});

@@ -34,7 +34,7 @@ const onChatScreen = computed(() => route.name === 'chat');
     </aside>
     <Button
       v-else
-      class="fixed right-6 bottom-6 z-20 h-11 rounded-full px-4 shadow-lg"
+      class="fixed right-6 bottom-[calc(var(--player-space)+1.5rem)] z-20 h-11 rounded-full px-4 shadow-lg"
       data-testid="chat-dock-open"
       @click="open = true"
     >

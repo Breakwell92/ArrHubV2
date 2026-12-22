@@ -27,6 +27,7 @@ describe('routes', () => {
       'metadata.image none',
       'files.stream signed',
       'files.download signed',
+      'files.downloadAlbum signed',
       'copies.download signed',
       'system.health none',
     ]);
@@ -65,6 +66,8 @@ describe('routes', () => {
           "files.createSeasonLinks",
           "files.stream",
           "files.download",
+          "files.createAlbumDownload",
+          "files.downloadAlbum",
           "copies.list",
           "copies.start",
           "copies.get",

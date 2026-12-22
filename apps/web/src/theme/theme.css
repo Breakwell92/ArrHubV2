@@ -17,7 +17,11 @@
   --brand-dark: #22c55e;
 
   --radius: 0.5625rem;
-  --bottom-nav-height: 3.75rem;
+  --nav-row-height: 3.75rem;
+  /* What is fixed to the bottom on a phone. AppLayout adds the music player while it is open. */
+  --bottom-nav-height: var(--nav-row-height);
+  /* The music player's height while it is open. */
+  --player-space: 0px;
   --card: var(--surface);
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);

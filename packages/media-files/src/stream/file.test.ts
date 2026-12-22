@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NotServableError, openLibraryFile, respondWithFile, videoType } from './file.js';
+import { NotServableError, openLibraryFile, respondWithFile, mediaType } from './file.js';
 
 let folder: string;
 let library: string;
@@ -119,10 +119,12 @@ describe('respondWithFile', () => {
   });
 });
 
-describe('videoType', () => {
+describe('mediaType', () => {
   it('names the common containers', () => {
-    expect(videoType('/a/b.MP4')).toBe('video/mp4');
-    expect(videoType('/a/b.mkv')).toBe('video/x-matroska');
-    expect(videoType('/a/b.xyz')).toBe('application/octet-stream');
+    expect(mediaType('/a/b.MP4')).toBe('video/mp4');
+    expect(mediaType('/a/b.mkv')).toBe('video/x-matroska');
+    expect(mediaType('/a/01 - Song.FLAC')).toBe('audio/flac');
+    expect(mediaType('/a/b.mp3')).toBe('audio/mpeg');
+    expect(mediaType('/a/b.xyz')).toBe('application/octet-stream');
   });
 });

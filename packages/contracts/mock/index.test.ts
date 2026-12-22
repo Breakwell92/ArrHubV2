@@ -110,6 +110,7 @@ describe('the mock', () => {
       [routes.libraryImport.unmapped.path]: '?mediaType=film',
       [routes.files.stream.path]: '?signature=mock-signature',
       [routes.files.download.path]: '?signature=mock-signature',
+      [routes.files.downloadAlbum.path]: '?signature=mock-signature',
       [routes.copies.download.path]: '?signature=mock-signature',
     };
     // The copy is made, so it can be saved.

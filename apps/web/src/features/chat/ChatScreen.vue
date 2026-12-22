@@ -9,7 +9,7 @@ import ChatPanel from './ChatPanel.vue';
 
 <template>
   <div
-    class="flex h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom))] flex-col pt-[env(safe-area-inset-top)] md:h-dvh md:pt-0"
+    class="flex h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom))] flex-col pt-[env(safe-area-inset-top)] md:h-[calc(100dvh-var(--player-space))] md:pt-0"
   >
     <div class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col md:border-x">
       <ChatPanel />

@@ -1,16 +1,18 @@
 import { Readable } from 'node:stream';
 import { fileRoutes } from '@arrhub/contracts';
-import type { FileLinks, MediaFile, MediaFileId } from '@arrhub/contracts';
+import type { FileLinks, MediaFile, MediaFileId, TitleId } from '@arrhub/contracts';
 import {
+  archiveNames,
   cleanFileName,
   contentDisposition,
+  createArchive,
+  mediaType,
   NotServableError,
   openLibraryFile,
   ProbeFailedError,
   ProbeMissingError,
   probeFile,
   respondWithFile,
-  videoType,
 } from '@arrhub/media-files';
 import type { ProbeOptions } from '@arrhub/media-files';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -19,7 +21,7 @@ import type { Feature } from '../../app/feature.js';
 import { fail, sendProblem } from '../../app/problem.js';
 import { mayDownload } from '../../auth/auth.js';
 import { isFromFamilyEntrance } from '../../auth/entrance.js';
-import { LinkSigner } from './links.js';
+import { albumTarget, LinkSigner } from './links.js';
 import type { LinkOwner } from './links.js';
 import { registerCopies } from './transcode/index.js';
 import type { CopiesOptions } from './transcode/index.js';
@@ -50,10 +52,11 @@ export const createFilesFeature = ({
     auth.setSignedVerifier((request) => {
       const outside = isFromFamilyEntrance(request);
       if (open && !outside) return true;
-      const { fileId } = request.params as { fileId?: string };
+      const { fileId, titleId } = request.params as { fileId?: string; titleId?: string };
+      const target = fileId ?? (titleId === undefined ? undefined : albumTarget(titleId));
       const { signature } = request.query as { signature?: unknown };
-      if (fileId === undefined || typeof signature !== 'string') return false;
-      const owner = signer.verify(fileId, signature);
+      if (target === undefined || typeof signature !== 'string') return false;
+      const owner = signer.verify(target, signature);
       if (owner === undefined) return false;
       // The admin's links are for home only, like the admin's rights.
       if (owner === 'admin') return !outside;
@@ -113,7 +116,7 @@ export const createFilesFeature = ({
           headOnly: request.method === 'HEAD',
         },
         // So that a phone saves it rather than plays it.
-        download ? 'application/octet-stream' : videoType(opened.path),
+        download ? 'application/octet-stream' : mediaType(opened.path),
       );
       reply.headers({ ...response.headers, 'cache-control': 'private' });
       if (response.status === 416) {
@@ -159,6 +162,79 @@ export const createFilesFeature = ({
     route(fileRoutes.download).handle(({ params }, request, reply) =>
       serve(params.fileId, request, reply, true),
     );
+
+    /** An album's files, by path, and what its ZIP is called. */
+    const albumOf = (titleId: TitleId) => {
+      const title = database.titles.get(titleId);
+      if (title?.mediaType !== 'music') return fail(404, 'No such album');
+      const files = database.files
+        .listByTitle(titleId)
+        .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }));
+      if (files.length === 0) return fail(404, 'Nothing of this album is downloaded');
+      const artist = database.musicAlbums.get(titleId)?.artistCredit;
+      const year = title.year === undefined ? '' : ` (${String(title.year)})`;
+      return {
+        files,
+        name: cleanFileName(`${artist === undefined ? '' : `${artist} - `}${title.title}${year}`),
+      };
+    };
+
+    /** Opens and closes each file, so one that is missing is found before anything is sent. */
+    const checkFiles = async (files: readonly MediaFile[]) => {
+      const checked: { file: MediaFile; size: number; modified: Date }[] = [];
+      for (const file of files) {
+        const { opened } = await openFile(file.id);
+        await opened.handle.close();
+        checked.push({ file, size: opened.size, modified: opened.modified });
+      }
+      return checked;
+    };
+
+    route(fileRoutes.createAlbumDownload).handle(async ({ params }, request) => {
+      const { files, name } = albumOf(params.titleId);
+      const checked = await checkFiles(files);
+      const { signature, expiresAt } = signer.sign(
+        albumTarget(params.titleId),
+        ownerOf(request),
+        linkLifetimeMs,
+      );
+      return {
+        fileName: `${name}.zip`,
+        sizeBytes: checked.reduce((total, { size }) => total + size, 0),
+        downloadUrl: `/api/files/albums/${params.titleId}/download?signature=${encodeURIComponent(signature)}`,
+        expiresAt,
+      };
+    });
+
+    route(fileRoutes.downloadAlbum).handle(async ({ params }, request, reply) => {
+      const { files, name } = albumOf(params.titleId);
+      const checked = await checkFiles(files);
+      const names = archiveNames(
+        name,
+        checked.map(({ file }) => file.path),
+      );
+      const { size, body } = createArchive(
+        checked.map(({ file, ...facts }, index) => ({
+          ...facts,
+          name: names[index] ?? fileNameOf(file),
+          open: async () => {
+            const { opened } = await openFile(file.id);
+            return opened.handle.createReadStream({ autoClose: true });
+          },
+        })),
+      );
+      reply.headers({
+        'content-type': 'application/zip',
+        'content-length': String(size),
+        'content-disposition': contentDisposition(`${name}.zip`),
+        'accept-ranges': 'none',
+        'cache-control': 'private',
+        'x-content-type-options': 'nosniff',
+      });
+      if (request.method !== 'HEAD') return reply.send(body);
+      body.destroy();
+      return reply.send(Readable.from([]));
+    });
 
     registerCopies(
       context,

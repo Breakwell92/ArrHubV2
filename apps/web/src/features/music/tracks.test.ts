@@ -1,6 +1,6 @@
 import type { Episode, MediaFile, MusicTrack } from '@arrhub/contracts';
 import { describe, expect, it } from 'vitest';
-import { albumLength, discsOf } from './tracks';
+import { albumLength, discsOf, isPlayable, queueOf } from './tracks';
 
 const episode = (number: number, title?: string) =>
   ({
@@ -47,5 +47,25 @@ describe('discsOf', () => {
     expect(discs).toHaveLength(1);
     expect(discs[0]?.tracks.map(({ name }) => name)).toEqual(['Track 1', 'Two']);
     expect(albumLength(discs)).toBeUndefined();
+  });
+});
+
+describe('queueOf', () => {
+  it('has the tracks a browser can play, and a file of several tracks once', () => {
+    const files = [
+      { id: 'f1', path: '/m/1.flac', episodeIds: ['e1', 'e2'] },
+      { id: 'f3', path: '/m/3.ape', episodeIds: ['e3'] },
+      { id: 'f4', path: '/m/4.mp3', episodeIds: ['e4'] },
+    ] as unknown as MediaFile[];
+    const discs = discsOf(
+      [episode(1, 'One'), episode(2, 'Two'), episode(3, 'Three'), episode(4, 'Four'), episode(5)],
+      files,
+      [track(4, 1, 4, { artistCredit: 'Guest' })],
+    );
+    expect(queueOf(discs, 'Band')).toEqual([
+      { fileId: 'f1', name: 'One', artist: 'Band', lengthSeconds: undefined },
+      { fileId: 'f4', name: 'Four', artist: 'Guest', lengthSeconds: 200 },
+    ]);
+    expect(isPlayable({ path: '/m/a.WMA' })).toBe(false);
   });
 });

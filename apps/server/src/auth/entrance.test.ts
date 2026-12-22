@@ -1,5 +1,8 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import type { IncomingHttpHeaders } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { routes } from '@arrhub/contracts';
 import type { Invite, Member, Route, Session } from '@arrhub/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -18,7 +21,7 @@ interface Answer {
 }
 
 /** The whole server, with the family entrance on a real port. Open at home unless told. */
-const start = async (config: { adminToken?: string } = {}) => {
+const start = async (config: { adminToken?: string; mediaRoots?: string[] } = {}) => {
   const server = await createTestApp({
     config: { adminToken: undefined, defaultIndexers: false, ...config },
   });
@@ -264,6 +267,39 @@ describe('signing in', () => {
     expect((await signIn(password, '203.0.113.50')).status).toBe(201);
     // Each try hashes a password, which is slow on purpose.
   }, 30_000);
+
+  it('plays an album for everyone, but saves it only for those who may download', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'arrhub-entrance-'));
+    closers.push(() => rm(folder, { recursive: true, force: true }));
+    const path = join(folder, '01 - Song.flac');
+    await writeFile(path, 'song');
+    const { app, database, outside, join: joinAs } = await start({ mediaRoots: [folder] });
+    const { member, headers } = await joinAs('member');
+    const { id: titleId } = database.titles.create({
+      title: 'Static Bloom',
+      mediaType: 'music',
+      externalIds: { musicbrainz: 'b1392450-e666-3926-a536-22c65f834433' },
+      alternativeTitles: [],
+      monitored: true,
+      waitForMatch: false,
+    });
+    const file = database.files.create({ titleId, episodeIds: [], path, sizeBytes: 4 });
+    const linksTo = async (target: string) => {
+      const answer = await outside('POST', `/api/files/${target}/links`, { headers });
+      expect(answer.status).toBe(201);
+      return JSON.parse(answer.body) as { streamUrl: string; downloadUrl: string };
+    };
+    const { downloadUrl } = await linksTo(`albums/${titleId}`);
+    const { streamUrl } = await linksTo(file.id);
+    const status = async (url: string) => (await outside('GET', url)).status;
+    expect([await status(downloadUrl), await status(streamUrl)]).toEqual([200, 200]);
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/members/${member.id}`,
+      payload: { canDownload: false },
+    });
+    expect([await status(downloadUrl), await status(streamUrl)]).toEqual([401, 200]);
+  });
 
   it('acts at once on a new role and a removed person', async () => {
     const { app, outside, join } = await start();
