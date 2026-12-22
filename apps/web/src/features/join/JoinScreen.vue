@@ -89,7 +89,7 @@ const join = async () => {
         <!-- For password managers, so they save the name with it. -->
         <input type="text" name="username" autocomplete="username" :value="name" readonly hidden />
         <Field>
-          <FieldLabel for="join-password">Password</FieldLabel>
+          <FieldLabel for="join-password" class="-mb-2 min-h-11">Password</FieldLabel>
           <div class="flex gap-2">
             <Input
               id="join-password"

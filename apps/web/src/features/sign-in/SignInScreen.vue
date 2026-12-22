@@ -81,7 +81,7 @@ const switchWay = () => {
     </p>
     <form class="flex w-full max-w-sm flex-col gap-4" @submit.prevent="signIn">
       <Field v-if="withToken">
-        <FieldLabel for="sign-in-token">Admin token</FieldLabel>
+        <FieldLabel for="sign-in-token" class="-mb-2 min-h-11">Admin token</FieldLabel>
         <Input
           id="sign-in-token"
           v-model="token"
@@ -93,7 +93,7 @@ const switchWay = () => {
       </Field>
       <template v-else>
         <Field>
-          <FieldLabel for="sign-in-name">Name</FieldLabel>
+          <FieldLabel for="sign-in-name" class="-mb-2 min-h-11">Name</FieldLabel>
           <Input
             id="sign-in-name"
             v-model="name"
@@ -106,7 +106,7 @@ const switchWay = () => {
           />
         </Field>
         <Field>
-          <FieldLabel for="sign-in-password">Password</FieldLabel>
+          <FieldLabel for="sign-in-password" class="-mb-2 min-h-11">Password</FieldLabel>
           <Input
             id="sign-in-password"
             v-model="password"

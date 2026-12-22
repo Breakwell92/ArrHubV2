@@ -11,6 +11,10 @@ const openFrieren = async (page: Page) => {
   await expect(page.getByRole('heading', { level: 2, name: /Frieren/ })).toBeVisible();
   // The mock answers one indexer a second.
   await expect(page.getByText(/indexers have answered/)).toHaveCount(0, { timeout: 15_000 });
+  // That is also true before the first one starts, so wait for the whole shortlist too.
+  await expect(
+    page.getByRole('region', { name: 'Shortlist' }).locator('[data-release]'),
+  ).toHaveCount(3, { timeout: 15_000 });
   return titleId;
 };
 

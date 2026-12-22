@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
 import { settingsSections } from '@/app/features';
 import { may } from '@/stores/session';
 
 /** The first section this person may see, beside the list on a wide screen. */
-const section = computed(() => settingsSections.find(({ access }) => may(access)));
+const section = computed(() => {
+  const first = settingsSections.find(({ access }) => may(access));
+  return first && defineAsyncComponent(first.component);
+});
 </script>
 
 <template>
-  <component :is="section.component" v-if="section" />
+  <component :is="section" v-if="section" />
 </template>
