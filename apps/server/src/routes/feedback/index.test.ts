@@ -165,3 +165,24 @@ it('refuses a page with a query, which can hold a title', async () => {
   const { send } = await start();
   expect((await send('POST', '', { ...report, page: '/search?q=Dune' })).status).toBe(400);
 });
+
+it('takes a few a day from a member, unnamed and without a link to Linear', async () => {
+  const { app, send, linear, pairDevice } = await start();
+  const { headers } = pairDevice(undefined, { role: 'member', canDownload: true });
+  const sendAsMember = () =>
+    app.inject({ method: 'POST', url: '/api/feedback', headers, payload: report });
+  expect((await sendAsMember()).json()).toMatchObject({
+    status: 409,
+    title: 'Feedback is not set up on this server yet. Tell whoever runs it.',
+  });
+  await send('PATCH', '/config', { apiKey, project });
+  const first = await sendAsMember();
+  expect(first.statusCode).toBe(201);
+  expect(first.json()).toEqual({ identifier: 'DEV-500' });
+  expect(linear.input('issueCreate')?.description).toContain('- From: a member, not the admin');
+  for (let count = 1; count < 10; count += 1) await sendAsMember();
+  expect((await sendAsMember()).statusCode).toBe(429);
+  expect((await send('POST', '', report)).status).toBe(201);
+  const config = await app.inject({ url: '/api/feedback/config', headers });
+  expect(config.statusCode).toBe(403);
+});

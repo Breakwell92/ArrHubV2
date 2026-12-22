@@ -55,10 +55,10 @@ export const SendFeedbackSchema = z.strictObject({
 });
 export type SendFeedback = z.infer<typeof SendFeedbackSchema>;
 
-/** The ticket a report became, such as DEV-426. */
+/** The ticket a report became, such as DEV-426. Only admins get its address. */
 export const FeedbackTicketSchema = z.strictObject({
   identifier: NonEmptyStringSchema,
-  url: UrlSchema,
+  url: UrlSchema.optional(),
 });
 export type FeedbackTicket = z.infer<typeof FeedbackTicketSchema>;
 
@@ -89,9 +89,12 @@ export const feedbackRoutes = {
   send: defineRoute({
     method: 'POST',
     path: '/api/feedback',
-    summary: 'File a bug report or feature request in Linear',
+    summary: 'File a bug report or feature request in Linear. Members may send a few a day',
     auth: 'device',
+    access: 'member',
     body: SendFeedbackSchema,
     responses: { 201: FeedbackTicketSchema },
+    // 409 until Linear is set up.
+    errors: [409, 429, 502],
   }),
 };

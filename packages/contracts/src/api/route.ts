@@ -18,8 +18,8 @@ export type RouteAuth = 'device' | 'signed' | 'none';
 
 /**
  * Who may use a route, besides admins: a `member`, or `anyone` at all, without signing in.
- * A route that doesn't say is for admins only, and the family entrance answers as if it weren't
- * there.
+ * A route that doesn't say is for admins only. On the family entrance it is there only for a person
+ * who signed in as an admin: everyone else gets the answer of a route that doesn't exist.
  */
 export type RouteAccess = 'anyone' | 'member';
 

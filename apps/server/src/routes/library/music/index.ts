@@ -10,12 +10,12 @@ import type {
 } from '@arrhub/contracts';
 import { OrchestratorError } from '@arrhub/search';
 import { albumStatus, createMusicModule } from '@arrhub/media-music';
+import type { FastifyRequest } from 'fastify';
 import type { FeatureContext } from '../../../app/feature.js';
-import { roleHere } from '../../../auth/auth.js';
-import { hideFolders } from '../hide-folders.js';
 import { fail } from '../../../app/problem.js';
 import type { Registry } from '../../../registry/registry.js';
 import { readSettings } from '../../settings/general.js';
+import { refuseFolders, shownTo } from '../hide-folders.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { LibraryKindFactory } from '../kind.js';
 import { addArtistAlbums } from './artists.js';
@@ -196,9 +196,17 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
     ),
   });
 
+  const shownDetail = (request: FastifyRequest, artist: MusicArtist): MusicArtistDetail => {
+    const { albums, ...rest } = artistDetail(artist);
+    return {
+      ...shownTo(request, rest),
+      albums: albums.map((album) => shownTo(request, album)),
+    };
+  };
+
   route(musicRoutes.listArtists).handle((_input, request) => ({
     items: database.musicArtists.list().map((stored) => {
-      const artist = roleHere(request) === 'admin' ? stored : hideFolders(stored);
+      const artist = shownTo(request, stored);
       const albums = albumsOf(artist);
       return {
         ...artist,
@@ -218,7 +226,8 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
     };
   });
 
-  route(musicRoutes.addArtist).handle(async ({ body }) => {
+  route(musicRoutes.addArtist).handle(async ({ body }, request) => {
+    refuseFolders(request, body);
     checkProfile(body.qualityProfileId);
     if (body.rootFolder !== undefined) checkRootFolder(body.rootFolder);
     const alreadyAdded = () => {
@@ -262,16 +271,14 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
       log.warn({ err: error, artistId: artist.id }, "the artist's albums could not be added");
     }
     fillSoon();
-    return artistDetail(artist);
+    return shownDetail(request, artist);
   });
 
-  route(musicRoutes.getArtist).handle(({ params }, request) => {
-    const detail = artistDetail(artistOf(params.artistId));
-    if (roleHere(request) === 'admin') return detail;
-    return { ...hideFolders(detail), albums: detail.albums.map((album) => hideFolders(album)) };
-  });
+  route(musicRoutes.getArtist).handle(({ params }, request) =>
+    shownDetail(request, artistOf(params.artistId)),
+  );
 
-  route(musicRoutes.updateArtist).handle(({ params, body }) => {
+  route(musicRoutes.updateArtist).handle(({ params, body }, request) => {
     const artist = artistOf(params.artistId);
     if (body.qualityProfileId !== undefined && body.qualityProfileId !== null) {
       checkProfile(body.qualityProfileId);
@@ -283,7 +290,7 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
         ...(body.includeSecondary !== undefined && { includeSecondary: body.includeSecondary }),
         ...(body.qualityProfileId !== undefined && { qualityProfileId: body.qualityProfileId }),
       }) ?? fail(404, 'No such artist');
-    return artistDetail(saved);
+    return shownDetail(request, saved);
   });
 
   route(musicRoutes.removeArtist).handle(({ params }) => {
@@ -294,11 +301,11 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
     });
   });
 
-  route(musicRoutes.refreshArtist).handle(async ({ params }) => {
+  route(musicRoutes.refreshArtist).handle(async ({ params }, request) => {
     const artist = artistOf(params.artistId);
     await addArtistAlbums(database, music, artist, 'all').catch(asProblem('artist'));
     fillSoon();
-    return artistDetail(artist);
+    return shownDetail(request, artist);
   });
 
   route(musicRoutes.getAlbum).handle(({ params }) => {

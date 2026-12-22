@@ -6,7 +6,7 @@ export default defineFeature({
     {
       path: '/feedback',
       name: 'feedback',
-      meta: { title: 'Feedback' },
+      meta: { title: 'Feedback', access: 'member' },
       component: () => import('./FeedbackScreen.vue'),
     },
   ],
@@ -14,6 +14,7 @@ export default defineFeature({
     label: 'Feedback',
     icon: MessageSquareWarningIcon,
     to: '/feedback',
+    access: 'member',
     order: 78,
     phone: 'more',
   },

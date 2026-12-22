@@ -6,14 +6,14 @@ Family can open ArrHub at a web address of your own, such as `https://arrhub.exa
 
 One port on the router leads to one program, Caddy, which passes everything to one place: ArrHub's family entrance.
 
-| Layer                          | What it does                                                                                                                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Router                         | Forwards port 443, and nothing else                                                                                                                                                  |
-| Caddy, in a service of its own | Does the https. Its settings name one destination, only root can change them, and it can't see your files                                                                            |
-| Firewall rule for Caddy's user | The kernel refuses it every other address on this computer and at home, such as qBittorrent, Plex, the router or ArrHub's own main port                                              |
-| ArrHub's family entrance       | Always asks for sign-in, whatever the main port does. It has no settings, no deleting, no search or grab, no MCP and no admin token. These answer "not found" there, to an admin too |
+| Layer                          | What it does                                                                                                                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Router                         | Forwards port 443, and nothing else                                                                                                                                                                                                                                          |
+| Caddy, in a service of its own | Does the https. Its settings name one destination, only root can change them, and it can't see your files                                                                                                                                                                    |
+| Firewall rule for Caddy's user | The kernel refuses it every other address on this computer and at home, such as qBittorrent, Plex, the router or ArrHub's own main port                                                                                                                                      |
+| ArrHub's family entrance       | Always asks for sign-in, whatever the main port does. Members can watch, add, search for, download and delete titles, and send feedback. Settings and the rest answer "not found" unless a person signed in as an admin asks. It takes no admin token, and has no MCP at all |
 
-Admins keep using the home address or Tailscale for everything else. Wrong passwords and invites are slowed down after a few tries, for each address and each name.
+Anyone who gets a password can delete titles and their files from anywhere, and an admin's opens the settings too. So give everyone a long one that is used nowhere else, make everyone but yourself a member, and keep a backup of what you can't replace. Wrong passwords and invites are slowed down after a few tries, for each address and each name.
 
 ## 1. Check that your broadband allows it
 
@@ -75,7 +75,7 @@ journalctl -u arrhub-family -f
 With a phone on mobile data, Tailscale off:
 
 - `https://arrhub.example.com` shows the sign-in screen.
-- `https://arrhub.example.com/api/settings` says not found.
+- `https://arrhub.example.com/api/settings` says not found, on a phone that isn't signed in.
 - `http://<your public address>:4848` and `https://<your public address>` don't open.
 
 At home, on your own Wi-Fi, the address may not open even though it works everywhere else. Some routers can't lead you back in to your own address (look for "NAT loopback" or "hairpin NAT" in its settings).

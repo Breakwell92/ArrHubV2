@@ -258,6 +258,7 @@ export const copyRoutes = {
     path: '/api/files/:fileId/copies/:copyId',
     summary: 'Cancel a copy, or remove a ready one from the cache. The original is untouched',
     auth: 'device',
+    access: 'member',
     params: copyParams,
     responses: { 204: null },
     errors: [404],

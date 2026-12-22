@@ -51,7 +51,6 @@ import { sectionAt, sectionById } from './sections';
 import StatusBadge from './StatusBadge.vue';
 import TitleActions from './TitleActions.vue';
 import TitleMoreMenu from './TitleMoreMenu.vue';
-import { isAdmin } from '@/stores/session';
 
 const props = defineProps<{ titleId: string }>();
 const id = computed(() => props.titleId as TitleId);
@@ -64,7 +63,7 @@ useServerEvent('import_done', ({ result }) => {
 });
 
 const options = useLibraryOptionsStore();
-if (isAdmin.value) options.keepFresh();
+options.keepFresh();
 
 const notFound = computed(
   () => title.error.value instanceof ApiError && title.error.value.status === 404,
@@ -193,7 +192,7 @@ const removing = shallowRef(false);
         <ChevronLeftIcon data-icon="inline-start" />
         {{ section?.label ?? 'Library' }}
       </Button>
-      <TitleMoreMenu v-if="isAdmin && detail && !notFound" @remove="removing = true" />
+      <TitleMoreMenu v-if="detail && !notFound" @remove="removing = true" />
     </div>
 
     <div v-if="title.state.value === 'loading'" class="flex gap-4" aria-busy="true">
@@ -349,7 +348,7 @@ const removing = shallowRef(false);
           </Card>
         </div>
 
-        <Card v-if="isAdmin" size="sm">
+        <Card size="sm">
           <CardHeader>
             <CardTitle as="h2">Settings</CardTitle>
           </CardHeader>

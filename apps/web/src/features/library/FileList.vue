@@ -60,7 +60,7 @@ const covers = (file: MediaFile) =>
             <span>Added {{ formatDate(file.addedAt) }}</span>
           </span>
           <FindSubtitlesButton
-            v-if="isAdmin && subtitles.data.value"
+            v-if="subtitles.data.value"
             class="mt-1"
             :file-id="file.id"
             :subtitles="subtitlesById.get(file.id)"

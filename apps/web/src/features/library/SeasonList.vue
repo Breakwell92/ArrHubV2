@@ -14,7 +14,7 @@ import ToggleSwitch from './ToggleSwitch.vue';
 import { episodeCode, formatDate, today } from './format';
 import { screenLinks } from './links';
 import ScreenLinkButton from './ScreenLinkButton.vue';
-import { canDownload, isAdmin } from '@/stores/session';
+import { canDownload } from '@/stores/session';
 
 /** Seasons, each opening to its episodes, with monitoring and links to search and play. */
 const props = defineProps<{ title: LibraryTitleDetail; busy: boolean }>();
@@ -111,14 +111,13 @@ const openByDefault = computed(() =>
           icon-only
         />
         <ScreenLinkButton
-          v-if="isAdmin"
           :to="screenLinks.search({ titleId: title.id, seasonId: season.id })"
           :label="`Search ${seasonName(season)}`"
           :icon="SearchIcon"
           variant="ghost"
           icon-only
         />
-        <div v-if="isAdmin" class="flex size-11 items-center justify-center">
+        <div class="flex size-11 items-center justify-center">
           <ToggleSwitch
             :model-value="season.monitored"
             :disabled="busy"
@@ -167,14 +166,13 @@ const openByDefault = computed(() =>
               icon-only
             />
             <ScreenLinkButton
-              v-if="isAdmin"
               :to="screenLinks.search({ titleId: title.id, episodeId: episode.id })"
               :label="`Search ${episodeCode(episode)}`"
               :icon="SearchIcon"
               variant="ghost"
               icon-only
             />
-            <div v-if="isAdmin" class="flex size-11 shrink-0 items-center justify-center">
+            <div class="flex size-11 shrink-0 items-center justify-center">
               <ToggleSwitch
                 :model-value="episode.monitored"
                 :disabled="busy"

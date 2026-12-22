@@ -6,9 +6,16 @@ export default defineFeature({
     {
       path: '/queue',
       name: 'queue',
-      meta: { title: 'Queue' },
+      meta: { title: 'Queue', access: 'member' },
       component: () => import('./QueueScreen.vue'),
     },
   ],
-  nav: { label: 'Queue', icon: DownloadIcon, to: '/queue', order: 40, phone: 'bar' },
+  nav: {
+    label: 'Queue',
+    icon: DownloadIcon,
+    to: '/queue',
+    access: 'member',
+    order: 40,
+    phone: 'bar',
+  },
 });

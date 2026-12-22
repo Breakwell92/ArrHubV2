@@ -21,9 +21,9 @@ export type Caller = { kind: 'admin' } | { kind: 'device'; device: Device; membe
 export const roleOf = (caller: Caller | undefined): MemberRole =>
   caller?.kind === 'device' ? caller.member.role : 'admin';
 
-/** What they may do where they are now: the family entrance has nothing for admins only. */
+/** What they may do where they are now. On the family entrance, only a person can be an admin. */
 export const roleHere = (request: FastifyRequest, caller = request.caller): MemberRole =>
-  isFromFamilyEntrance(request) ? 'member' : roleOf(caller);
+  isFromFamilyEntrance(request) && caller?.kind !== 'device' ? 'member' : roleOf(caller);
 
 export const mayDownload = (member: Member): boolean =>
   member.role === 'admin' || member.canDownload;
@@ -93,15 +93,20 @@ export class Authenticator {
 
   /**
    * Lets the request through or throws, and says who sent it when that is known. On the family
-   * entrance, a route for admins only answers 404 to everyone, admins included.
+   * entrance, a route for admins only answers 404 to everyone but a person signed in as an admin,
+   * and one that is for home only answers 404 to them too.
    */
   async check(
     request: FastifyRequest,
     declared: RouteAuth,
-    access?: RouteAccess,
+    access?: RouteAccess | 'home',
   ): Promise<Caller | undefined> {
     const outside = isFromFamilyEntrance(request);
-    if (outside && access === undefined) return fail(404, 'Not found');
+    const adminsOnly = access === undefined || access === 'home';
+    if (outside && adminsOnly) {
+      const person = access === 'home' ? undefined : this.identify(request);
+      if (person?.kind !== 'device' || roleOf(person) !== 'admin') return fail(404, 'Not found');
+    }
     // A route open to anyone at home, such as posters, still needs a person outside.
     const auth = outside && access !== 'anyone' && declared === 'none' ? 'device' : declared;
     if (auth === 'none') return undefined;
@@ -116,8 +121,7 @@ export class Authenticator {
     }
     // The admin token and the server's own tokens are for home only.
     if (outside && caller.kind === 'admin') return fail(401, 'Sign in first');
-    if (access === undefined && roleOf(caller) !== 'admin')
-      return fail(403, "Your account can't do this");
+    if (adminsOnly && roleOf(caller) !== 'admin') return fail(403, "Your account can't do this");
     return caller;
   }
 

@@ -7,7 +7,7 @@ import { clearDeviceToken, getDeviceToken } from '@/api/device-token';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import { clearSession, isAdmin, session } from '@/stores/session';
+import { clearSession, session } from '@/stores/session';
 import { roles } from '../members/roles';
 import { problemMessage } from '../settings/_shared/problem';
 
@@ -43,11 +43,7 @@ const signOut = async () => {
         <h2>{{ member?.name ?? 'Account' }}</h2>
       </CardTitle>
       <CardDescription>
-        <template v-if="member?.role === 'admin' && !isAdmin">
-          You are an admin. Admin settings are only open at home or on Tailscale, not at this
-          address.
-        </template>
-        <template v-else-if="member">{{ roles[member.role].explanation }}</template>
+        <template v-if="member">{{ roles[member.role].explanation }}</template>
         <template v-else-if="withToken">Signed in with the admin token.</template>
         <template v-else>
           Nobody is signed in here. At this address, the server treats everyone as its admin.

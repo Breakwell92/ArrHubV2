@@ -6,9 +6,16 @@ export default defineFeature({
     {
       path: '/search',
       name: 'search',
-      meta: { title: 'Search' },
+      meta: { title: 'Search', access: 'member' },
       component: () => import('./SearchScreen.vue'),
     },
   ],
-  nav: { label: 'Search', icon: SearchIcon, to: '/search', order: 30, phone: 'more' },
+  nav: {
+    label: 'Search',
+    icon: SearchIcon,
+    to: '/search',
+    access: 'member',
+    order: 30,
+    phone: 'more',
+  },
 });

@@ -85,6 +85,7 @@ export const gameRoutes = {
     path: '/api/library/:titleId/platforms',
     summary: 'Set the platforms a game is wanted on',
     auth: 'device',
+    access: 'member',
     params: z.strictObject({ titleId: TitleIdSchema }),
     body: SetGamePlatformsSchema,
     responses: { 200: LibraryTitleDetailSchema },

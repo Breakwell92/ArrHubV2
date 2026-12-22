@@ -9,7 +9,8 @@ declare module 'fastify' {
     /** Who may call the route. Left out means `device`. */
     auth?: RouteAuth;
     /** Who may use it besides admins. Left out means nobody else, and never from outside. */
-    access?: RouteAccess | undefined;
+    /** `home` keeps a route off the family entrance, even for an admin. */
+    access?: RouteAccess | 'home' | undefined;
   }
 }
 

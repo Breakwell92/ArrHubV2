@@ -1,4 +1,3 @@
-import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '@/api';
 import { clearSession } from '@/stores/session';
@@ -38,18 +37,10 @@ it('lets an admin approve what a member asked for, which adds it', async () => {
   });
 });
 
-it('lets a member ask from Discover, and see only their own', async () => {
+it('shows a member only their own', async () => {
   await asAlex();
-  await open('/discover');
-  const ask = await vi.waitFor(() => {
-    const found = document.querySelector<HTMLButtonElement>('button[aria-label^="Ask for "]');
-    if (!found) throw new Error('nothing to ask for');
-    return found;
+  await open('/requests');
+  await vi.waitFor(() => {
+    expect(document.body.textContent).toContain('No requests');
   });
-  const title = ask.getAttribute('aria-label')?.replace('Ask for ', '') ?? '';
-  expect(document.querySelector('button[aria-label^="Add "]')).toBeNull();
-  ask.click();
-  expect((await button(`You asked for ${title}`)).disabled).toBe(true);
-  await flushPromises();
-  expect((await api.requests.list()).items).toMatchObject([{ title, member: { name: 'Alex' } }]);
 });

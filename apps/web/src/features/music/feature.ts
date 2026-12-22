@@ -12,7 +12,7 @@ export default defineFeature({
     {
       path: '/music/add',
       name: 'add-music',
-      meta: { title: 'Add music' },
+      meta: { title: 'Add music', access: 'member' },
       component: () => import('./AddMusicScreen.vue'),
     },
     {

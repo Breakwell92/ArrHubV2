@@ -34,6 +34,7 @@ export const queueRoutes = {
     path: '/api/queue',
     summary: 'List downloads',
     auth: 'device',
+    access: 'member',
     query: listQuery(['createdAt', 'progress'], '-createdAt', {
       status: manyOf(DownloadItemStatusSchema),
     }),
@@ -44,6 +45,7 @@ export const queueRoutes = {
     path: '/api/queue/:downloadItemId',
     summary: 'Remove a download and its data, and optionally blocklist it and search again',
     auth: 'device',
+    access: 'member',
     params: z.strictObject({ downloadItemId: DownloadItemIdSchema }),
     query: z.strictObject({ blocklist: queryBoolean(), searchAgain: queryBoolean() }),
     responses: { 204: null },
@@ -58,6 +60,7 @@ export const queueRoutes = {
     // qBittorrent didn't answer. A retry while that download is already being imported waits for it.
     summary: 'Try a failed import again now',
     auth: 'device',
+    access: 'member',
     params: z.strictObject({ downloadItemId: DownloadItemIdSchema }),
     responses: { 200: QueueItemSchema },
     errors: [404, 409, 502],

@@ -113,8 +113,8 @@ export const createMcpFeature = ({ tools, version }: McpFeatureOptions = {}): Fe
     app.route({
       method: ['GET', 'POST', 'DELETE'],
       url: mcpPath,
-      // It checks its own token below, not a device's.
-      config: { auth: 'none' },
+      // It checks its own token below, not a device's. A token is no person, so never from outside.
+      config: { auth: 'none', access: 'home' },
       handler: async (request, reply) => {
         if (fromOtherSite(request)) return fail(403, 'MCP is not open to web pages');
         const stored = readStored(database);

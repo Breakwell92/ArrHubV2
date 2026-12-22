@@ -80,8 +80,8 @@ const gridClass =
 
 <template>
   <ScreenPage title="Games" class="max-md:pb-24">
-    <template v-if="isAdmin" #actions>
-      <Button variant="outline" as-child class="max-md:hidden">
+    <template #actions>
+      <Button v-if="isAdmin" variant="outline" as-child class="max-md:hidden">
         <RouterLink to="/settings/game-categories">Categories</RouterLink>
       </Button>
       <Button as-child class="max-md:hidden">
@@ -156,11 +156,11 @@ const gridClass =
       <EmptyHeader>
         <EmptyMedia variant="icon"><Gamepad2Icon /></EmptyMedia>
         <EmptyTitle>No games yet</EmptyTitle>
-        <EmptyDescription v-if="isAdmin"
+        <EmptyDescription
           >Add a game from IGDB, and choose the platforms you want it on.</EmptyDescription
         >
       </EmptyHeader>
-      <EmptyContent v-if="isAdmin">
+      <EmptyContent>
         <Button as-child>
           <RouterLink to="/games/add"><PlusIcon data-icon="inline-start" />Add a game</RouterLink>
         </Button>
@@ -188,7 +188,6 @@ const gridClass =
     </ul>
 
     <RouterLink
-      v-if="isAdmin"
       to="/games/add"
       aria-label="Add a game"
       class="fixed right-[calc(env(safe-area-inset-right)+1rem)] bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+1rem)] z-30 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:hidden"

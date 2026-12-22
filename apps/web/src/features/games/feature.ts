@@ -12,7 +12,7 @@ export default defineFeature({
     {
       path: '/games/add',
       name: 'add-game',
-      meta: { title: 'Add a game' },
+      meta: { title: 'Add a game', access: 'member' },
       component: () => import('./AddGameScreen.vue'),
     },
     {
@@ -26,7 +26,7 @@ export default defineFeature({
     {
       path: '/games/:titleId/search',
       name: 'game-search',
-      meta: { title: 'Search' },
+      meta: { title: 'Search', access: 'member' },
       component: () => import('./GameSearchScreen.vue'),
       props: true,
     },

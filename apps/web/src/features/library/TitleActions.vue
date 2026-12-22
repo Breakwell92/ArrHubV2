@@ -5,7 +5,7 @@ import { computed } from 'vue';
 import { Button, type ButtonVariants } from '@/components/ui/button';
 import { screenLinks } from './links';
 import ScreenLinkButton from './ScreenLinkButton.vue';
-import { canDownload, isAdmin } from '@/stores/session';
+import { canDownload } from '@/stores/session';
 
 /** Search, and for a film with a file, play and download. Episodes have their own in the list. */
 const props = defineProps<{
@@ -25,14 +25,12 @@ const size = computed((): ButtonVariants['size'] => (props.stacked ? 'lg' : 'def
 <template>
   <div :class="stacked ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-2'">
     <ScreenLinkButton
-      v-if="isAdmin"
       :to="screenLinks.search({ titleId: title.id })"
       :label="stacked ? 'Search' : 'Interactive search'"
       :icon="SearchIcon"
       :size
     />
     <Button
-      v-if="isAdmin"
       variant="outline"
       :size
       :disabled="searching !== 'idle'"

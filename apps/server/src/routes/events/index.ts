@@ -8,24 +8,30 @@ import { defineFeature } from '../../app/feature.js';
 import type { ServerEvent } from '@arrhub/contracts';
 import { roleHere } from '../../auth/auth.js';
 import type { EventBus } from '../../events/event-bus.js';
+import { hideFoldersInEvent } from '../library/hide-folders.js';
 
 // The contract promises one at least every 15 seconds.
 const heartbeatMs = 10_000;
 // A client this far behind is gone or stuck. It can reconnect and have the rest replayed.
 const maxWaitingBytes = 1024 * 1024;
 
-/** What a person who isn't an admin hears of. The others name files, releases and indexers. */
+/** What a person who isn't an admin hears of, without folders. The rest is for whoever runs it. */
 const forEveryone: ReadonlySet<ServerEvent['type']> = new Set([
   'resync',
   'copy_progress',
   'request_changed',
+  'queue_progress',
+  'grab',
+  'import_done',
+  'language_check',
+  'search_progress',
 ]);
 
 /** Where the stream starts: now, or where the client was, with what it has missed since. */
 const openingOf = (
   events: EventBus,
   lastEventId: string | undefined,
-  concerns: (event: ServerEvent) => boolean,
+  heard: (event: ServerEvent) => ServerEvent | undefined,
 ): string => {
   const { currentId } = events;
   if (!lastEventId) return encodeEventId(currentId);
@@ -35,8 +41,10 @@ const openingOf = (
   return (
     encodeEventId(lastEventId) +
     missed
-      .filter(({ event }) => concerns(event))
-      .map(({ id, event }) => encodeServerEvent(id, event))
+      .map(({ id, event }) => {
+        const mine = heard(event);
+        return mine ? encodeServerEvent(id, mine) : '';
+      })
       .join('')
   );
 };
@@ -52,7 +60,11 @@ export default defineFeature(({ route, app, auth, events }) => {
   route(eventRoutes.stream).handle((_input, request, reply) => {
     // By role as it was at the start. A change of role ends the stream, below.
     const role = roleHere(request);
-    const concerns = (event: ServerEvent) => role === 'admin' || forEveryone.has(event.type);
+    /** The event as they may hear it, or nothing when it isn't for them. */
+    const heard = (event: ServerEvent) => {
+      if (role === 'admin') return event;
+      return forEveryone.has(event.type) ? hideFoldersInEvent(event) : undefined;
+    };
     reply.hijack();
     const stream = reply.raw;
     // The client may have left while its token was checked, and then nothing would end this.
@@ -75,10 +87,11 @@ export default defineFeature(({ route, app, auth, events }) => {
       stream.end();
     };
     const lastEventId = request.headers['last-event-id'];
-    send(openingOf(events, typeof lastEventId === 'string' ? lastEventId : undefined, concerns));
+    send(openingOf(events, typeof lastEventId === 'string' ? lastEventId : undefined, heard));
 
     const unsubscribe = events.subscribe(({ id, event }) => {
-      if (concerns(event)) send(encodeServerEvent(id, event));
+      const mine = heard(event);
+      if (mine) send(encodeServerEvent(id, mine));
     });
     const heartbeat = setInterval(() => {
       // A stream can outlive its token, so check that the device is still welcome.

@@ -22,14 +22,13 @@ import ScreenPage from '@/layouts/ScreenPage.vue';
 import DiscoverRow from './DiscoverRow.vue';
 import { useDiscoverStore } from './discover-store';
 import TmdbNotice from './TmdbNotice.vue';
-import { isAdmin } from '@/stores/session';
 
 const route = useRoute();
 const router = useRouter();
 const store = useDiscoverStore();
 store.keepFresh();
 // The defaults for adding in one tap, ready before the first tap.
-if (isAdmin.value) useLibraryOptionsStore().keepFresh();
+useLibraryOptionsStore().keepFresh();
 
 const first = (value: LocationQuery[string] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? undefined;
@@ -94,7 +93,7 @@ const explained = computed(() => mediaType.value !== undefined && notice.value.l
 
 <template>
   <ScreenPage title="Discover">
-    <template v-if="isAdmin" #actions>
+    <template #actions>
       <Button variant="ghost" as-child class="text-muted-foreground">
         <RouterLink to="/library/add">
           <SearchIcon data-icon="inline-start" />

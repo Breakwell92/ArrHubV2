@@ -25,6 +25,7 @@ import {
 import { fail } from '../../../app/problem.js';
 import { readLanguageSettings } from '../../language/settings.js';
 import type { Registry } from '../../../registry/registry.js';
+import { shownTo } from '../hide-folders.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
 import { gameCategoryRoutes } from './categories.js';
@@ -139,7 +140,7 @@ export const gamesLibrary: LibraryKindFactory = (context) => {
     }
   };
 
-  route(gameRoutes.setPlatforms).handle(async ({ params, body }) => {
+  route(gameRoutes.setPlatforms).handle(async ({ params, body }, request) => {
     const title = database.titles.get(params.titleId) ?? fail(404, 'No such title');
     await games.warm([title]);
     if (title.mediaType !== 'game') invalid('params.titleId', 'only a game has platforms');
@@ -147,7 +148,7 @@ export const gamesLibrary: LibraryKindFactory = (context) => {
       title.id,
       body.platforms.map(({ platform, monitored }) => ({ platform, monitored: monitored ?? true })),
     );
-    return detail(title);
+    return shownTo(request, detail(title));
   });
 
   return {
