@@ -82,7 +82,7 @@ const blocklistRelease = (
  */
 export const createLibraryScanFeature = (options: LibraryScanOptions = {}): Feature =>
   defineFeature((context) => {
-    const { route, app, database, events, jobs, log } = context;
+    const { route, app, database, events, jobs, log, registry } = context;
     const scanLog = log.child({ part: 'library-scan' });
     const { probe, sampler, speechModel } = fileCheckTools(context, options);
     // One throttle for each model, kept while the address stays the same.
@@ -108,7 +108,7 @@ export const createLibraryScanFeature = (options: LibraryScanOptions = {}): Feat
       },
       log: scanLog,
     });
-    const attention = attentionListOf({ app, database, events });
+    const attention = attentionListOf({ app, database, events, registry, log });
     const scan = new LibraryScan({
       store: database,
       check: libraryFileCheck(stage),

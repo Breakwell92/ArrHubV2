@@ -3,6 +3,7 @@ import type {
   CallOptions,
   DiscoverRow,
   MediaType,
+  MetadataCacheReader,
   MetadataChildren,
   MetadataGame,
   MetadataGameDescriber,
@@ -10,18 +11,23 @@ import type {
   MetadataRef,
   MetadataTitle,
 } from '@arrhub/contracts';
-import { IgdbClient } from './client.js';
-import type { IgdbClientOptions } from './client.js';
+import { IgdbClient, maxCacheSeconds } from './client.js';
+import type { IgdbClientOptions, ResponseCache } from './client.js';
 import { defaultImageUrl, gameTitle, gameTitles, platformsOf, releaseDatesOf } from './map.js';
-import { GamesSchema } from './schemas.js';
+import { GameSchema, GamesSchema } from './schemas.js';
 import type { IgdbGameAnswer } from './schemas.js';
 
-const hour = 60 * 60;
-/** How long each kind of answer is cached, in seconds. */
+/**
+ * How long each kind of answer is cached, in seconds: a day, the most Twitch's developer agreement
+ * allows. Nothing from IGDB is kept any longer, in the cache or anywhere else.
+ */
 export const cacheTtl = {
-  search: 24 * hour,
-  game: 24 * hour,
+  search: maxCacheSeconds,
+  game: maxCacheSeconds,
 };
+
+/** IGDB answers at most 500 games a request. */
+const batchSize = 500;
 
 /** How many games a search returns. IGDB allows up to 500. */
 const searchLimit = 20;
@@ -71,6 +77,9 @@ const igdbId = (ref: MetadataRef): string | undefined =>
     ? ref.id
     : undefined;
 
+/** Where one game is cached, by its IGDB id. */
+const gameKey = (id: string) => `game:${id}`;
+
 export interface IgdbOptions extends IgdbClientOptions {
   /** Where IGDB's images are. `https://images.igdb.com/igdb/image/upload/` unless given. */
   imageUrl?: string;
@@ -81,13 +90,17 @@ export interface IgdbOptions extends IgdbClientOptions {
  * no children and no Discover rows yet. `game` adds platforms and release dates per platform and
  * region, as `MetadataGameDescriber` asks.
  */
-export class IgdbMetadataProvider implements MetadataProvider, MetadataGameDescriber {
+export class IgdbMetadataProvider
+  implements MetadataProvider, MetadataGameDescriber, MetadataCacheReader
+{
   readonly id = 'igdb';
   readonly #client: IgdbClient;
+  readonly #cache: ResponseCache | undefined;
   readonly #imageUrl: string;
 
   constructor(options: IgdbOptions) {
     this.#client = new IgdbClient(options);
+    this.#cache = options.cache;
     this.#imageUrl = (options.imageUrl ?? defaultImageUrl).replace(/\/*$/, '/');
   }
 
@@ -132,9 +145,7 @@ export class IgdbMetadataProvider implements MetadataProvider, MetadataGameDescr
   async game(ref: MetadataRef, options?: CallOptions): Promise<MetadataGame | undefined> {
     const id = igdbId(ref);
     if (id === undefined) return undefined;
-    const body = `fields ${gameFields}; where id = ${id}; limit 1;`;
-    const games = await this.#client.query('games', body, GamesSchema, cacheTtl.game, options);
-    const game: IgdbGameAnswer | undefined = games[0];
+    const game = this.#cached(id) ?? (await this.#fetch([id], options)).get(id);
     // IGDB answers an unknown id with an empty list.
     if (!game) return undefined;
     let title: MetadataTitle;
@@ -146,5 +157,63 @@ export class IgdbMetadataProvider implements MetadataProvider, MetadataGameDescr
       });
     }
     return { title, platforms: platformsOf(game), releaseDates: releaseDatesOf(game) };
+  }
+
+  /**
+   * Several games by IGDB id, as `get` gives them, those not cached in one request for each 500.
+   * Unknown ids, other sources and games without a usable name are left out.
+   */
+  async getMany(refs: readonly MetadataRef[], options?: CallOptions): Promise<MetadataTitle[]> {
+    const ids = [...new Set(refs.map(igdbId).filter((id) => id !== undefined))];
+    const found = new Map(ids.flatMap((id) => this.#cachedEntry(id)));
+    const fetched = await this.#fetch(
+      ids.filter((id) => !found.has(id)),
+      options,
+    );
+    return ids.flatMap((id) => {
+      const game = found.get(id) ?? fetched.get(id);
+      return game ? gameTitles([game], this.#imageUrl) : [];
+    });
+  }
+
+  /** The game as `get` gave it within the last day, without asking IGDB. */
+  cached(ref: MetadataRef): MetadataTitle | undefined {
+    const id = igdbId(ref);
+    const game = id === undefined ? undefined : this.#cached(id);
+    return game ? gameTitles([game], this.#imageUrl)[0] : undefined;
+  }
+
+  #cached(id: string): IgdbGameAnswer | undefined {
+    const value = this.#cache?.get(gameKey(id));
+    if (value === undefined) return undefined;
+    // An answer cached by an older version may no longer fit, and is then fetched again.
+    const result = GameSchema.safeParse(value);
+    return result.success && String(result.data.id) === id ? result.data : undefined;
+  }
+
+  #cachedEntry(id: string): [string, IgdbGameAnswer][] {
+    const game = this.#cached(id);
+    return game ? [[id, game]] : [];
+  }
+
+  /** Asks IGDB for these games, and caches each one by its id. */
+  async #fetch(
+    ids: readonly string[],
+    options?: CallOptions,
+  ): Promise<Map<string, IgdbGameAnswer>> {
+    const found = new Map<string, IgdbGameAnswer>();
+    for (let start = 0; start < ids.length; start += batchSize) {
+      const chunk = ids.slice(start, start + batchSize);
+      const where = chunk.length === 1 ? (chunk[0] ?? '') : `(${chunk.join(',')})`;
+      const body = `fields ${gameFields}; where id = ${where}; limit ${String(chunk.length)};`;
+      const games = await this.#client.ask('games', body, GamesSchema, options);
+      for (const game of games) {
+        const id = String(game.id);
+        if (!chunk.includes(id)) continue;
+        found.set(id, game);
+        this.#cache?.set(gameKey(id), game, Math.min(cacheTtl.game, maxCacheSeconds));
+      }
+    }
+    return found;
   }
 }

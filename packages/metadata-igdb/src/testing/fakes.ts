@@ -29,13 +29,18 @@ export const fakeClock = (start = 1_000_000) => {
   };
 };
 
+/** A cache in memory, which keeps each entry's lifetime in `ttls` and never expires one itself. */
 export const memoryCache = () => {
   const entries = new Map<string, unknown>();
+  const ttls = new Map<string, number>();
   const cache: ResponseCache = {
     get: (key) => entries.get(key),
-    set: (key, value) => entries.set(key, structuredClone(value)),
+    set: (key, value, ttlSeconds) => {
+      entries.set(key, structuredClone(value));
+      ttls.set(key, ttlSeconds);
+    },
   };
-  return { cache, entries };
+  return { cache, entries, ttls };
 };
 
 export const urlOf = (input: string | URL | Request): string =>

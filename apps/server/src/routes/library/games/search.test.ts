@@ -1,5 +1,6 @@
+import { PluginError } from '@arrhub/contracts';
 import type { IndexerResult, Search } from '@arrhub/contracts';
-import { FakeIndexerProvider } from '@arrhub/contracts/fakes';
+import { FakeIndexerProvider, FakeMetadataProvider } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startSearchServer } from '../../search/testing.js';
 
@@ -16,11 +17,34 @@ const names = [
   'Starfall.Odyssey.Update.v1.0.2.NSW-VENOM',
 ];
 
+// IGDB as a fake: the library keeps only the id, and the name comes from here.
+const fakeIgdb = () =>
+  new FakeMetadataProvider({
+    id: 'igdb',
+    entries: [
+      {
+        title: {
+          mediaType: 'game',
+          title: 'Starfall Odyssey',
+          year: 2019,
+          externalIds: { igdb: '1942' },
+          alternativeTitles: [],
+        },
+      },
+    ],
+  });
+
+const start = async () => {
+  const server = await startSearchServer();
+  cleanups.push(() => server.app.close());
+  const igdb = fakeIgdb();
+  server.registry.metadata.register(igdb);
+  return { ...server, igdb };
+};
+
 describe('searching for a game', () => {
   it('asks only the categories mapped to the platform, and keeps to it', async () => {
-    const server = await startSearchServer();
-    cleanups.push(() => server.app.close());
-    const { database, registry, send, finished } = server;
+    const { database, registry, send, finished } = await start();
     const stored = database.indexers.create({
       name: 'Made-up tracker',
       kind: 'torznab',
@@ -56,10 +80,10 @@ describe('searching for a game', () => {
     // The settings say Switch games are in Console/Other on this tracker.
     database.gameCategories.set(stored.id, 1090, ['switch', 'snes']);
 
+    // As the library stores a game: no name, year or anything else from IGDB.
     const game = database.titles.create({
       mediaType: 'game',
-      title: 'Starfall Odyssey',
-      year: 2019,
+      title: 'IGDB game 1942',
       alternativeTitles: [],
       externalIds: { igdb: '1942' },
       monitored: true,
@@ -103,5 +127,46 @@ describe('searching for a game', () => {
       ({ releaseName }) => releaseName === 'Starfall.Odyssey.EUR-GRP',
     );
     expect(bare?.parsed).toMatchObject({ platform: 'switch', game: { regions: ['europe'] } });
+  });
+
+  it('skips a game, and says why, when IGDB cannot be reached', async () => {
+    const { database, registry, send, finished, igdb } = await start();
+    igdb.fail('get', new PluginError('unreachable', 'IGDB could not be reached'));
+    const tracker = new FakeIndexerProvider({
+      indexerId: database.indexers.create({
+        name: 'Made-up tracker',
+        kind: 'torznab',
+        baseUrl: 'https://indexer.example/api',
+        enabled: true,
+        priority: 10,
+        minSeeders: 1,
+        useFlareSolverr: false,
+        apiKey: '',
+      }).id,
+      capabilities: {
+        categories: [{ id: 1000, name: 'Console', mediaTypes: ['game'], platforms: ['switch'] }],
+        filmIds: [],
+        episodeIds: [],
+      },
+    });
+    registry.indexers.register(tracker);
+    const game = database.titles.create({
+      mediaType: 'game',
+      title: 'IGDB game 1942',
+      alternativeTitles: [],
+      externalIds: { igdb: '1942' },
+      monitored: true,
+      waitForMatch: false,
+    });
+
+    const started = await send('POST', '/api/searches', { titleId: game.id, platform: 'switch' });
+    expect(started.status).toBe(202);
+    const search = await finished((started.body as Search).id);
+    expect(search.indexers.map(({ status, error }) => [status, error])).toContainEqual([
+      'failed',
+      'IGDB could not be reached',
+    ]);
+    expect(search.entries).toEqual([]);
+    expect(tracker.calls.filter(({ method }) => method === 'search')).toEqual([]);
   });
 });

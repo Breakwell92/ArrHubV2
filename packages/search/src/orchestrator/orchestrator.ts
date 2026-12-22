@@ -54,7 +54,9 @@ const lostGrabMs = 24 * 60 * 60_000;
 export type AutomaticOutcome =
   | { outcome: 'grabbed'; grab: GrabSummary }
   | { outcome: 'needs_attention' | 'waiting' | 'nothing_found' }
-  | { outcome: 'grab_failed'; message: string };
+  | { outcome: 'grab_failed'; message: string }
+  /** Not searched, as the media type's module couldn't fill in what it needs, such as a game's name. */
+  | { outcome: 'skipped'; message: string };
 
 interface Loaded {
   item: LibraryItem;
@@ -262,7 +264,18 @@ export class SearchOrchestrator {
     target: SearchTarget,
     options: { signal?: AbortSignal } = {},
   ): Promise<AutomaticOutcome> {
-    const loaded = this.#load(target);
+    let loaded = this.#load(target);
+    try {
+      loaded = await this.#prepared(loaded, options.signal);
+    } catch (error) {
+      options.signal?.throwIfAborted();
+      if (!(error instanceof PluginError)) throw error;
+      this.#deps.log?.warn(
+        { ...target, message: error.message },
+        'a search was skipped, as what it needs to search with is not known',
+      );
+      return { outcome: 'skipped', message: error.message };
+    }
     const run = await this.#search(loaded, { stopWhenFound: true, ...options });
     return this.#decide(loaded, run.found, run.evaluation, {
       raise: true,
@@ -317,13 +330,29 @@ export class SearchOrchestrator {
         })
         .filter(({ targets }) => targets.length > 0);
       if (wanted.length === 0) continue;
+      // Each title as its module fills it in. One it can't is left out of this sync.
+      const ready: typeof wanted = [];
+      for (const entry of wanted) {
+        try {
+          const loaded = { item: entry.item, module, scope: { kind: 'title' } as const };
+          ready.push({ ...entry, item: (await this.#prepared(loaded, options.signal)).item });
+        } catch (error) {
+          options.signal?.throwIfAborted();
+          if (!(error instanceof PluginError)) throw error;
+          this.#deps.log?.warn(
+            { titleId: entry.item.title.id, message: error.message },
+            'a title was left out of the sync, as what it needs to match with is not known',
+          );
+        }
+      }
+      if (ready.length === 0) continue;
       const query = { mediaType: module.id, kind: 'text', text: '' } as const;
       const { results } = await fanOut(providers, query, { ...options });
       const parsed = results.map((result) => ({
         result,
         parsed: module.parser.parse(result.releaseName),
       }));
-      for (const { item, targets } of wanted) {
+      for (const { item, targets } of ready) {
         const found = parsed.flatMap(({ result, parsed: name }) => {
           const match = module.matchRelease(name, item);
           return match.matches ? [{ release: this.#record(result, name, item, match), match }] : [];
@@ -399,6 +428,7 @@ export class SearchOrchestrator {
       };
     };
     try {
+      session.loaded = await this.#prepared(session.loaded, this.#closing.signal);
       const run = await this.#search(session.loaded, {
         signal: this.#closing.signal,
         onProgress: (progress) => {
@@ -414,7 +444,11 @@ export class SearchOrchestrator {
     } catch (error) {
       const indexers = session.search.indexers.map((indexer) =>
         indexer.status === 'searching'
-          ? { ...indexer, status: 'failed' as const, error: 'The search stopped' }
+          ? {
+              ...indexer,
+              status: 'failed' as const,
+              error: error instanceof PluginError ? error.message : 'The search stopped',
+            }
           : indexer,
       );
       session.search = { ...session.search, status: 'done', indexers };
@@ -808,6 +842,14 @@ export class SearchOrchestrator {
       builtIn.find(({ name }) => name === defaultProfileName(title.mediaType)) ?? builtIn[0];
     const stored = qualityProfiles.list().find(({ name }) => name === fallback?.name);
     return stored ?? fallback ?? { allowedQualities: [], sizeLimits: [] };
+  }
+
+  /** The item as its module fills it in for a search, such as a game with its name from IGDB. */
+  async #prepared(loaded: Loaded, signal: AbortSignal | undefined): Promise<Loaded> {
+    const { module } = loaded;
+    if (!module.prepare) return loaded;
+    const item = await module.prepare(loaded.item, 'search', signal ? { signal } : {});
+    return { ...loaded, item };
   }
 
   #itemOf(title: Title): LibraryItem {

@@ -7,6 +7,7 @@ import type {
   MetadataAlbumEditionDetails,
   MetadataAlbumsFilter,
   MetadataArtist,
+  MetadataCacheReader,
   MetadataChildren,
   MetadataGame,
   MetadataGameDescriber,
@@ -33,14 +34,16 @@ export interface FakeMetadataEntry {
   editions?: MetadataAlbumEditionDetails[];
 }
 
+const keyOf = (ref: MetadataRef) => `${ref.source}:${ref.mediaType}:${ref.id}`;
+
 const onlyInDetails = new Set(['artist', 'artistIds', 'tracks']);
 
 type MusicMethod =
   'searchArtists' | 'artist' | 'searchAlbums' | 'album' | 'artistAlbums' | 'releases' | 'release';
 
 export class FakeMetadataProvider
-  extends Fake<'search' | 'get' | 'getChildren' | 'discover' | 'game' | MusicMethod>
-  implements MetadataProvider, MetadataGameDescriber, MetadataMusicDescriber
+  extends Fake<'search' | 'get' | 'getMany' | 'getChildren' | 'discover' | 'game' | MusicMethod>
+  implements MetadataProvider, MetadataGameDescriber, MetadataMusicDescriber, MetadataCacheReader
 {
   readonly id: MetadataSource;
   entries: FakeMetadataEntry[];
@@ -83,7 +86,27 @@ export class FakeMetadataProvider
   }
 
   get(ref: MetadataRef, options?: CallOptions): Promise<MetadataTitle | undefined> {
-    return this.respond('get', [ref], options, () => this.#find(ref)?.title);
+    return this.respond('get', [ref], options, () => this.#remember(ref)?.title);
+  }
+
+  /** The seeded titles of those refs, as `get` gives them. */
+  getMany(refs: readonly MetadataRef[], options?: CallOptions): Promise<MetadataTitle[]> {
+    return this.respond('getMany', [refs], options, () =>
+      refs.flatMap((ref) => {
+        const entry = this.#remember(ref);
+        return entry ? [entry.title] : [];
+      }),
+    );
+  }
+
+  /** A title that `get`, `getMany` or `game` gave since the last `forget`, as a cache would hold it. */
+  cached(ref: MetadataRef): MetadataTitle | undefined {
+    return this.#seen.has(keyOf(ref)) ? this.#find(ref)?.title : undefined;
+  }
+
+  /** Empties what `cached` gives, as if it had all expired. */
+  forget(): void {
+    this.#seen.clear();
   }
 
   getChildren(ref: MetadataRef, options?: CallOptions): Promise<MetadataChildren | undefined> {
@@ -105,7 +128,7 @@ export class FakeMetadataProvider
   /** A seeded game with its platforms and release dates, which are empty unless seeded. */
   game(ref: MetadataRef, options?: CallOptions): Promise<MetadataGame | undefined> {
     return this.respond('game', [ref], options, () => {
-      const entry = ref.mediaType === 'game' ? this.#find(ref) : undefined;
+      const entry = ref.mediaType === 'game' ? this.#remember(ref) : undefined;
       return entry
         ? {
             title: entry.title,
@@ -194,6 +217,14 @@ export class FakeMetadataProvider
     return this.entries.flatMap(({ title, album }) =>
       title.mediaType === 'music' ? [{ artistIds: [], secondaryTypes: [], ...album, title }] : [],
     );
+  }
+
+  readonly #seen = new Set<string>();
+
+  #remember(ref: MetadataRef): FakeMetadataEntry | undefined {
+    const entry = this.#find(ref);
+    if (entry) this.#seen.add(keyOf(ref));
+    return entry;
   }
 
   #find(ref: MetadataRef): FakeMetadataEntry | undefined {

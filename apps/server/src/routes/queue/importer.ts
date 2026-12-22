@@ -5,6 +5,7 @@ import type { ImporterDeps } from '@arrhub/importer';
 import { OrchestratorError } from '@arrhub/search';
 import { z } from 'zod';
 import type { FeatureContext } from '../../app/feature.js';
+import { gameDetailsOf, withGameDetailsIn } from '../library/games/details.js';
 import { orchestratorOf } from '../search/orchestrator.js';
 import { createLanguageCheck } from './language-check.js';
 import type { LanguageCheckOptions } from './language-check.js';
@@ -39,7 +40,7 @@ export const createImporter = (
   const { database, registry, events, config, log } = context;
   const general = () => database.settings.get(generalSettingsKey, ImporterSettingsSchema) ?? {};
   return new Importer({
-    store: database,
+    store: withGameDetailsIn(database, gameDetailsOf(context)),
     modules: registry.mediaTypes,
     client: () => registry.downloadClient,
     settings: () => {

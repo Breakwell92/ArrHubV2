@@ -169,3 +169,10 @@ All notable changes to `@arrhub/contracts` are documented here.
   the interface on this machine. Optional, and absent means false. Additive (DEV-397).
 - `genre`: a Discover row of the most popular titles in one genre, in `DiscoverRow` from a provider
   and `DiscoverSection` from the API. Additive (DEV-434).
+- IGDB's answers may be kept for 24 hours only, so a game in the library stores only its IGDB id.
+  `MetadataCacheReader`, with `canReadCache`: a provider's `cached(ref)` gives what it still holds
+  without asking, and `getMany(refs)` several titles in as few requests as it can. The server fills
+  a game's name, year, summary and cover in from these. `MediaTypeModule.prepare`, optional, fills
+  in what the library doesn't store before a search (`search`) or an import (`import`), and throws a
+  `PluginError` when it can't. `FakeMetadataProvider` has `getMany`, `cached` and `forget`.
+  Additive.

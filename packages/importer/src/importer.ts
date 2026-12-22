@@ -14,6 +14,7 @@ import type {
   ImportStatus,
   LanguageStageRelease,
   LanguageVerdict,
+  LibraryItem,
   MediaTypeModule,
   QueueItem,
   Release,
@@ -486,7 +487,19 @@ export class Importer {
     const files =
       (await client.getFiles(item.infoHash, options)) ??
       problem('qBittorrent has no file list for this torrent');
-    const libraryItem = { title, episodes: store.episodes.listByTitle(title.id) };
+    const stored = { title, episodes: store.episodes.listByTitle(title.id) };
+    // Filled in by the module where the library doesn't keep it, such as a game's name. Only for
+    // choosing and naming the files: what is recorded stays the stored title.
+    let libraryItem: LibraryItem = stored;
+    if (module.prepare) {
+      try {
+        libraryItem = await module.prepare(stored, 'import', options);
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        if (!(error instanceof PluginError)) throw error;
+        problem(`The files can't be named yet: ${error.message}`);
+      }
+    }
     const chosen = module.selectFiles(
       files.filter(({ wanted }) => wanted),
       libraryItem,

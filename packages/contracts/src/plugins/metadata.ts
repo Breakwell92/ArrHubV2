@@ -308,6 +308,32 @@ export const canDescribeGames = (value: unknown): value is MetadataGameDescriber
   'game' in value &&
   typeof value.game === 'function';
 
+/**
+ * A provider whose answers ArrHub may keep only for a short while, as IGDB's, which Twitch allows
+ * for 24 hours. The library then stores only the provider's id for a title, and fills in the name,
+ * year, summary and cover from here each time it shows or searches for it.
+ */
+export interface MetadataCacheReader {
+  /**
+   * What the provider still has for the title from an earlier call, without asking it again.
+   * Nothing when it never had it, or it has expired.
+   */
+  cached(ref: MetadataRef): MetadataTitle | undefined;
+  /**
+   * Several titles, as `get` gives them, in as few requests as the provider allows. Those it
+   * doesn't know, or can't look up, are left out.
+   */
+  getMany(refs: readonly MetadataRef[], options?: CallOptions): Promise<MetadataTitle[]>;
+}
+
+export const canReadCache = (value: unknown): value is MetadataCacheReader =>
+  typeof value === 'object' &&
+  value !== null &&
+  'cached' in value &&
+  typeof value.cached === 'function' &&
+  'getMany' in value &&
+  typeof value.getMany === 'function';
+
 /*
  * Music: artists, and an album's artist credit and editions with their track lists. Only a
  * provider of music has these, so they come from their own methods, as games' platforms do, and

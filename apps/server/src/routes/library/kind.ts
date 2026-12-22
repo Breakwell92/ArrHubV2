@@ -1,6 +1,7 @@
 import { problemTypes } from '@arrhub/contracts';
 import type {
   AddTitleSchema,
+  CallOptions,
   LibraryTitle,
   LibraryTitleDetail,
   SearchTarget,
@@ -26,6 +27,13 @@ export interface LibraryKind {
   detail(title: Title): LibraryTitleDetail;
   /** Looks the title up at its metadata provider and stores it. */
   add(body: AddTitle): Promise<LibraryTitleDetail>;
+  /**
+   * The title as the list shows it, for a kind that fills in details it doesn't store, as games
+   * do with IGDB's. `detail` fills them in itself.
+   */
+  show?(title: Title): Title;
+  /** Fetches what `show` and `detail` fill in, before they are called. Never throws. */
+  warm?(titles: readonly Title[], options?: CallOptions): Promise<void>;
 }
 
 /** What the library gives each kind besides the context: how to start a title's search. */

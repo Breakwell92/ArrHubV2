@@ -15,6 +15,12 @@ const maxOpen = 8;
 /** How long to wait after a 429 that doesn't say. */
 const defaultRetryAfterSeconds = 1;
 
+/**
+ * The longest any IGDB answer is kept. Twitch's developer agreement allows caching its content for
+ * 24 hours at most, and nothing longer is ever stored.
+ */
+export const maxCacheSeconds = 24 * 60 * 60;
+
 /** Where the client keeps answers. It never sees the credentials or a token. */
 export interface ResponseCache {
   /** Undefined when there is nothing, or it has expired. */
@@ -83,9 +89,20 @@ export class IgdbClient {
       const result = schema.safeParse(cached);
       if (result.success) return result.data;
     }
-    const value = await this.#post(endpoint, body, schema, options?.signal);
-    this.#cache?.set(key, value, ttlSeconds);
+    const value = await this.ask(endpoint, body, schema, options);
+    this.#cache?.set(key, value, Math.min(ttlSeconds, maxCacheSeconds));
     return value;
+  }
+
+  /** As `query`, but always asks IGDB and keeps nothing. */
+  ask<T extends object>(
+    endpoint: string,
+    body: string,
+    schema: z.ZodType<T>,
+    options?: CallOptions,
+  ): Promise<T> {
+    options?.signal?.throwIfAborted();
+    return this.#post(endpoint, body, schema, options?.signal);
   }
 
   async #post<T>(
