@@ -78,8 +78,10 @@ const summary = (results: IndexerResult[]) =>
   results.map(({ releaseName, categories, sizeBytes }) => ({ releaseName, categories, sizeBytes }));
 
 describe('built-in definitions', () => {
-  it('ships the six public sites', () => {
+  it('ships the public sites', () => {
     expect([...definitions.keys()]).toEqual([
+      'bangumi-moe',
+      'internetarchive',
       'knaben',
       'nekobt',
       'nyaasi',
@@ -376,6 +378,78 @@ describe('nekoBT', () => {
     expect(first?.releaseName).toBe(
       '[Group] Sintel - 05 (1080p) [ABCDEF12] {Tags: Dual Audio, Softsubs}',
     );
+  });
+});
+
+describe('Bangumi Moe', () => {
+  it('searches its JSON API and reads its fields', async () => {
+    const sent = serve(page('bangumi-moe.json'));
+    const results = await indexer('bangumi-moe').search(animeEpisode);
+    expect(sent.map(({ method, url }) => [method, url.pathname])).toEqual([
+      ['GET', '/api/v2/torrent/search'],
+    ]);
+    expect(sent[0]?.url.searchParams.get('query')).toBe('Sintel S01E05');
+    const { categories } = await indexer('bangumi-moe').getCapabilities();
+    const byName = Object.fromEntries(categories.map(({ id, name }) => [name, id]));
+    expect(results).toEqual([
+      {
+        releaseName: '[Group] Sintel - 05 (WEB 1920x1080 AVC AAC MKV)',
+        indexerId,
+        // It gives a hash, so the magnet link is built from it.
+        downloadUrl: expect.stringMatching(/^magnet:\?xt=urn:btih:5{40}&/) as string,
+        detailsUrl: 'https://bangumi.moe/torrent/aaaaaaaaaaaaaaaaaaaaaaa1',
+        infoHash: '5'.repeat(40),
+        sizeBytes: 1116691497,
+        publishDate: '2026-01-03T01:27:58.123Z',
+        categories: [byName.Anime],
+        attributes: { grabs: ['18'] },
+        // No seeders: the site says 0 for everything, which the least seeders would drop.
+      },
+      expect.objectContaining({
+        releaseName: '[Group] Elephants Dream [BDRip 1080p]',
+        categories: [byName['Anime Movie']],
+      }),
+    ]);
+  });
+
+  it('asks for the newest releases for a test', async () => {
+    const sent = serve(page('bangumi-moe.json'));
+    await indexer('bangumi-moe').test();
+    expect(sent[0]?.url.pathname).toBe('/api/torrent/latest');
+  });
+});
+
+describe('Internet Archive', () => {
+  it('searches titles that have a torrent, in the film categories', async () => {
+    const sent = serve(page('internetarchive.json'));
+    const results = await indexer('internetarchive').search(film);
+    expect(Object.fromEntries(sent[0]?.url.searchParams ?? [])).toEqual({
+      q: 'title:(Big Buck Bunny 2008) AND format:("Archive BitTorrent") AND mediatype:(movies)',
+      'fl[]': 'identifier,title,mediatype,item_size,downloads,btih,publicdate',
+      sort: '-publicdate',
+      rows: '100',
+      output: 'json',
+    });
+    const { categories } = await indexer('internetarchive').getCapabilities();
+    const movies = categories.find(({ name }) => name === 'movies');
+    expect(results).toEqual([
+      {
+        releaseName: 'Big Buck Bunny (2008)',
+        indexerId,
+        // Its own torrent file, which also names the site as a source. A magnet link would not.
+        downloadUrl:
+          'https://archive.org/download/big-buck-bunny-2008/big-buck-bunny-2008_archive.torrent',
+        detailsUrl: 'https://archive.org/details/big-buck-bunny-2008',
+        infoHash: '6'.repeat(40),
+        sizeBytes: 734003200,
+        seeders: 1,
+        leechers: 1,
+        publishDate: '2026-01-03T01:27:58.000Z',
+        categories: [movies?.id],
+        attributes: { grabs: ['1024'] },
+      },
+      expect.objectContaining({ releaseName: 'Missing title for untitled-item' }),
+    ]);
   });
 });
 

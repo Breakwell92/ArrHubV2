@@ -1,0 +1,25 @@
+{
+  "responseHeader": { "status": 0, "QTime": 10 },
+  "response": {
+    "numFound": 2,
+    "start": 0,
+    "docs": [
+      {
+        "btih": "6666666666666666666666666666666666666666",
+        "downloads": 1024,
+        "identifier": "big-buck-bunny-2008",
+        "item_size": 734003200,
+        "mediatype": "movies",
+        "publicdate": "2026-01-03T01:27:58Z",
+        "title": "Big Buck Bunny (2008)"
+      },
+      {
+        "btih": "8888888888888888888888888888888888888888",
+        "identifier": "untitled-item",
+        "item_size": 1048576,
+        "mediatype": "movies",
+        "publicdate": "2026-01-02T00:00:00Z"
+      }
+    ]
+  }
+}
