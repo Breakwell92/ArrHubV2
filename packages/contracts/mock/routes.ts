@@ -1047,6 +1047,26 @@ export const createRouteHandlers = (
           'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
         });
       },
+      createAlbumDownload: ({ params }) => {
+        const { id, title, year, files } = find(state.titles, params.titleId);
+        if (files.length === 0) fail(404, 'Nothing of this album is downloaded');
+        return {
+          fileName: `${title}${year === undefined ? '' : ` (${String(year)})`}.zip`,
+          sizeBytes: files.reduce((total, { sizeBytes }) => total + sizeBytes, 0),
+          downloadUrl: `/api/files/albums/${id}/download?signature=${signature}`,
+          expiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString(),
+        };
+      },
+      downloadAlbum: ({ query, params }) => {
+        checkSignature(query.signature);
+        find(state.titles, params.titleId);
+        return new HttpResponse(fileBytes, {
+          headers: {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': 'attachment; filename="album.zip"',
+          },
+        });
+      },
     },
     subtitles: {
       getTitle: ({ params }) => ({

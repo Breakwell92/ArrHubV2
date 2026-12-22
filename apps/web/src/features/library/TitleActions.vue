@@ -2,7 +2,7 @@
 import type { LibraryTitleDetail } from '@arrhub/contracts';
 import { DownloadIcon, PlayIcon, SearchIcon, SparklesIcon } from '@lucide/vue';
 import { computed } from 'vue';
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonVariants } from '@/components/ui/button';
 import { screenLinks } from './links';
 import ScreenLinkButton from './ScreenLinkButton.vue';
 import { canDownload, isAdmin } from '@/stores/session';
@@ -19,7 +19,7 @@ const emit = defineEmits<{ searchAutomatically: [] }>();
 const filmFile = computed(() =>
   props.title.mediaType === 'film' ? props.title.files[0] : undefined,
 );
-const size = computed(() => (props.stacked ? 'lg' : 'default'));
+const size = computed((): ButtonVariants['size'] => (props.stacked ? 'lg' : 'default'));
 </script>
 
 <template>
@@ -58,5 +58,7 @@ const size = computed(() => (props.stacked ? 'lg' : 'default'));
         :size
       />
     </template>
+    <!-- What only one kind of title has, such as playing an album. -->
+    <slot :size />
   </div>
 </template>

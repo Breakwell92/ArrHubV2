@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FileLinks, MediaFile } from '@arrhub/contracts';
+import type { AlbumDownload, FileLinks, MediaFile } from '@arrhub/contracts';
 import { ProbeFailedError, ProbeMissingError } from '@arrhub/media-files';
 import type { ProbeRunner } from '@arrhub/media-files';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -261,6 +261,71 @@ describe('with an admin token', () => {
     expect((await get(streamUrl)).statusCode).toBe(200);
     database.devices.revoke(device.id);
     expect((await get(streamUrl)).statusCode).toBe(401);
+  });
+});
+
+describe('an album', () => {
+  const album = async (options?: StartOptions) => {
+    const server = await start(options);
+    const { app, database, addFile, library } = server;
+    const { id } = database.titles.create({
+      ...title,
+      title: 'Static: Bloom',
+      year: 2019,
+      mediaType: 'music',
+      externalIds: { musicbrainz: 'b1392450-e666-3926-a536-22c65f834433' },
+    });
+    const folder = join(library, 'Static Bloom');
+    for (const disc of ['CD1', 'CD2']) {
+      await mkdir(join(folder, disc), { recursive: true });
+      await addFile(join(folder, disc, '01 - Song.flac'), { titleId: id });
+    }
+    const link = (headers = server.headers) =>
+      app.inject({ method: 'POST', url: `/api/files/albums/${id}/links`, headers });
+    return { ...server, id, folder, link };
+  };
+
+  it('saves as one ZIP, with its disc folders', async () => {
+    const { get, link } = await album();
+    const answer = await link();
+    expect(answer.statusCode).toBe(201);
+    const links = answer.json<AlbumDownload>();
+    expect(links).toMatchObject({ fileName: 'Static Bloom (2019).zip', sizeBytes: 52 });
+    const zip = await get(links.downloadUrl);
+    expect(zip.statusCode).toBe(200);
+    expect(zip.headers).toMatchObject({
+      'content-type': 'application/zip',
+      'content-length': String(zip.rawPayload.length),
+      'content-disposition': 'attachment; filename="Static Bloom (2019).zip"',
+    });
+    for (const disc of ['CD1', 'CD2']) {
+      expect(zip.body).toContain(`Static Bloom (2019)/${disc}/01 - Song.flac`);
+    }
+    expect(zip.body.split(content)).toHaveLength(3);
+    const head = await get(links.downloadUrl, {}, 'HEAD');
+    expect([head.statusCode, head.body]).toEqual([200, '']);
+  });
+
+  it('says so before the download starts when a file is missing', async () => {
+    const { get, link, folder } = await album();
+    const { downloadUrl } = (await link()).json<AlbumDownload>();
+    await rm(join(folder, 'CD2', '01 - Song.flac'));
+    expect((await link()).statusCode).toBe(404);
+    expect((await get(downloadUrl)).statusCode).toBe(404);
+  });
+
+  it('takes only its own link, and only for music', async () => {
+    const { app, id, film, get, link, links, later, headers } = await album();
+    const { downloadUrl } = (await link()).json<AlbumDownload>();
+    const { signature } = Object.fromEntries(
+      new URL((await links(film.id)).downloadUrl, 'http://x').searchParams,
+    );
+    const url = `/api/files/albums/${id}/download?signature=`;
+    expect((await get(`${url}${String(signature)}`)).statusCode).toBe(401);
+    const notMusic = `/api/files/albums/${film.titleId}/links`;
+    expect((await app.inject({ method: 'POST', url: notMusic, headers })).statusCode).toBe(404);
+    later(linkLifetimeMs + 1000);
+    expect((await get(downloadUrl)).statusCode).toBe(401);
   });
 });
 

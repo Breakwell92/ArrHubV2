@@ -1,4 +1,5 @@
 import type { Router } from 'vue-router';
+import { useMusicPlayer } from '@/features/music/player-store';
 
 const reloadedAtKey = 'arrhub.reloaded-at';
 
@@ -25,7 +26,8 @@ export const startUpdates = (router: Router) => {
 
   let ready: ServiceWorker | undefined;
   router.beforeEach((to) => {
-    if (!ready) return true;
+    // Loading the page again would stop the music, so that waits until it is paused.
+    if (!ready || useMusicPlayer().playing) return true;
     const href = router.resolve(to).href;
     let gone = false;
     const go = () => {

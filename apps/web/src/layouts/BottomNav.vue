@@ -34,7 +34,7 @@ const badgeClass = 'absolute top-0.5 left-1/2 ml-2.5 ring-2 ring-sidebar';
     aria-label="Main"
     class="fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
   >
-    <div class="flex h-(--bottom-nav-height)">
+    <div class="flex h-(--nav-row-height)">
       <RouterLink
         v-for="item in bar"
         :key="item.to"

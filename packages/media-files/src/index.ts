@@ -1,4 +1,6 @@
 // Streaming, download to device and ffmpeg copies.
+export { archiveNames, createArchive } from './download/archive.js';
+export type { Archive, ArchiveEntry } from './download/archive.js';
 export { cleanFileName, contentDisposition } from './download/name.js';
 export {
   languageFrom,
@@ -10,7 +12,7 @@ export {
   runProgram,
 } from './probe/probe.js';
 export type { ProbeOptions, ProbeRunner } from './probe/probe.js';
-export { NotServableError, openLibraryFile, respondWithFile, videoType } from './stream/file.js';
+export { NotServableError, openLibraryFile, mediaType, respondWithFile } from './stream/file.js';
 export type { FileRequest, FileResponse, LibraryFile } from './stream/file.js';
 export { parseRange } from './stream/range.js';
 export type { ByteRange } from './stream/range.js';

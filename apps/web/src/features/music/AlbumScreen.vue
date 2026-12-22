@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import type { QualityProfileId, TitleId } from '@arrhub/contracts';
+import type { MediaFileId, QualityProfileId, TitleId } from '@arrhub/contracts';
 import { ApiError } from '@arrhub/contracts/client';
 import {
   ChevronLeftIcon,
+  DownloadIcon,
   FileAudioIcon,
+  PauseIcon,
+  PlayIcon,
   RotateCwIcon,
   SearchXIcon,
   SparklesIcon,
@@ -38,11 +41,13 @@ import TitleMoreMenu from '@/features/library/TitleMoreMenu.vue';
 import ToggleSwitch from '@/features/library/ToggleSwitch.vue';
 import { useResource } from '@/stores/_base/resource';
 import { profilesFor } from '@/stores/quality-profiles';
+import { useAlbumFiles } from './album-files';
 import { countOf, formatRunningTime } from './format';
 import { useAlbumsStore, useArtistsStore } from './music-store';
+import { useMusicPlayer } from './player-store';
 import TrackList from './TrackList.vue';
-import { albumLength, discsOf } from './tracks';
-import { isAdmin } from '@/stores/session';
+import { albumLength, discsOf, queueOf } from './tracks';
+import { canDownload, isAdmin } from '@/stores/session';
 
 /** One album: its tracks, its files, and how it is searched for. */
 const props = defineProps<{ titleId: string }>();
@@ -82,6 +87,33 @@ const discs = computed(() =>
     ? discsOf(detail.value.episodes, detail.value.files, album.data.value?.tracks ?? [])
     : [],
 );
+const albumFiles = useAlbumFiles(detail);
+const player = useMusicPlayer();
+const queue = computed(() => {
+  const value = detail.value;
+  if (!value) return undefined;
+  return {
+    titleId: value.id,
+    album: value.title,
+    coverUrl: value.posterUrl,
+    tracks: queueOf(discs.value, credit.value?.artistCredit),
+    loadLinks: albumFiles.loadLinks.value,
+  };
+});
+const isCurrent = computed(() => player.queue?.titleId === id.value);
+const playAlbum = () => {
+  const first = queue.value?.tracks[0];
+  if (isCurrent.value) player.toggle();
+  else if (first) playTrack(first.fileId);
+};
+const playTrack = (fileId: MediaFileId) => {
+  if (isCurrent.value && player.track?.fileId === fileId) player.toggle();
+  else if (queue.value) player.play(queue.value, fileId, albumFiles.links.value);
+};
+const unplayable = computed(() =>
+  discs.value.some((disc) => disc.tracks.some((track) => track.downloaded && !track.playable)),
+);
+
 const facts = computed(() => {
   const value = detail.value;
   if (!value) return [];
@@ -239,13 +271,43 @@ const narrow = useMediaQuery('(max-width: 639px)');
             :searching
             :stacked="narrow"
             @search-automatically="searchAutomatically"
-          />
+          >
+            <template #default="{ size }">
+              <Button
+                v-if="queue && queue.tracks.length > 0"
+                variant="secondary"
+                :size
+                @click="playAlbum"
+              >
+                <component
+                  :is="isCurrent && player.playing ? PauseIcon : PlayIcon"
+                  data-icon="inline-start"
+                />
+                {{ isCurrent && player.playing ? 'Pause' : 'Play' }}
+              </Button>
+              <Button
+                v-if="canDownload && detail.files.length > 0"
+                variant="outline"
+                :size
+                :disabled="albumFiles.saving.value"
+                title="Saves the whole album to this device, as one ZIP"
+                @click="albumFiles.saveAlbum()"
+              >
+                <DownloadIcon data-icon="inline-start" />
+                Download
+              </Button>
+            </template>
+          </TitleActions>
         </div>
       </section>
 
       <Alert v-if="saveError" variant="destructive" role="alert">
         <AlertTitle>Couldn't save that</AlertTitle>
         <AlertDescription>{{ saveError }}</AlertDescription>
+      </Alert>
+      <Alert v-if="albumFiles.error.value" variant="destructive" role="alert">
+        <AlertTitle>Couldn't download that</AlertTitle>
+        <AlertDescription>{{ albumFiles.error.value }}</AlertDescription>
       </Alert>
       <Alert v-if="searching === 'started'" role="status">
         <SparklesIcon />
@@ -258,7 +320,18 @@ const narrow = useMediaQuery('(max-width: 639px)');
           <section class="flex flex-col gap-2" aria-labelledby="tracks-heading">
             <h2 id="tracks-heading" class="text-lg font-bold">Tracks</h2>
             <p v-if="discs.length === 0" class="text-muted-foreground">No tracks are known yet.</p>
-            <TrackList v-else :discs />
+            <TrackList
+              v-else
+              :discs
+              :current="isCurrent ? player.track?.fileId : undefined"
+              :playing="player.playing"
+              :can-save="canDownload"
+              @play="playTrack"
+              @save="albumFiles.saveTrack"
+            />
+            <p v-if="unplayable" class="text-sm text-muted-foreground">
+              Browsers can't play some of these files. Download them to listen in another app.
+            </p>
           </section>
 
           <Card size="sm">
@@ -279,7 +352,7 @@ const narrow = useMediaQuery('(max-width: 639px)');
                     class="mt-0.5 size-4 shrink-0 text-muted-foreground"
                     aria-hidden="true"
                   />
-                  <span class="flex min-w-0 flex-col gap-1">
+                  <span class="flex min-w-0 flex-1 flex-col gap-1">
                     <span class="text-sm break-all">{{ fileName(file.path) }}</span>
                     <span
                       class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
@@ -289,6 +362,17 @@ const narrow = useMediaQuery('(max-width: 639px)');
                       <span>Added {{ formatDate(file.addedAt) }}</span>
                     </span>
                   </span>
+                  <!-- The others are saved from the track list. -->
+                  <Button
+                    v-if="canDownload && file.episodeIds.length === 0"
+                    variant="ghost"
+                    size="icon"
+                    :aria-label="`Download ${fileName(file.path)}`"
+                    :title="`Download ${fileName(file.path)}`"
+                    @click="albumFiles.saveTrack(file.id)"
+                  >
+                    <DownloadIcon />
+                  </Button>
                 </li>
               </ul>
             </CardContent>
