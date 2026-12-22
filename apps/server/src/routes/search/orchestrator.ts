@@ -25,6 +25,7 @@ import { fail } from '../../app/problem.js';
 import { defaultCategories } from '../download-client/settings.js';
 import { reputationOf } from '../language/reputation.js';
 import { readLanguageSettings } from '../language/settings.js';
+import { gameDetailsOf, withGameDetailsIn } from '../library/games/details.js';
 
 const instances = new WeakMap<FeatureContext['registry'], SearchOrchestrator>();
 const judges = new WeakMap<FeatureContext['registry'], LanguagePipeline>();
@@ -112,7 +113,8 @@ export const orchestratorOf = (
         query,
         options,
       ),
-    store: database,
+    // Games read with IGDB's names, as it caches them, for Needs attention.
+    store: withGameDetailsIn(database, gameDetailsOf({ registry, database, log })),
     reputation: (release) => reputation.releaseFit(release),
     downloads: {
       client: () => registry.downloadClient,

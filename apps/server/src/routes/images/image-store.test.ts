@@ -44,4 +44,16 @@ describe('ImageStore', () => {
     expect(await store.read('a')).toBeUndefined();
     expect(readdirSync(folder)).toEqual([]);
   });
+
+  it('prunes every image older than its age, unread or not', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T12:00:00Z'), toFake: ['Date'] });
+    const store = new ImageStore(folder, { maxBytes: 100, maxAgeMs: day });
+    await store.write('old', jpeg(4));
+    vi.setSystemTime(new Date('2026-12-21T06:00:00Z'));
+    await store.write('new', jpeg(4));
+    vi.setSystemTime(new Date('2026-12-21T12:00:01Z'));
+    expect(await store.prune()).toBe(1);
+    expect(readdirSync(folder)).toEqual(['new.jpg']);
+    expect(await store.prune()).toBe(0);
+  });
 });

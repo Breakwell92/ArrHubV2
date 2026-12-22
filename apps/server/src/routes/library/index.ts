@@ -105,19 +105,30 @@ export const createLibraryFeature = (
       }
     };
 
-    route(libraryRoutes.list).handle(({ query }) => {
+    /** Fetches what each kind fills in for these titles, such as games' names from IGDB. */
+    const warm = async (titles: readonly Title[]) => {
+      for (const [mediaType, kind] of served) {
+        const own = titles.filter((title) => title.mediaType === mediaType);
+        if (own.length > 0) await kind.warm?.(own);
+      }
+    };
+
+    // Sorted and searched by what is shown, so games by IGDB's names.
+    route(libraryRoutes.list).handle(async ({ query }) => {
       const search = query.search?.toLowerCase();
       const downloading = new Set(
         database.downloads.list({ statuses: inQueue }).map(({ titleId }) => titleId),
       );
-      const items = database.titles
-        .list()
+      const stored = database.titles.list();
+      await warm(stored);
+      const items = stored
         .flatMap((title) => {
           const kind = served.get(title.mediaType);
           if (!kind) return [];
+          const shown = kind.show?.(title) ?? title;
           return [
             {
-              ...libraryTitle(context, title, kind.status(title)),
+              ...libraryTitle(context, shown, kind.status(title)),
               downloading: downloading.has(title.id),
             },
           ];
@@ -145,9 +156,11 @@ export const createLibraryFeature = (
       return { items: sorted.slice((page - 1) * pageSize, page * pageSize), total: items.length };
     });
 
-    route(libraryRoutes.get).handle(({ params }) => {
+    route(libraryRoutes.get).handle(async ({ params }) => {
       const title = titleOf(params.titleId);
-      return kindOf(title.mediaType).detail(title);
+      const kind = kindOf(title.mediaType);
+      await kind.warm?.([title]);
+      return kind.detail(title);
     });
 
     // Without a profile, the media type's default from the settings, if it still exists. With
@@ -186,9 +199,10 @@ export const createLibraryFeature = (
       return noFolder ? { ...added, warning: 'no_media_folder' as const } : added;
     });
 
-    route(libraryRoutes.update).handle(({ params, body }) => {
+    route(libraryRoutes.update).handle(async ({ params, body }) => {
       const current = titleOf(params.titleId);
       const kind = kindOf(current.mediaType);
+      await kind.warm?.([current]);
       const next = TitleSchema.parse(mergePatch(current, body));
       if (body.folder !== undefined && body.folder !== null) {
         checkFolder(current.mediaType, body.folder);

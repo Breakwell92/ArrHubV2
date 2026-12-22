@@ -34,7 +34,7 @@ const testConnection = async (
 /** The download client's settings and its checks. `connect` is for tests. */
 export const createDownloadClientFeature = (connect: Connect = connectQbittorrent): Feature =>
   defineFeature(({ route, app, database, registry, events, jobs, log }) => {
-    const attention = attentionListOf({ app, database, events });
+    const attention = attentionListOf({ app, database, events, registry, log });
     const checks = new DownloadClientChecks({
       database,
       registry,

@@ -8,6 +8,7 @@ import type { Feature, FeatureContext } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { FailedCheckError } from '../queue/failed-check.js';
 import type { FailedCheckActions } from '../queue/failed-check.js';
+import { gameDetailsOf } from '../library/games/details.js';
 import { answerRefusal, orchestratorOf } from '../search/orchestrator.js';
 
 declare module 'fastify' {
@@ -153,7 +154,11 @@ export const createAttentionFeature = (pick?: PickStep): Feature =>
       done();
     });
 
-    route(attentionRoutes.list).handle(({ query }) => list.list(query));
+    // Games are named by IGDB, which the library doesn't store.
+    route(attentionRoutes.list).handle(async ({ query }) => {
+      await gameDetailsOf(context).warmAll();
+      return list.list(query);
+    });
 
     route(attentionRoutes.act).handle(async ({ params, body }) => {
       try {

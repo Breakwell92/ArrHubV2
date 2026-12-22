@@ -177,6 +177,47 @@ describe('Importer.poll', () => {
     await expect(stat(library)).rejects.toThrow();
   });
 
+  it("names the files with what the module's prepare fills in, and records the stored title", async () => {
+    // As for a game, whose name the library doesn't keep.
+    database.titles.update(title.id, { title: 'IGDB game 1942', year: null });
+    const filling = createFakeMediaTypeModule({
+      ...module,
+      prepare: (item, purpose) =>
+        Promise.resolve({
+          ...item,
+          title: { ...item.title, title: `The Matrix ${purpose}`, year: 1999 },
+        }),
+    });
+    const importer = make({ modules: { get: () => filling } });
+    await importer.poll();
+    finish();
+    await importer.poll();
+    const named = join(
+      library,
+      'Films',
+      'The Matrix import (1999)',
+      'The Matrix import (1999).mkv',
+    );
+    expect((await stat(named)).isFile()).toBe(true);
+    expect(database.titles.get(title.id)?.title).toBe('IGDB game 1942');
+  });
+
+  it("fails the import with the reason when the module's prepare can't, to try again later", async () => {
+    const failing = createFakeMediaTypeModule({
+      ...module,
+      prepare: () => Promise.reject(new PluginError('unreachable', 'IGDB could not be reached')),
+    });
+    const importer = make({ modules: { get: () => failing } });
+    await importer.poll();
+    finish();
+    await importer.poll();
+    expect(ofType('import_done')[0]?.result).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('IGDB could not be reached') as unknown,
+    });
+    await expect(stat(library)).rejects.toThrow();
+  });
+
   it('sends nothing when nothing changed', async () => {
     const importer = make();
     await importer.poll();

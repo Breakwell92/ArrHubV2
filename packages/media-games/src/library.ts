@@ -52,30 +52,42 @@ export async function platformsOnOffer(
   ];
 }
 
-// What a library game keeps of the provider's description.
-const details = [
+/*
+ * IGDB's terms (Twitch's developer agreement) allow its content to be cached for 24 hours, and
+ * no more. So a library game keeps only its IGDB id and what the person chose, and everything
+ * IGDB says, such as the name, year, summary and cover, is filled in when the game is shown or
+ * searched for, from IGDB or its day-long cache.
+ */
+
+/** What stands in for a game's name in the library, which never stores IGDB's. */
+export const gamePlaceholder = (igdbId: string): string => `IGDB game ${igdbId}`;
+
+// What IGDB describes, and a stored game leaves out.
+const fromIgdb = [
   'title',
+  'sortTitle',
   'originalTitle',
   'year',
   'releaseDate',
   'originalLanguage',
   'overview',
-  'externalIds',
   'alternativeTitles',
   'posterUrl',
   'backdropUrl',
-] as const satisfies readonly (keyof MetadataTitle & keyof Title)[];
+] as const satisfies readonly (keyof Title)[];
 
-/** A new library game from what the provider says and what the person chose. */
+/**
+ * A new library game: its IGDB id and what the person chose, with a placeholder for the name.
+ * Nothing else IGDB says is stored.
+ */
 export function newGame(found: MetadataTitle, choices: GameChoices): NewGame {
-  const kept = Object.fromEntries(
-    details.filter((key) => found[key] !== undefined).map((key) => [key, found[key]]),
-  ) as Pick<MetadataTitle, (typeof details)[number]>;
-  const sortTitle = found.title.replace(/^(?:the|an?) +(?=\S)/i, '');
+  const igdb = found.externalIds.igdb;
+  if (igdb === undefined) throw new Error('A game needs an IGDB id');
   return {
-    ...kept,
-    ...(sortTitle !== found.title && { sortTitle }),
     mediaType: 'game',
+    title: gamePlaceholder(igdb),
+    alternativeTitles: [],
+    externalIds: { igdb },
     monitored: choices.monitored ?? true,
     waitForMatch: false,
     ...(choices.qualityProfileId !== undefined && { qualityProfileId: choices.qualityProfileId }),
@@ -84,6 +96,53 @@ export function newGame(found: MetadataTitle, choices: GameChoices): NewGame {
       languagePreference: choices.languagePreference,
     }),
   };
+}
+
+/** The stored game without anything IGDB says, as the library keeps it. */
+export function withoutGameDetails<T extends Title>(title: T): T {
+  const igdbKeys: readonly string[] = fromIgdb;
+  const kept = Object.fromEntries(
+    Object.entries(title).filter(([key]) => !igdbKeys.includes(key)),
+  ) as Omit<T, (typeof fromIgdb)[number]>;
+  const igdb = title.externalIds.igdb;
+  return {
+    ...kept,
+    title: igdb === undefined ? title.title : gamePlaceholder(igdb),
+    alternativeTitles: [],
+  } as unknown as T;
+}
+
+/** The stored game with IGDB's name, year, summary and cover, for showing or searching. */
+export function withGameDetails<T extends Title>(title: T, found: MetadataTitle): T {
+  const sortTitle = found.title.replace(/^(?:the|an?) +(?=\S)/i, '');
+  return {
+    ...withoutGameDetails(title),
+    title: found.title,
+    ...(sortTitle !== found.title && { sortTitle }),
+    ...(found.originalTitle !== undefined && { originalTitle: found.originalTitle }),
+    ...(found.year !== undefined && { year: found.year }),
+    ...(found.releaseDate !== undefined && { releaseDate: found.releaseDate }),
+    ...(found.originalLanguage !== undefined && { originalLanguage: found.originalLanguage }),
+    ...(found.overview !== undefined && { overview: found.overview }),
+    alternativeTitles: [...found.alternativeTitles],
+    ...(found.posterUrl !== undefined && { posterUrl: found.posterUrl }),
+    ...(found.backdropUrl !== undefined && { backdropUrl: found.backdropUrl }),
+  };
+}
+
+/**
+ * The game's own folder, as its files on disk show it: the folder after the first platform folder,
+ * as `buildGamePath` names them. ArrHub's own, so a game with files keeps its folder whatever IGDB
+ * says now. Undefined when no file is in one.
+ */
+export function gameFolderOfFiles(paths: readonly string[]): string | undefined {
+  for (const path of paths) {
+    const parts = path.split(/[/\\]/).filter(Boolean);
+    const at = parts.findIndex((part) => platformOfFolder(part) !== undefined);
+    // The platform folder, the game's folder, then at least the file.
+    if (at >= 0 && at + 2 < parts.length) return parts[at + 1];
+  }
+  return undefined;
 }
 
 /**
