@@ -1,4 +1,5 @@
 import type { RouteAccess, Session } from '@arrhub/contracts';
+import { ApiError } from '@arrhub/contracts/client';
 import { computed, shallowRef } from 'vue';
 import { api } from '@/api';
 
@@ -26,7 +27,7 @@ export const may = (access: RouteAccess | undefined): boolean =>
 export const canDownload = computed(() => session.value?.canDownload ?? true);
 
 let asked = false;
-let loading: Promise<void> | undefined;
+let loading: Promise<boolean> | undefined;
 
 export const setSession = (next: Session) => {
   asked = true;
@@ -43,22 +44,23 @@ export const clearSession = () => {
 };
 
 /**
- * Asks the server once, and waits for it only if this browser doesn't remember the last answer. A
- * 401 opens the sign-in screen by itself. After any failure, the next screen asks again.
+ * Asks the server once, and waits for it only if this browser doesn't remember the last answer.
+ * False when it wants them to sign in. After any failure, the next screen asks again.
  */
-export const loadSession = async (): Promise<void> => {
-  if (asked) return;
+export const loadSession = async (): Promise<boolean> => {
+  if (asked) return true;
   if (!loading) {
-    const current: Promise<void> = api.session
+    const current: Promise<boolean> = api.session
       .get({ signal: AbortSignal.timeout(5000) })
       .then((answer) => {
         if (loading === current) setSession(answer);
+        return true;
       })
-      .catch(() => undefined)
+      .catch((reason: unknown) => !(reason instanceof ApiError && reason.status === 401))
       .finally(() => {
         if (loading === current) loading = undefined;
       });
     loading = current;
   }
-  if (!session.value) await loading;
+  return session.value ? true : loading;
 };

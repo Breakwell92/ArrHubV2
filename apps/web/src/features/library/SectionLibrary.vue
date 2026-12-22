@@ -189,7 +189,7 @@ const gridClass =
       <EmptyHeader>
         <EmptyMedia variant="icon"><component :is="section.icon" /></EmptyMedia>
         <EmptyTitle>No {{ section.nouns.many }} yet</EmptyTitle>
-        <EmptyDescription>{{ section.emptyHint }}</EmptyDescription>
+        <EmptyDescription v-if="isAdmin">{{ section.emptyHint }}</EmptyDescription>
       </EmptyHeader>
     </Empty>
 

@@ -57,7 +57,8 @@ export const createAppRouter = (history: RouterHistory) => {
   // Only to spare people screens the server would refuse them.
   router.beforeEach(async (to) => {
     if (to.matched[0]?.path !== '/') return true;
-    await loadSession();
+    const signedIn = await loadSession();
+    if (!signedIn) return { name: 'sign-in', query: { next: to.fullPath } };
     return may(to.meta.access) || { path: '/films' };
   });
   router.afterEach((to) => {

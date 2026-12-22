@@ -1,3 +1,4 @@
+import { ApiError } from '@arrhub/contracts/client';
 import { createMockApi, type MockApi } from '@arrhub/contracts/mock';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { setupServer } from 'msw/node';
@@ -80,6 +81,14 @@ it('joins with an invite, and takes its secret out of the address', async () => 
   await vi.waitFor(() => {
     expect(router.currentRoute.value.path).toBe('/films');
   });
+});
+
+it('opens the sign-in screen first, not an empty library, when the server knows nobody', async () => {
+  vi.spyOn(api.session, 'get').mockRejectedValue(
+    new ApiError({ type: 'about:blank', title: 'Sign in first', status: 401 }),
+  );
+  const router = await openApp('/films?sort=title');
+  expect(router.currentRoute.value.fullPath).toBe('/sign-in?next=/films?sort=title');
 });
 
 it('says so when an invite no longer works', async () => {

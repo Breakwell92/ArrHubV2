@@ -159,7 +159,9 @@ const chipClass =
       <EmptyHeader>
         <EmptyMedia variant="icon"><MusicIcon /></EmptyMedia>
         <EmptyTitle>No {{ noun }}s yet</EmptyTitle>
-        <EmptyDescription>Add an artist or an album from MusicBrainz to start.</EmptyDescription>
+        <EmptyDescription v-if="isAdmin"
+          >Add an artist or an album from MusicBrainz to start.</EmptyDescription
+        >
       </EmptyHeader>
       <EmptyContent v-if="isAdmin">
         <Button as-child>

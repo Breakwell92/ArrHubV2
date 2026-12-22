@@ -1,7 +1,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import { api } from '@/api';
 import { livePaused } from '@/api/live-events';
-import { isAdmin, loadSession } from '@/stores/session';
+import { isAdmin, loadSession, session } from '@/stores/session';
 import { chooseOrigin, healthAnswers, whichAddress } from './addresses';
 import type { Addresses } from './addresses';
 
@@ -61,7 +61,7 @@ export const startConnection = ({
   // Only admins may read the settings. For anyone else, this page stays where it is.
   const load = async () => {
     await loadSession();
-    if (isAdmin.value) rememberAddresses((await api.settings.get()).addresses);
+    if (session.value && isAdmin.value) rememberAddresses((await api.settings.get()).addresses);
   };
   void load()
     .catch(() => undefined)

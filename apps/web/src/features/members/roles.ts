@@ -4,7 +4,7 @@ import type { MemberRole } from '@arrhub/contracts';
 export const roles: Record<MemberRole, { label: string; explanation: string }> = {
   member: {
     label: 'Member',
-    explanation: 'Browses the library and Discover, and watches. Changes nothing.',
+    explanation: 'Browses, watches, and asks for titles. Changes nothing in the library.',
   },
   admin: {
     label: 'Admin',

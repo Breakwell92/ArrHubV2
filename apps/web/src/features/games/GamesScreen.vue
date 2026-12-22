@@ -156,7 +156,7 @@ const gridClass =
       <EmptyHeader>
         <EmptyMedia variant="icon"><Gamepad2Icon /></EmptyMedia>
         <EmptyTitle>No games yet</EmptyTitle>
-        <EmptyDescription
+        <EmptyDescription v-if="isAdmin"
           >Add a game from IGDB, and choose the platforms you want it on.</EmptyDescription
         >
       </EmptyHeader>

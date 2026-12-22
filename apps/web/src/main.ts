@@ -28,10 +28,13 @@ const router = createAppRouter(createWebHistory());
 
 onSignedOut(() => {
   clearSession();
-  const { name, fullPath } = router.currentRoute.value;
-  // Someone with an invite isn't signed in yet.
-  if (name !== 'sign-in' && name !== 'join')
-    void router.push({ name: 'sign-in', query: { next: fullPath } });
+  // The first requests can fail before the first screen is known.
+  void router.isReady().then(() => {
+    const { name, fullPath } = router.currentRoute.value;
+    // Someone with an invite isn't signed in yet.
+    if (name === 'sign-in' || name === 'join') return;
+    return router.push({ name: 'sign-in', query: { next: fullPath } });
+  });
 });
 
 startUpdates(router);
