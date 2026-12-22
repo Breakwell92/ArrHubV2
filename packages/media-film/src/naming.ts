@@ -176,6 +176,26 @@ const safeName = (name: string, extension = ''): string => {
 
 const components = (pattern: string) => pattern.split(/[\\/]/).filter(Boolean);
 
+/** The film's folder alone, such as `The Matrix (1999)`. */
+export function buildFilmFolder(
+  request: NamingRequest,
+  naming: FilmNaming = defaultFilmNaming,
+): string {
+  const fileTokens = naming.file.match(TOKEN)?.length ?? 0;
+  const values = valuesFor(request, fileTokens > 1);
+  const fallback = safeName(cleanFileName(request.item.title.title)) || 'Film';
+  const folders = components(naming.folder)
+    .map((part) => {
+      const name = replaceTokens(part, values)
+        .replace(REPEATED_SEPARATORS, '$1')
+        .replace(/^[ .]+|[ .]+$/g, '')
+        .replaceAll(ELLIPSIS, '...');
+      return safeName(name);
+    })
+    .filter(Boolean);
+  return folders.length > 0 ? folders.join('/') : fallback;
+}
+
 /**
  * Where an imported film goes inside its root folder, with `/` between folders, such as
  * `The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv`.
@@ -187,16 +207,6 @@ export function buildFilmPath(
   const fileTokens = naming.file.match(TOKEN)?.length ?? 0;
   const values = valuesFor(request, fileTokens > 1);
   const fallback = safeName(cleanFileName(request.item.title.title)) || 'Film';
-
-  const folders = components(naming.folder)
-    .map((part) => {
-      const name = replaceTokens(part, values)
-        .replace(REPEATED_SEPARATORS, '$1')
-        .replace(/^[ .]+|[ .]+$/g, '')
-        .replaceAll(ELLIPSIS, '...');
-      return safeName(name);
-    })
-    .filter(Boolean);
 
   const extension = /\.[a-z0-9]{1,10}$/i.exec(request.file.path)?.[0].toLowerCase() ?? '';
   const fileParts = components(naming.file).map((part) =>
@@ -210,7 +220,5 @@ export function buildFilmPath(
   const subfolders = fileParts.map((part) => safeName(part)).filter(Boolean);
   const fileName = safeName(last, extension) || fallback;
 
-  return [...(folders.length > 0 ? folders : [fallback]), ...subfolders, fileName + extension].join(
-    '/',
-  );
+  return [buildFilmFolder(request, naming), ...subfolders, fileName + extension].join('/');
 }

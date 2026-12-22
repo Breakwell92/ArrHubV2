@@ -12,7 +12,7 @@ import type {
 } from '@arrhub/contracts';
 import type { ArrIndexer, ArrMovie, ArrSeries } from './arr.js';
 import { languagePreference, profileLanguage } from './language.js';
-import { type FolderMapping, inside, mapPath } from './paths.js';
+import { type FolderMapping, inside, mapPath, strictlyInside } from './paths.js';
 import { convertProfile, type NewQualityProfile, sameProfile } from './quality.js';
 import { type LibraryApp, movieFile, type SourceFile, type Sources } from './read.js';
 import type { ImportTarget, NewIndexer, TargetState } from './target.js';
@@ -41,6 +41,8 @@ export interface PlannedTitle {
   monitored: boolean;
   profileName?: string;
   rootFolder?: string;
+  /** The title's own folder in the app, which new downloads keep using. */
+  folder?: string;
   languagePreference?: LanguagePreference;
   seasons: { seasonNumber: number; monitored: boolean }[];
   /** Files to record once the title is there. */
@@ -298,6 +300,12 @@ const planTitle = (
     mapped && isAbsolute(mapped) && roots.some((root) => inside(root, mapped)) ? mapped : undefined;
   if (folder && !rootFolder)
     notes.push(`its folder ${folder} isn't a media folder here, so it goes in the default one`);
+  // Its own folder, so new downloads go where its files already are, whatever V2 would name it.
+  const ownPath = entry.path && mapPath(entry.path, mappings).replace(/(?<=.)[\\/]+$/, '');
+  const ownFolder =
+    ownPath && isAbsolute(ownPath) && roots.some((root) => strictlyInside(root, ownPath))
+      ? ownPath
+      : undefined;
 
   const seasons = 'seasons' in entry ? (entry as ArrSeries).seasons : [];
   const existing = findTitle(state.titles, mediaType, ids);
@@ -306,6 +314,7 @@ const planTitle = (
     monitored: entry.monitored,
     ...(profileName !== undefined && { profileName }),
     ...(rootFolder !== undefined && { rootFolder }),
+    ...(ownFolder !== undefined && { folder: ownFolder }),
     ...(preference !== undefined && { languagePreference: preference }),
     seasons: seasons.map(({ seasonNumber, monitored }) => ({ seasonNumber, monitored })),
     files: [],
@@ -331,6 +340,8 @@ const planTitle = (
   }
   if (preference !== undefined && existing.languagePreference !== preference)
     changes.push('language');
+  // A folder of its own is only filled in, never changed: one set in V2 stays.
+  if (ownFolder !== undefined && existing.folder === undefined) changes.push('folder');
   const stored = context.target.children(existing.id).seasons;
   if (
     planned.seasons.some(({ seasonNumber, monitored }) =>

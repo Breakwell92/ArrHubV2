@@ -32,6 +32,7 @@ const module = createFakeMediaTypeModule({
     const name = `${item.title.title} (${String(item.title.year)})`;
     return `${name}/${name}${file.path.slice(file.path.lastIndexOf('.'))}`;
   },
+  buildFolder: ({ item }) => `${item.title.title} (${String(item.title.year)})`,
 });
 
 let folder: string;
@@ -341,6 +342,74 @@ describe('Importer.poll', () => {
     expect(database.history.list({ limit: 10 })[0]).toMatchObject({ type: 'import_failed' });
     const [item] = database.downloads.list({ grabId: grab.id });
     expect(item?.error).toMatch(/^Import failed: /);
+  });
+
+  describe("with the title's own folder", () => {
+    const warnings: string[] = [];
+    const log = { warn: (_: object, message: string) => warnings.push(message), info: () => {} };
+    beforeEach(() => {
+      warnings.length = 0;
+    });
+
+    it('puts new files in it, even when the naming format would choose another name', async () => {
+      // As a title imported from Sonarr, whose folder has no year.
+      const own = join(library, 'Films', 'Matrix');
+      database.titles.update(title.id, { folder: own });
+      finish();
+      await make({ log }).poll();
+      const placed = join(own, 'The Matrix (1999).mkv');
+      expect(await readFile(placed, 'utf8')).toBe('video');
+      await expect(stat(libraryFile())).rejects.toThrow();
+      expect(database.files.listByTitle(title.id)).toEqual([
+        expect.objectContaining({ path: placed }),
+      ]);
+      expect(warnings).toEqual([]);
+    });
+
+    it('needs no root folder or media folder', async () => {
+      const own = join(library, 'Films', 'Matrix');
+      database.titles.update(title.id, { folder: own });
+      finish();
+      await make({
+        log,
+        settings: () => ({
+          pathMappings: [{ downloadClientPath: remoteSave, serverPath: downloads }],
+          mediaRoots: [library],
+          rootFolder: () => undefined,
+        }),
+      }).poll();
+      expect(ofType('import_done')[0]?.result.status).toBe('imported');
+      expect(await readFile(join(own, 'The Matrix (1999).mkv'), 'utf8')).toBe('video');
+    });
+
+    it('is not used outside the media roots, and the log says so', async () => {
+      const own = join(folder, 'elsewhere', 'Matrix');
+      database.titles.update(title.id, { folder: own });
+      finish();
+      await make({ log }).poll();
+      await expect(stat(join(folder, 'elsewhere'))).rejects.toThrow();
+      expect(await readFile(libraryFile(), 'utf8')).toBe('video');
+      expect(warnings).toEqual([expect.stringContaining('not inside a media root')]);
+    });
+
+    it('is not used when it is a media root itself', async () => {
+      database.titles.update(title.id, { folder: library });
+      finish();
+      await make({ log }).poll();
+      expect(await readFile(libraryFile(), 'utf8')).toBe('video');
+      expect(warnings).toHaveLength(1);
+    });
+
+    it('is not used by a media module that names no title folder', async () => {
+      const own = join(library, 'Films', 'Matrix');
+      database.titles.update(title.id, { folder: own });
+      const withoutFolder = { ...module };
+      delete withoutFolder.buildFolder;
+      finish();
+      await make({ log, modules: { get: () => withoutFolder } }).poll();
+      expect(await readFile(libraryFile(), 'utf8')).toBe('video');
+      expect(warnings).toEqual([expect.stringContaining("can't name a title's folder")]);
+    });
   });
 
   it('says when a path mapping is missing', async () => {

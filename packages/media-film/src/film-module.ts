@@ -2,7 +2,7 @@ import type { MediaTypeModule, MetadataProvider } from '@arrhub/contracts';
 import { filmReleaseParser } from '@arrhub/parser';
 import { selectFilmFiles } from './files.js';
 import { matchFilmRelease } from './match.js';
-import { buildFilmPath, defaultFilmNaming } from './naming.js';
+import { buildFilmFolder, buildFilmPath, defaultFilmNaming } from './naming.js';
 import type { FilmNaming } from './naming.js';
 import { buildFilmQueries } from './queries.js';
 
@@ -26,5 +26,6 @@ export function createFilmModule({
     matchRelease: matchFilmRelease,
     selectFiles: selectFilmFiles,
     buildPath: (request) => buildFilmPath(request, naming),
+    buildFolder: (request) => buildFilmFolder(request, naming),
   };
 }

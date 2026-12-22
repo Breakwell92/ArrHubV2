@@ -176,6 +176,8 @@ export const createLibraryImportFeature = ({
             mediaType,
             externalIds: folder.externalIds,
             rootFolder: mediaFolder,
+            // New downloads go in this folder, whatever the naming format would call it.
+            folder: path,
             monitored: folder.monitored ?? true,
             searchNow: false,
           });

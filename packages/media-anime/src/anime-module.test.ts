@@ -20,6 +20,18 @@ const path = (name: string, held = frieren.episodes.slice(4, 5), item = frieren)
   });
 
 describe('createAnimeModule', () => {
+  it('names the series folder alone, as the path starts', () => {
+    const request = {
+      item: frieren,
+      release: animeReleaseParser.parse('[Group] Sousou no Frieren - 05 (1080p) [WEB]'),
+      file: { path: 'a.mkv', sizeBytes: 1 },
+      episodes: frieren.episodes.slice(4, 5),
+    };
+    const folder = module.buildFolder?.(request) ?? '';
+    expect(folder).not.toBe('');
+    expect(module.buildPath(request).startsWith(`${folder}/`)).toBe(true);
+  });
+
   it('is the anime module, reading names with the anime parser', () => {
     expect(module.id).toBe('anime');
     expect(module.parser).toBe(animeReleaseParser);

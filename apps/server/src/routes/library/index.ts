@@ -2,6 +2,7 @@ import { rm, rmdir } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import {
   DownloadItemStatusSchema,
+  keepsTitleFolder,
   libraryRoutes,
   librarySectionOf,
   mergePatch,
@@ -89,6 +90,21 @@ export const createLibraryFeature = (
     const titleOf = (titleId: Title['id']) =>
       database.titles.get(titleId) ?? fail(404, 'No such title');
 
+    /** A title's own folder: a whole path inside a media root, for a type with one per title. */
+    const checkFolder = (mediaType: MediaType, folder: string) => {
+      if (!keepsTitleFolder(mediaType)) {
+        invalid('body.folder', `a ${mediaType} title has no folder of its own`);
+      }
+      if (!isAbsolute(folder)) invalid('body.folder', 'must be an absolute path');
+      const { mediaRoots } = context.config;
+      if (
+        mediaRoots.length > 0 &&
+        !mediaRoots.some((root) => inside(root, folder) && resolve(root) !== resolve(folder))
+      ) {
+        invalid('body.folder', 'must be inside one of the media roots');
+      }
+    };
+
     route(libraryRoutes.list).handle(({ query }) => {
       const search = query.search?.toLowerCase();
       const downloading = new Set(
@@ -145,10 +161,17 @@ export const createLibraryFeature = (
       const qualityProfileId =
         body.qualityProfileId ??
         (fallback && database.qualityProfiles.get(fallback) ? fallback : undefined);
-      const added = await kindOf(body.mediaType).add({
-        ...body,
+      const { folder, ...rest } = body;
+      if (folder !== undefined) checkFolder(body.mediaType, folder);
+      const kind = kindOf(body.mediaType);
+      let added = await kind.add({
+        ...rest,
         ...(qualityProfileId !== undefined && { qualityProfileId }),
       });
+      if (folder !== undefined) {
+        const kept = database.titles.update(added.id, { folder });
+        if (kept) added = kind.detail(kept);
+      }
       if (body.searchNow === true && added.monitored) {
         try {
           searchFor({ titleId: added.id });
@@ -167,6 +190,9 @@ export const createLibraryFeature = (
       const current = titleOf(params.titleId);
       const kind = kindOf(current.mediaType);
       const next = TitleSchema.parse(mergePatch(current, body));
+      if (body.folder !== undefined && body.folder !== null) {
+        checkFolder(current.mediaType, body.folder);
+      }
       if (
         next.qualityProfileId !== undefined &&
         !database.qualityProfiles.get(next.qualityProfileId)
@@ -178,6 +204,7 @@ export const createLibraryFeature = (
           monitored: next.monitored,
           waitForMatch: next.waitForMatch,
           qualityProfileId: next.qualityProfileId ?? null,
+          folder: next.folder ?? null,
         }) ?? fail(404, 'No such title');
       return kind.detail(saved);
     });

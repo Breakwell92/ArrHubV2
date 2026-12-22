@@ -2,7 +2,7 @@ import type { MediaTypeModule, MetadataProvider } from '@arrhub/contracts';
 import { seriesReleaseParser } from '@arrhub/parser';
 import { selectEpisodeFiles } from './files.js';
 import { matchSeriesRelease } from './match.js';
-import { buildSeriesPath, defaultSeriesNaming } from './naming.js';
+import { buildSeriesFolder, buildSeriesPath, defaultSeriesNaming } from './naming.js';
 import type { SeriesNaming } from './naming.js';
 import { buildSeriesQueries } from './queries.js';
 
@@ -32,5 +32,6 @@ export function createSeriesModule({
         naming,
         request.release.airDate === undefined ? 'standard' : 'daily',
       ),
+    buildFolder: (request) => buildSeriesFolder(request, naming),
   };
 }

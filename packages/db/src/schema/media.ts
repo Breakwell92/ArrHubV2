@@ -45,6 +45,8 @@ export const titles = sqliteTable(
     monitored: integer('monitored', { mode: 'boolean' }).notNull(),
     waitForMatch: integer('wait_for_match', { mode: 'boolean' }).notNull().default(false),
     rootFolder: text('root_folder'),
+    // The title's own folder, which new downloads go in. See `Title.folder`.
+    folder: text('folder'),
     // A profile that titles still use can't be deleted.
     qualityProfileId: text('quality_profile_id')
       .$type<QualityProfileId>()

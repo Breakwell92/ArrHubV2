@@ -25,3 +25,7 @@ export const inside = (root: string, path: string): boolean => {
   const between = relative(resolve(root), resolve(path));
   return between === '' || (!between.startsWith('..') && !isAbsolute(between));
 };
+
+/** Whether a path is somewhere inside the root, and not the root itself. */
+export const strictlyInside = (root: string, path: string): boolean =>
+  inside(root, path) && resolve(root) !== resolve(path);

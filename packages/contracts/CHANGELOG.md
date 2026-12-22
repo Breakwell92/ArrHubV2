@@ -154,3 +154,9 @@ All notable changes to `@arrhub/contracts` are documented here.
 - Golden release cases can be games (`mediaType: 'game'`), and a case's source can be `invented`, a
   name written after a real naming habit (`pattern`) with no listing behind it. For a game,
   `language` audio means the game's languages, spoken or written. Additive (DEV-393).
+- `Title.folder` is a title's own folder, a whole path, for a title that came with one: added from
+  a folder already in the library or imported from Radarr or Sonarr. New films and episodes go in
+  it in place of the folder the naming format would choose. Only films, series and anime use it
+  (`keepsTitleFolder`). `library.add` takes `folder`, and `library.update` changes it, or forgets it
+  with `null`. `MediaTypeModule.buildFolder`, optional, names the title's folder alone, the part
+  `buildPath` starts with. Additive (DEV-425).

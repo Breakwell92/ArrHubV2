@@ -449,6 +449,7 @@ describe('createFakeMediaTypeModule', () => {
     expect(module.matchRelease(release, item).matches).toBe(false);
     expect(module.selectFiles([file], item)).toEqual([{ file, episodes: [] }]);
     expect(module.buildPath({ item, release, file, episodes: [] })).toBe('Arrival/b.mkv');
+    expect(module.buildFolder?.({ item, release, file, episodes: [] })).toBe('Arrival');
   });
 
   it('takes replacements for any part', () => {

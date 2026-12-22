@@ -46,4 +46,10 @@ export interface MediaTypeModule {
   selectFiles(files: readonly FileEntry[], item: LibraryItem): ImportFile[];
   /** Folder and file name inside the root folder, with `/` between folders. */
   buildPath(request: NamingRequest): string;
+  /**
+   * The title's folder alone, the part of `buildPath` it starts with, such as `Severance`. When a
+   * title keeps its own folder, the importer puts the rest of `buildPath` in that folder instead.
+   * Left out by media types without one folder per title.
+   */
+  buildFolder?(request: NamingRequest): string;
 }

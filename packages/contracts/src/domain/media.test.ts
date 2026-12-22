@@ -3,6 +3,7 @@ import {
   EpisodeSchema,
   ExternalIdsSchema,
   GamePlatformSchema,
+  keepsTitleFolder,
   librarySectionOf,
   MediaTypeSchema,
   SeasonSchema,
@@ -167,5 +168,21 @@ describe('librarySectionOf', () => {
     // Until AniList has said what it is.
     expect(librarySectionOf({ mediaType: 'anime' })).toBe('tv');
     expect(librarySectionOf({ mediaType: 'music' })).toBeUndefined();
+  });
+});
+
+describe('keepsTitleFolder', () => {
+  it('is for films, series and anime, which have one folder per title', () => {
+    expect(MediaTypeSchema.options.filter(keepsTitleFolder)).toEqual(['film', 'series', 'anime']);
+  });
+});
+
+describe('Title.folder', () => {
+  it('is optional, and a non-empty string when there', () => {
+    expect(TitleSchema.safeParse(title).success).toBe(true);
+    expect(TitleSchema.safeParse({ ...title, folder: '/media/TV Shows/Doctor Who' }).success).toBe(
+      true,
+    );
+    expect(TitleSchema.safeParse({ ...title, folder: '' }).success).toBe(false);
   });
 });

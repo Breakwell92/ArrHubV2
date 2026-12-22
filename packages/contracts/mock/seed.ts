@@ -452,9 +452,16 @@ export const createSeed = (now: Date) => {
       { files: Array(9).fill(true), lastAired: -900 },
       { files: [true, true, true, none, none, none], lastAired: 10 },
     ]),
-    series(6, 'series', 'Andor', 2022, { tvdb: '393189', tmdb: '83867' }, [
-      { files: Array(12).fill(true), lastAired: -700 },
-    ]),
+    // Imported from Sonarr with its own folder, which new episodes keep using.
+    series(
+      6,
+      'series',
+      'Andor',
+      2022,
+      { tvdb: '393189', tmdb: '83867' },
+      [{ files: Array(12).fill(true), lastAired: -700 }],
+      { folder: '/media/series/Andor' },
+    ),
     // Mixed dubs: some episodes are dubbed, some turned out to be Japanese only.
     series(
       7,

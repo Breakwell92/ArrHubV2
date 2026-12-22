@@ -401,11 +401,20 @@ const removing = shallowRef(false);
                 </NativeSelectOption>
               </NativeSelect>
             </Field>
-            <div v-if="detail.rootFolder" class="flex min-h-11 items-center gap-3">
+            <div
+              v-if="detail.folder ?? detail.rootFolder"
+              class="flex min-h-11 items-center gap-3"
+              data-testid="title-folder"
+            >
               <FolderIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <div class="flex min-w-0 flex-col gap-0.5">
                 <span class="font-medium">Folder</span>
-                <span class="text-xs break-all text-muted-foreground">{{ detail.rootFolder }}</span>
+                <span class="text-xs break-all text-muted-foreground">{{
+                  detail.folder ?? detail.rootFolder
+                }}</span>
+                <span v-if="detail.folder" class="text-xs text-faint-foreground">
+                  Its own folder: new downloads go here
+                </span>
               </div>
             </div>
             <Separator />
