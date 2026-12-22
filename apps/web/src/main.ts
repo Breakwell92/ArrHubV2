@@ -11,6 +11,7 @@ import { onSignedOut } from './api';
 import App from './app/App.vue';
 import { startUpdates } from './app/updates';
 import { startConnection } from './features/connection/connection';
+import { refreshPush } from './features/settings/notifications/push';
 import { createAppRouter } from './router';
 import { startTheme } from './theme/theme';
 
@@ -31,5 +32,7 @@ onSignedOut(() => {
 
 startUpdates(router);
 startConnection();
+// Notifications come back by themselves if the server lost this browser. Otherwise nothing changes.
+refreshPush().catch(() => undefined);
 
 createApp(App).use(createPinia()).use(router).mount('#app');

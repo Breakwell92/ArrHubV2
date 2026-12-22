@@ -379,11 +379,16 @@ describe('keeping the last N', () => {
 });
 
 describe('secrets in settings', () => {
-  const values = { plex: 'plex-token-very-secret', feedback: 'lin_api_very_secret' };
+  const values = {
+    plex: 'plex-token-very-secret',
+    feedback: 'lin_api_very_secret',
+    push: 'push-key-very-secret',
+  };
   const setUpSettings = () => {
     const setup = setUp();
     setup.database.settings.set('plex', { url: 'http://127.0.0.1:32400', token: values.plex });
     setup.database.settings.set('feedback', { apiKey: values.feedback, project: { id: 'p1' } });
+    setup.database.settings.set('push', { publicKey: 'public', privateKey: values.push });
     return setup;
   };
 
@@ -398,6 +403,7 @@ describe('secrets in settings', () => {
     expect(database.settings.get('feedback', z.unknown())).toMatchObject({
       apiKey: values.feedback,
     });
+    expect(database.settings.get('push', z.unknown())).toMatchObject({ privateKey: values.push });
   });
 
   it('leaves them out without a passphrase, and keeps the rest', async () => {
@@ -409,6 +415,7 @@ describe('secrets in settings', () => {
     const { database } = await restoreFresh(join(setup.folder, name));
     expect(database.settings.get('plex', z.unknown())).toEqual({ url: 'http://127.0.0.1:32400' });
     expect(database.settings.get('feedback', z.unknown())).toEqual({ project: { id: 'p1' } });
+    expect(database.settings.get('push', z.unknown())).toEqual({ publicKey: 'public' });
   });
 });
 

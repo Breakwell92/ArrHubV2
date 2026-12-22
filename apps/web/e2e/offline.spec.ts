@@ -42,6 +42,38 @@ test('opens without a connection, and never stores API answers', async ({ page, 
   await expect(page.getByText('Live updates paused')).toBeVisible({ timeout: 10_000 });
 });
 
+test('shows a notification from the server', async ({ page, context }) => {
+  await context.grantPermissions(['notifications']);
+  const devtools = await context.newCDPSession(page);
+  const registered = new Promise<string>((resolve) => {
+    devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      const [first] = registrations;
+      if (first) resolve(first.registrationId);
+    });
+  });
+  await devtools.send('ServiceWorker.enable');
+  await page.goto('/films');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const message = { title: 'Alien', body: 'Ready to watch', tag: 'title:1', path: '/queue' };
+  await devtools.send('ServiceWorker.deliverPushMessage', {
+    origin: new URL(page.url()).origin,
+    registrationId: await registered,
+    data: JSON.stringify(message),
+  });
+  const shown = () =>
+    page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      const notifications = await registration.getNotifications();
+      return notifications.map(({ title, body, tag, data }) => ({
+        title,
+        body,
+        tag,
+        path: (data as { path: string }).path,
+      }));
+    });
+  await expect.poll(shown).toEqual([message]);
+});
+
 let restoreWorker: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
   await restoreWorker?.();

@@ -17,6 +17,7 @@ import { feedbackRoutes } from './feedback.js';
 import { musicRoutes } from './music.js';
 import { plexRoutes } from './plex.js';
 import { deviceRoutes, pairingRoutes } from './pairing.js';
+import { pushRoutes } from './push.js';
 import { qualityRoutes } from './quality.js';
 import { blocklistRoutes, historyRoutes, queueRoutes } from './queue.js';
 import { searchRoutes } from './search.js';
@@ -55,6 +56,7 @@ export const routes = {
   backup: backupRoutes,
   plex: plexRoutes,
   feedback: feedbackRoutes,
+  push: pushRoutes,
   music: musicRoutes,
 };
 export type Routes = typeof routes;
