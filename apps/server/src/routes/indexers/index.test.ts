@@ -114,10 +114,10 @@ describe('indexers', () => {
     const page = await send('GET', '/api/indexers/definitions?pageSize=2');
     expect(page.body).toEqual({
       items: [
-        { id: 'knaben', name: 'Knaben', baseUrl: 'https://knaben.org/' },
-        { id: 'nekobt', name: 'nekoBT', baseUrl: 'https://nekobt.to/' },
+        { id: 'bangumi-moe', name: 'Bangumi Moe', baseUrl: 'https://bangumi.moe/' },
+        { id: 'internetarchive', name: 'Internet Archive', baseUrl: 'https://archive.org/' },
       ],
-      total: 6,
+      total: 8,
     });
   });
 

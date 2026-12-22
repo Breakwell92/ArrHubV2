@@ -81,14 +81,16 @@ const page = await indexer.fetchDetails(results[0].detailsUrl); // for the langu
 `parseDefinition(yaml)` reads any other definition. It throws a `DefinitionError` when the
 definition uses something the engine doesn't run, rather than run it half understood.
 
-| Definition     | Site                              | Notes                                         |
-| -------------- | --------------------------------- | --------------------------------------------- |
-| `knaben`       | Knaben, a meta-search engine      | Its JSON API, with a POST. Written for ArrHub |
-| `nekobt`       | nekoBT, anime                     | Its Torznab feed, without an API key          |
-| `nyaasi`       | Nyaa, anime and other Asian media | HTML                                          |
-| `rutor`        | RuTor, Russian films and TV       | HTML. Its results carry no category           |
-| `thepiratebay` | The Pirate Bay                    | Its JSON API                                  |
-| `yts`          | YTS, films                        | Its JSON API                                  |
+| Definition        | Site                              | Notes                                         |
+| ----------------- | --------------------------------- | --------------------------------------------- |
+| `bangumi-moe`     | Bangumi Moe, anime                | Its JSON API. It gives no seeder counts       |
+| `internetarchive` | Internet Archive                  | Its JSON API. Every result says 1 seeder      |
+| `knaben`          | Knaben, a meta-search engine      | Its JSON API, with a POST. Written for ArrHub |
+| `nekobt`          | nekoBT, anime                     | Its Torznab feed, without an API key          |
+| `nyaasi`          | Nyaa, anime and other Asian media | HTML                                          |
+| `rutor`           | RuTor, Russian films and TV       | HTML. Its results carry no category           |
+| `thepiratebay`    | The Pirate Bay                    | Its JSON API                                  |
+| `yts`             | YTS, films                        | Its JSON API                                  |
 
 Each file says where it comes from and what ArrHub changed. The Prowlarr ones are from
 [Prowlarr/Indexers](https://github.com/Prowlarr/Indexers) under GPL-3.0.
@@ -167,6 +169,8 @@ them.
 
 | File                                           | Shape                                                   |
 | ---------------------------------------------- | ------------------------------------------------------- |
+| `bangumi-moe.json`                             | Bangumi Moe's search answer                             |
+| `internetarchive.json`                         | The Internet Archive's `advancedsearch.php` answer      |
 | `thepiratebay.json`, `thepiratebay-empty.json` | apibay's `q.php` answer, and its "no results" row       |
 | `yts.json`, `yts-empty.json`                   | YTS's `list_movies.json`, with a film without torrents  |
 | `knaben.json`                                  | Knaben's API answer, as Prowlarr's `Knaben.cs` reads it |
