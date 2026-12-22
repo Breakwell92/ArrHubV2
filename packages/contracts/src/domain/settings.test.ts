@@ -60,6 +60,17 @@ describe('DownloadClientSettingsSchema', () => {
       false,
     );
   });
+
+  it('takes whether qBittorrent runs in a container, which may be left out', () => {
+    const client = { baseUrl: 'http://127.0.0.1:8080', hasPassword: false, categories: {} };
+    expect(DownloadClientSettingsSchema.parse({ ...client, inContainer: true }).inContainer).toBe(
+      true,
+    );
+    expect(DownloadClientSettingsSchema.parse(client)).not.toHaveProperty('inContainer');
+    expect(DownloadClientSettingsSchema.safeParse({ ...client, inContainer: 'yes' }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe('AiSettingsSchema', () => {

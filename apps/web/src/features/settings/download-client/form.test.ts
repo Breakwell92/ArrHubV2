@@ -46,3 +46,15 @@ it('sends only what changed, and never a password left empty', () => {
   form.password = null;
   expect(toChanges(form, saved)).toMatchObject({ password: null });
 });
+
+it('sends the container setting only when it changed, and reads a missing one as off', () => {
+  const form = toForm(saved);
+  expect(form.inContainer).toBe(false);
+  form.inContainer = true;
+  expect(toChanges(form, saved)).toEqual({ inContainer: true });
+  const contained = { ...saved, inContainer: true };
+  expect(toForm(contained).inContainer).toBe(true);
+  expect(toChanges(toForm(contained), contained)).toEqual({});
+  form.inContainer = false;
+  expect(toChanges(form, contained)).toEqual({ inContainer: false });
+});

@@ -11691,6 +11691,9 @@
             "type": "string",
             "minLength": 1
           },
+          "inContainer": {
+            "type": "boolean"
+          },
           "categories": {
             "type": "object",
             "propertyNames": {
@@ -15997,6 +16000,9 @@
                 "type": "null"
               }
             ]
+          },
+          "inContainer": {
+            "type": "boolean"
           },
           "categories": {
             "type": "object",

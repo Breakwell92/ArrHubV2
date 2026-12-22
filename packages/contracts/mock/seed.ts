@@ -1595,6 +1595,7 @@ export const createSeed = (now: Date) => {
       username: 'admin',
       hasPassword: true,
       vpnInterface: 'wg0',
+      inContainer: false,
       categories: { film: 'v2-film', series: 'v2-series', anime: 'v2-anime' },
     }),
     ai: AiConfigSchema.parse({

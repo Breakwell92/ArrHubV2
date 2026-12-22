@@ -14,6 +14,12 @@ export interface VpnCheckOptions extends SessionOptions {
   localInterfaces?: () => LocalInterfaces;
   /** Whether qBittorrent runs on this machine. Worked out from `baseUrl` when left out. */
   sameMachine?: boolean;
+  /**
+   * qBittorrent runs in a container, such as behind a VPN container, so its interfaces aren't this
+   * machine's even when it is reached on this machine. The check then trusts qBittorrent's own
+   * list of interfaces, and `sameMachine` is ignored. Default false.
+   */
+  inContainer?: boolean;
 }
 
 const PreferencesSchema = z.object({
@@ -30,13 +36,16 @@ export class QbittorrentVpnCheck {
   readonly #session: Session;
   readonly #localInterfaces: () => LocalInterfaces;
   readonly #sameMachine: boolean;
+  readonly #inContainer: boolean;
 
   constructor(options: VpnCheckOptions) {
     this.#session = new Session(options);
     this.#localInterfaces = options.localInterfaces ?? networkInterfaces;
+    this.#inContainer = options.inContainer ?? false;
     this.#sameMachine =
-      options.sameMachine ??
-      isThisMachine(new URL(options.baseUrl).hostname, this.#localInterfaces());
+      !this.#inContainer &&
+      (options.sameMachine ??
+        isThisMachine(new URL(options.baseUrl).hostname, this.#localInterfaces()));
   }
 
   /** What qBittorrent says about its binding. */
@@ -68,7 +77,12 @@ export class QbittorrentVpnCheck {
         checkedHere: false,
       };
     }
-    return judgeBinding(required, binding, this.#sameMachine ? this.#localInterfaces() : undefined);
+    return judgeBinding(
+      required,
+      binding,
+      this.#sameMachine ? this.#localInterfaces() : undefined,
+      this.#inContainer ? 'container' : 'another_machine',
+    );
   }
 }
 

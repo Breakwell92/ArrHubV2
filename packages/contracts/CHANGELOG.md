@@ -158,3 +158,6 @@ All notable changes to `@arrhub/contracts` are documented here.
 - Golden release cases can be games (`mediaType: 'game'`), and a case's source can be `invented`, a
   name written after a real naming habit (`pattern`) with no listing behind it. For a game,
   `language` audio means the game's languages, spoken or written. Additive (DEV-393).
+- `DownloadClientSettings.inContainer`: qBittorrent runs in a container, such as behind a VPN
+  container, so the VPN check relies on qBittorrent's own interface list instead of looking for
+  the interface on this machine. Optional, and absent means false. Additive (DEV-397).

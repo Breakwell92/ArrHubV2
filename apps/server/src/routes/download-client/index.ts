@@ -66,6 +66,7 @@ export const createDownloadClientFeature = (connect: Connect = connectQbittorren
         // Left out means the stored one, which `applyUpdate` only keeps for the same address.
         password:
           password === undefined ? database.downloadClient.getPassword() : (password ?? undefined),
+        inContainer: input.inContainer ?? false,
       });
       return testConnection(connection, input.vpnInterface, AbortSignal.timeout(30_000));
     });

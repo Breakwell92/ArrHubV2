@@ -65,6 +65,7 @@ export class DownloadClientRepository {
         baseUrl: downloadClient.baseUrl,
         username: downloadClient.username,
         vpnInterface: downloadClient.vpnInterface,
+        inContainer: downloadClient.inContainer,
         categories: downloadClient.categories,
         hasPassword: sql<number>`${downloadClient.password} is not null`,
       })

@@ -42,6 +42,9 @@ export const DownloadClientSettingsSchema = z.strictObject({
   hasPassword: z.boolean(),
   // When set, nothing is grabbed unless the client is bound to this interface and it is up.
   vpnInterface: z.string().min(1).optional(),
+  // qBittorrent runs in a container, such as behind gluetun, so its VPN interface isn't on this
+  // machine. The VPN check then trusts qBittorrent's own interface list. Absent means false.
+  inContainer: z.boolean().optional(),
   // The client's category for each media type. Never one that Radarr or Sonarr uses.
   categories: z.partialRecord(MediaTypeSchema, NonEmptyStringSchema),
 });
