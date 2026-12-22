@@ -18,7 +18,7 @@ describe.skipIf(ids.length === 0)('live sites', () => {
     if (!definition) throw new Error(`no definition ${id}`);
     const indexer = new CardigannIndexer({ indexerId, definition });
     await indexer.test();
-    const anime = ['nyaasi', 'nekobt'].includes(id);
+    const anime = ['nyaasi', 'nekobt', 'bangumi-moe'].includes(id);
     const results = await indexer.search(
       anime
         ? { mediaType: 'anime', kind: 'text', text: 'One Piece' }

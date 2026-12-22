@@ -36,6 +36,9 @@ export type AttentionItemId = z.infer<typeof AttentionItemIdSchema>;
 export const MemberIdSchema = z.uuid().brand('MemberId');
 export type MemberId = z.infer<typeof MemberIdSchema>;
 
+export const TitleRequestIdSchema = z.uuid().brand('TitleRequestId');
+export type TitleRequestId = z.infer<typeof TitleRequestIdSchema>;
+
 export const DeviceIdSchema = z.uuid().brand('DeviceId');
 export type DeviceId = z.infer<typeof DeviceIdSchema>;
 

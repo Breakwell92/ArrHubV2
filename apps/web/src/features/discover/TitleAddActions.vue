@@ -15,6 +15,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import AddTitleForm from '@/features/library/AddTitleForm.vue';
 import { statusDetails } from '@/features/library/format';
+import AskButton from '@/features/requests/AskButton.vue';
 import { keyOf, useDiscoverStore } from './discover-store';
 import { isAdmin } from '@/stores/session';
 
@@ -68,6 +69,7 @@ const onAdded = (title: LibraryTitleDetail) => {
         Add with options
       </Button>
     </div>
+    <AskButton v-else :result />
     <p v-if="outcome?.state === 'failed'" class="text-sm text-destructive" role="alert">
       {{ outcome.reason }}
     </p>

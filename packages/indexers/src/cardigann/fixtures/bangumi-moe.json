@@ -1,0 +1,35 @@
+{
+  "success": true,
+  "count": 2,
+  "page_count": 1,
+  "torrents": [
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaaa1",
+      "category_tag_id": "549ef207fe682f7549f1ea90",
+      "title": "[Group] Sintel - 05 (WEB 1920x1080 AVC AAC MKV)",
+      "downloads": 18,
+      "finished": 0,
+      "leechers": 0,
+      "seeders": 0,
+      "publish_time": "2026-01-03T01:27:58.123Z",
+      "magnet": "magnet:?xt=urn:btih:5555555555555555555555555555555555555555",
+      "infoHash": "5555555555555555555555555555555555555555",
+      "size": "1.04 GB",
+      "category_tag": { "locale": { "en": "Anime" } }
+    },
+    {
+      "_id": "aaaaaaaaaaaaaaaaaaaaaaa2",
+      "category_tag_id": "549cc9369310bc7d04cddf9f",
+      "title": "[Group] Elephants Dream [BDRip 1080p]",
+      "introduction": "<p><img src=\"https://images.example/poster.jpg\"></p>",
+      "downloads": 3,
+      "finished": 0,
+      "leechers": 0,
+      "seeders": 0,
+      "publish_time": "2026-01-02T00:00:00.000Z",
+      "magnet": "magnet:?xt=urn:btih:7777777777777777777777777777777777777777",
+      "infoHash": "7777777777777777777777777777777777777777",
+      "size": "700 MB"
+    }
+  ]
+}

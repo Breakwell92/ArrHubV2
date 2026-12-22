@@ -10,11 +10,13 @@ import { IndexerRepository } from './indexers.js';
 import { HistoryRepository, MediaFileRepository } from './library.js';
 import { MemberRepository } from './members.js';
 import { MusicAlbumRepository, MusicArtistRepository, MusicTrackRepository } from './music.js';
+import { PushSubscriptionRepository } from './push.js';
 import { QualityProfileRepository } from './quality.js';
 import { ReleaseRepository } from './releases.js';
 import { ReputationRepository } from './reputation.js';
 import { ReleasePickRepository, ShortlistRepository } from './search.js';
 import { AiSettingsRepository, DownloadClientRepository, SettingsRepository } from './settings.js';
+import { TitleRequestRepository } from './requests.js';
 import { TitleRepository } from './titles.js';
 
 export const createRepositories = (context: Context) => ({
@@ -40,6 +42,8 @@ export const createRepositories = (context: Context) => ({
   cache: new CacheRepository(context),
   devices: new DeviceRepository(context),
   members: new MemberRepository(context),
+  titleRequests: new TitleRequestRepository(context),
+  pushSubscriptions: new PushSubscriptionRepository(context),
   gamePlatforms: new GamePlatformRepository(context),
   gameCategories: new GameCategoryPlatformRepository(context),
   musicArtists: new MusicArtistRepository(context),

@@ -176,3 +176,7 @@ All notable changes to `@arrhub/contracts` are documented here.
   in what the library doesn't store before a search (`search`) or an import (`import`), and throws a
   `PluginError` when it can't. `FakeMetadataProvider` has `getMany`, `cached` and `forget`.
   Additive.
+- `push.*`: notifications for a phone or browser, over Web Push. `push.getConfig` gives the server's
+  public key, `push.save` turns a browser's notifications on or changes its `PushAlert`s,
+  `push.remove` turns them off and `push.test` sends one. A subscription belongs to the device that
+  made it, when there is sign-in. `PushMessage` is what the service worker gets. Additive only.

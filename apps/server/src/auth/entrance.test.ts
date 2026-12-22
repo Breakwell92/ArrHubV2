@@ -262,7 +262,8 @@ describe('signing in', () => {
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
     expect((await signIn(password, '203.0.113.50')).status).toBe(201);
-  });
+    // Each try hashes a password, which is slow on purpose.
+  }, 30_000);
 
   it('acts at once on a new role and a removed person', async () => {
     const { app, outside, join } = await start();

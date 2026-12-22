@@ -11,6 +11,8 @@ import type {
 import { OrchestratorError } from '@arrhub/search';
 import { albumStatus, createMusicModule } from '@arrhub/media-music';
 import type { FeatureContext } from '../../../app/feature.js';
+import { roleHere } from '../../../auth/auth.js';
+import { hideFolders } from '../hide-folders.js';
 import { fail } from '../../../app/problem.js';
 import type { Registry } from '../../../registry/registry.js';
 import { readSettings } from '../../settings/general.js';
@@ -194,8 +196,9 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
     ),
   });
 
-  route(musicRoutes.listArtists).handle(() => ({
-    items: database.musicArtists.list().map((artist) => {
+  route(musicRoutes.listArtists).handle((_input, request) => ({
+    items: database.musicArtists.list().map((stored) => {
+      const artist = roleHere(request) === 'admin' ? stored : hideFolders(stored);
       const albums = albumsOf(artist);
       return {
         ...artist,
@@ -262,7 +265,11 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
     return artistDetail(artist);
   });
 
-  route(musicRoutes.getArtist).handle(({ params }) => artistDetail(artistOf(params.artistId)));
+  route(musicRoutes.getArtist).handle(({ params }, request) => {
+    const detail = artistDetail(artistOf(params.artistId));
+    if (roleHere(request) === 'admin') return detail;
+    return { ...hideFolders(detail), albums: detail.albums.map((album) => hideFolders(album)) };
+  });
 
   route(musicRoutes.updateArtist).handle(({ params, body }) => {
     const artist = artistOf(params.artistId);

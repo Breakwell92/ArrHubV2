@@ -15,7 +15,11 @@ const heartbeatMs = 10_000;
 const maxWaitingBytes = 1024 * 1024;
 
 /** What a person who isn't an admin hears of. The others name files, releases and indexers. */
-const forEveryone: ReadonlySet<ServerEvent['type']> = new Set(['resync', 'copy_progress']);
+const forEveryone: ReadonlySet<ServerEvent['type']> = new Set([
+  'resync',
+  'copy_progress',
+  'request_changed',
+]);
 
 /** Where the stream starts: now, or where the client was, with what it has missed since. */
 const openingOf = (

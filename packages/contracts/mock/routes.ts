@@ -46,6 +46,8 @@ import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
 import { createMockMusic } from './music.js';
 import { createMockPlex } from './plex.js';
+import { createMockPush } from './push.js';
+import { createMockRequests } from './requests.js';
 import { createMockGames } from './games.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
@@ -401,6 +403,61 @@ export const createRouteHandlers = (
     if (taken) fail(409, `There is already someone called ${name}`, problemTypes.nameTaken);
   };
 
+  const addTitle = ({ body }: RouteInput<Routes['library']['add']>) => {
+    const { library, ...result } =
+      metadata().find((entry) => sameTitle(body, entry)) ?? fail(404, 'No such title');
+    if (library) {
+      fail(409, `${result.title} is already in the library`, problemTypes.alreadyInLibrary);
+    }
+    const { mediaFolders, defaultQualityProfiles } = state.settings;
+    // Like the server, a game needs its platforms, as the mock can't tell which it is on.
+    if (body.mediaType === 'game' && body.platforms === undefined) {
+      fail(400, 'Choose the platforms to want this game on', problemTypes.validationFailed);
+    }
+    const now = simulation.now();
+    const title = LibraryTitleDetailSchema.parse({
+      ...result,
+      id: simulation.newId('title'),
+      alternativeTitles: [],
+      monitored: body.monitored ?? true,
+      waitForMatch: false,
+      rootFolder:
+        body.rootFolder ?? mediaFolders.find((folder) => folder.mediaType === body.mediaType)?.path,
+      qualityProfileId: body.qualityProfileId ?? defaultQualityProfiles[body.mediaType],
+      folder: body.folder,
+      languagePreference: body.languagePreference,
+      status: 'missing',
+      ...(body.platforms && {
+        platforms: body.platforms.map((platform) => ({
+          platform,
+          monitored: true,
+          status: 'wanted',
+        })),
+      }),
+      seasons: [],
+      episodes: [],
+      files: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+    state.titles.push(title);
+    // Like the server: the title is added, but there is nowhere to import it yet.
+    return title.rootFolder === undefined
+      ? { ...detail(title.id), warning: 'no_media_folder' as const }
+      : detail(title.id);
+  };
+  const requests = createMockRequests(
+    state,
+    simulation,
+    (params) => people.details(params).item,
+    ({ mediaType, externalIds }) =>
+      addTitle({
+        body: { mediaType, externalIds, searchNow: true },
+        params: undefined,
+        query: undefined,
+      }),
+  );
+
   return {
     session: {
       get: () => session(),
@@ -502,50 +559,7 @@ export const createRouteHandlers = (
         return pageOf(titles, query);
       },
       get: ({ params }) => detail(params.titleId),
-      add: ({ body }) => {
-        const { library, ...result } =
-          metadata().find((entry) => sameTitle(body, entry)) ?? fail(404, 'No such title');
-        if (library) {
-          fail(409, `${result.title} is already in the library`, problemTypes.alreadyInLibrary);
-        }
-        const { mediaFolders, defaultQualityProfiles } = state.settings;
-        // Like the server, a game needs its platforms, as the mock can't tell which it is on.
-        if (body.mediaType === 'game' && body.platforms === undefined) {
-          fail(400, 'Choose the platforms to want this game on', problemTypes.validationFailed);
-        }
-        const now = simulation.now();
-        const title = LibraryTitleDetailSchema.parse({
-          ...result,
-          id: simulation.newId('title'),
-          alternativeTitles: [],
-          monitored: body.monitored ?? true,
-          waitForMatch: false,
-          rootFolder:
-            body.rootFolder ??
-            mediaFolders.find((folder) => folder.mediaType === body.mediaType)?.path,
-          qualityProfileId: body.qualityProfileId ?? defaultQualityProfiles[body.mediaType],
-          folder: body.folder,
-          languagePreference: body.languagePreference,
-          status: 'missing',
-          ...(body.platforms && {
-            platforms: body.platforms.map((platform) => ({
-              platform,
-              monitored: true,
-              status: 'wanted',
-            })),
-          }),
-          seasons: [],
-          episodes: [],
-          files: [],
-          createdAt: now,
-          updatedAt: now,
-        });
-        state.titles.push(title);
-        // Like the server: the title is added, but there is nowhere to import it yet.
-        return title.rootFolder === undefined
-          ? { ...detail(title.id), warning: 'no_media_folder' as const }
-          : detail(title.id);
-      },
+      add: addTitle,
       update: ({ params, body }) => {
         const title = find(state.titles, params.titleId);
         const merged = mergePatch(title, { ...body, updatedAt: simulation.now() });
@@ -663,6 +677,7 @@ export const createRouteHandlers = (
         return new HttpResponse(poster(title), { headers: { 'Content-Type': 'image/svg+xml' } });
       },
     },
+    requests,
     discovery: {
       findCandidates: ({ body }) => ({
         candidates: metadata()
@@ -1223,6 +1238,7 @@ export const createRouteHandlers = (
     backup: createMockBackups(),
     plex: createMockPlex(),
     feedback: createMockFeedback(),
+    push: createMockPush(),
     games: createMockGames({
       detail,
       title: (titleId) => find(state.titles, titleId),

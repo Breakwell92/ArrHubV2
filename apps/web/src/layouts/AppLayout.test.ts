@@ -82,6 +82,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
   expect(links.map((link) => link.textContent)).toEqual([
     'Music',
     'Games',
+    'Requests',
     'Search',
     'Calendar',
     'Needs attention3',
@@ -90,7 +91,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
     'Feedback',
     'Settings',
   ]);
-  links[3]?.click();
+  links[4]?.click();
   await vi.waitFor(() => {
     expect(router.currentRoute.value.path).toBe('/calendar');
   });

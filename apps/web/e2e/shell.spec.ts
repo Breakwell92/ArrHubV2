@@ -6,6 +6,7 @@ const screens = [
   ['/music', 'Music'],
   ['/games', 'Games'],
   ['/discover', 'Discover'],
+  ['/requests', 'Requests'],
   ['/search', 'Search'],
   ['/queue', 'Queue'],
   ['/calendar', 'Calendar'],

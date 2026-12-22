@@ -8,9 +8,14 @@ export type SettingsMediaType = (typeof settingsMediaTypes)[number];
 export const qualityMediaTypes = [...settingsMediaTypes, 'music'] as const satisfies MediaType[];
 export type QualityMediaType = (typeof qualityMediaTypes)[number];
 
-export const mediaTypeNames: Record<QualityMediaType, string> = {
+/** The media types that have library folders: every type. */
+export const folderMediaTypes = [...qualityMediaTypes, 'game'] as const satisfies MediaType[];
+export type FolderMediaType = (typeof folderMediaTypes)[number];
+
+export const mediaTypeNames: Record<FolderMediaType, string> = {
   film: 'Films',
   series: 'Series',
   anime: 'Anime',
   music: 'Music',
+  game: 'Games',
 };

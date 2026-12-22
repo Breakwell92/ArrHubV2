@@ -14,6 +14,7 @@ export type { NewIndexer } from './repositories/indexers.js';
 export type { NewHistoryEvent, NewMediaFile } from './repositories/library.js';
 export type { NewMember } from './repositories/members.js';
 export type { NewMusicArtist } from './repositories/music.js';
+export type { StoredPushSubscription } from './repositories/push.js';
 export type { NewQualityProfile } from './repositories/quality.js';
 export type { SeenRelease } from './repositories/releases.js';
 export type { Patch } from './repositories/rows.js';

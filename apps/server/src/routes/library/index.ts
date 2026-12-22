@@ -13,6 +13,8 @@ import { OrchestratorError } from '@arrhub/search';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { roleHere } from '../../auth/auth.js';
+import { hideFolders } from './hide-folders.js';
 import { orchestratorOf } from '../search/orchestrator.js';
 import { readSettings } from '../settings/general.js';
 import { animeLibrary } from './anime/index.js';
@@ -114,7 +116,7 @@ export const createLibraryFeature = (
     };
 
     // Sorted and searched by what is shown, so games by IGDB's names.
-    route(libraryRoutes.list).handle(async ({ query }) => {
+    route(libraryRoutes.list).handle(async ({ query }, request) => {
       const search = query.search?.toLowerCase();
       const downloading = new Set(
         database.downloads.list({ statuses: inQueue }).map(({ titleId }) => titleId),
@@ -153,14 +155,20 @@ export const createLibraryFeature = (
         return a === b ? 0 : (a < b ? -1 : 1) * direction;
       });
       const { page, pageSize } = query;
-      return { items: sorted.slice((page - 1) * pageSize, page * pageSize), total: items.length };
+      const shown = sorted.slice((page - 1) * pageSize, page * pageSize);
+      const isAdmin = roleHere(request) === 'admin';
+      return {
+        items: isAdmin ? shown : shown.map((title) => hideFolders(title)),
+        total: items.length,
+      };
     });
 
-    route(libraryRoutes.get).handle(async ({ params }) => {
+    route(libraryRoutes.get).handle(async ({ params }, request) => {
       const title = titleOf(params.titleId);
       const kind = kindOf(title.mediaType);
       await kind.warm?.([title]);
-      return kind.detail(title);
+      const detail = kind.detail(title);
+      return roleHere(request) === 'admin' ? detail : hideFolders(detail);
     });
 
     // Without a profile, the media type's default from the settings, if it still exists. With

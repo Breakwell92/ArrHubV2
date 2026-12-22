@@ -44,6 +44,7 @@ export const secretColumns: readonly SecretColumn[] = [
 export const secretSettings: readonly { setting: string; field: string; label: string }[] = [
   { setting: 'plex', field: 'token', label: 'Plex token' },
   { setting: 'feedback', field: 'apiKey', label: 'Linear API key' },
+  { setting: 'push', field: 'privateKey', label: 'Notifications key' },
 ];
 
 /** Columns whose names look secret but aren't: hashes, and keys that are names. */

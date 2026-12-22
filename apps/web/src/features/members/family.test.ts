@@ -104,10 +104,10 @@ it('shows a member only what members may use', async () => {
   await asSam();
   const router = await openApp('/settings');
   const settings = wrapper?.findAll('nav[aria-label="Settings"] a').map((link) => link.text());
-  expect(settings).toEqual(['Appearance', 'Account']);
+  expect(settings).toEqual(['Appearance', 'Account', 'Notifications']);
   await press('More');
   const text = document.body.textContent;
-  for (const label of ['Films', 'Discover', 'Calendar']) expect(text).toContain(label);
+  for (const label of ['Films', 'Discover', 'Requests', 'Calendar']) expect(text).toContain(label);
   for (const label of ['Queue', 'Needs attention', 'AI chat', 'Health', 'Feedback']) {
     expect(text).not.toContain(label);
   }

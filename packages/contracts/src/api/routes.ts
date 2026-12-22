@@ -17,8 +17,10 @@ import { feedbackRoutes } from './feedback.js';
 import { musicRoutes } from './music.js';
 import { plexRoutes } from './plex.js';
 import { deviceRoutes, memberRoutes, sessionRoutes } from './members.js';
+import { pushRoutes } from './push.js';
 import { qualityRoutes } from './quality.js';
 import { blocklistRoutes, historyRoutes, queueRoutes } from './queue.js';
+import { titleRequestRoutes } from './requests.js';
 import { searchRoutes } from './search.js';
 import { subtitleRoutes } from './subtitles.js';
 import { downloadClientRoutes, settingsRoutes, systemRoutes } from './settings.js';
@@ -32,6 +34,7 @@ export const routes = {
   games: gameRoutes,
   calendar: calendarRoutes,
   metadata: metadataRoutes,
+  requests: titleRequestRoutes,
   discovery: discoveryRoutes,
   search: searchRoutes,
   queue: queueRoutes,
@@ -56,6 +59,7 @@ export const routes = {
   backup: backupRoutes,
   plex: plexRoutes,
   feedback: feedbackRoutes,
+  push: pushRoutes,
   music: musicRoutes,
 };
 export type Routes = typeof routes;
