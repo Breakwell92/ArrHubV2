@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Copy, FileCopies, FileLinks, ServerEvent } from '@arrhub/contracts';
@@ -131,7 +131,9 @@ describe('smaller copies', () => {
     expect(copy).not.toHaveProperty('downloadUrl');
 
     const call = await called(1);
-    expect(call.args).toContain(`file:${source}`);
+    // The server opens the file by its real path. On Windows the temp folder can be a short name,
+    // such as RUNNER~1, that the real path spells out in full.
+    expect(call.args).toContain(`file:${await realpath(source)}`);
     expect(call.args).toContain('mov_text');
     call.progress(50);
     expect((await request('GET', copyUrl(copy))).json<Copy>().progress).toBe(0.5);
