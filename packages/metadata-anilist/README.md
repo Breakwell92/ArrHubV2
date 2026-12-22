@@ -20,7 +20,7 @@ It answers for `anime` only, and looks up AniList ids only. `getByMalId` takes a
 - **Relations** are anime prequels and sequels only, which is all the contract holds.
 - **External ids.** Only the AniList id. AniList's external links are official sites, streaming services and social media: none of them are AniDB, TVDB or TMDB.
 - **getChildren** gives one season, numbered as AniList counts episodes. Air dates, in UTC, come from the airing schedule, which AniList only has for some anime. The schedule includes episodes still to air, so the next episode shows with its date. A film has no children.
-- **discover** gives "Because you have X" from AniList's recommendations for three library anime, which change each day, then trending, popular and upcoming, which come in one request.
+- **discover** gives "Because you have X" from AniList's recommendations for three library anime, which change each day, then trending, popular and upcoming, which come in one request. A second request gets the 150 most popular anime, which make a row for each genre that at least 5 of them have, up to 20 long.
 - Search and lists leave out adult anime. Discover rows also leave out anime with no cover.
 - `posterUrl` is the largest cover, and `backdropUrl` the banner. The server serves its own copies.
 

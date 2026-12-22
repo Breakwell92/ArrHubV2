@@ -141,6 +141,23 @@ describe('GET /api/discover', () => {
     expect(row(found, 'because_you_have')).toBeUndefined();
   });
 
+  it('ends with one row for each genre, by name, shared by the providers that have it', async () => {
+    const { rows, tmdbFake, anilistFake } = await start();
+    tmdbFake.rows.unshift(
+      { kind: 'genre', genre: 'Fantasy', titles: [{ ...dune, overview: 'Sand.' }, heat] },
+      { kind: 'genre', genre: 'Action', titles: [heat, severance] },
+    );
+    anilistFake.rows.push({ kind: 'genre', genre: 'Fantasy', titles: [frieren] });
+    const found = await rows();
+    expect(found.map((section) => section.kind)).toEqual(['trending', 'popular', 'genre', 'genre']);
+    const genres = found.flatMap((section) => (section.kind === 'genre' ? [section] : []));
+    expect(genres.map(({ genre, items }) => [genre, items.map(({ title }) => title)])).toEqual([
+      ['Action', ['Heat', 'Severance']],
+      ['Fantasy', ['Dune', 'Frieren', 'Heat']],
+    ]);
+    expect(genres[1]?.items[0]).not.toHaveProperty('overview');
+  });
+
   it('gives each title its library state, fresh on every request', async () => {
     const { rows, add, database, listed, tmdbFake, discoverCalls } = await start();
     const added = await add({ mediaType: 'film', externalIds: { tmdb: '438631' } });

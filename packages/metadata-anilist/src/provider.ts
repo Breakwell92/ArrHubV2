@@ -20,6 +20,7 @@ import {
   browseLikeQuery,
   browseQuery,
   detailsQuery,
+  genresQuery,
   listsQuery,
   recommendationsQuery,
   scheduleQuery,
@@ -32,6 +33,7 @@ import {
   BrowseLikeSchema,
   BrowseSchema,
   DetailsSchema,
+  GenresSchema,
   ListsSchema,
   RecommendationsSchema,
   ScheduleSchema,
@@ -139,6 +141,9 @@ const fits = (filter: AniListBrowseFilter, { title, genres }: AniListBrowsedTitl
 const maxSchedulePages = 20;
 /** How many library titles get a "Because you have X" row. */
 const becauseRows = 3;
+/** A genre's row holds this many anime, and is left out with fewer than the least. */
+const genreRowLength = 20;
+const genreRowLeast = 5;
 
 const isNotFound = (error: unknown) => error instanceof PluginError && error.kind === 'not_found';
 
@@ -301,8 +306,8 @@ export class AniListMetadataProvider implements MetadataProvider, MetadataDescri
 
   /**
    * "Because you have X" for up to three library anime, which change each day, then trending,
-   * popular and upcoming, which come in one request. A row that fails is left out, unless they
-   * all fail.
+   * popular and upcoming, which come in one request, then the most popular in each genre, in
+   * another. A row that fails is left out, unless they all fail.
    */
   async discover(request: DiscoverRequest, options?: CallOptions): Promise<DiscoverRow[]> {
     if (request.mediaType !== 'anime') return [];
@@ -348,7 +353,33 @@ export class AniListMetadataProvider implements MetadataProvider, MetadataDescri
       }));
     })();
 
-    const settled = await Promise.allSettled([...because, lists]);
+    // Picked from the most popular anime of all, as a request for each genre would take too long
+    // under AniList's rate limit.
+    const byGenre = (async (): Promise<DiscoverRow[]> => {
+      const answer = await this.#client.query(
+        'genres',
+        genresQuery,
+        {},
+        GenresSchema,
+        cacheTtl.lists,
+        options,
+      );
+      const rows = new Map<string, MetadataTitle[]>();
+      const popular = [answer.first, answer.second, answer.third].flatMap(({ media }) => media);
+      for (const { title, genres } of browsedOf(popular)) {
+        if (title.posterUrl === undefined) continue;
+        for (const genre of new Set(genres)) {
+          const titles = rows.get(genre) ?? [];
+          if (titles.length < genreRowLength) titles.push(title);
+          rows.set(genre, titles);
+        }
+      }
+      return [...rows]
+        .filter(([, titles]) => titles.length >= genreRowLeast)
+        .map(([genre, titles]) => ({ kind: 'genre', genre, titles }));
+    })();
+
+    const settled = await Promise.allSettled([...because, lists, byGenre]);
     options?.signal?.throwIfAborted();
     const found = settled
       .flatMap((result) => (result.status === 'fulfilled' ? result.value : []))

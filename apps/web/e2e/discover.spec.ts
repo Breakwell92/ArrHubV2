@@ -25,6 +25,14 @@ test('browses rows of titles and adds one in a tap', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('has a row for each genre further down', async ({ page }) => {
+  await page.goto('/discover');
+  const action = page.getByRole('list', { name: 'Top in Action', exact: true });
+  await action.scrollIntoViewIfNeeded();
+  await expect(action.locator('[data-card]').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Top in / }).last()).toHaveText('Top in Sci-Fi');
+});
+
 test('adds with options from the detail view, and filters by media type', async ({ page }) => {
   await page.goto('/discover');
   const sinners = page

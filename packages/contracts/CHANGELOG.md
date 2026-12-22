@@ -167,6 +167,8 @@ All notable changes to `@arrhub/contracts` are documented here.
 - `DownloadClientSettings.inContainer`: qBittorrent runs in a container, such as behind a VPN
   container, so the VPN check relies on qBittorrent's own interface list instead of looking for
   the interface on this machine. Optional, and absent means false. Additive (DEV-397).
+- `genre`: a Discover row of the most popular titles in one genre, in `DiscoverRow` from a provider
+  and `DiscoverSection` from the API. Additive (DEV-434).
 - IGDB's answers may be kept for 24 hours only, so a game in the library stores only its IGDB id.
   `MetadataCacheReader`, with `canReadCache`: a provider's `cached(ref)` gives what it still holds
   without asking, and `getMany(refs)` several titles in as few requests as it can. The server fills

@@ -11624,6 +11624,30 @@
               "items"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "genre"
+              },
+              "genre": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MetadataResult"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "genre",
+              "items"
+            ],
+            "additionalProperties": false
           }
         ]
       },

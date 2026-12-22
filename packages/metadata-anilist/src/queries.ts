@@ -70,6 +70,19 @@ fragment browse on Media {
   genres
 }`;
 
+const popularPage = (page: number) =>
+  `Page(page: ${String(page)}, perPage: 50) { media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) { ...browse } }`;
+
+/** The 150 most popular anime with their genres, to make a Discover row for each genre from. */
+export const genresQuery = `
+query {
+  first: ${popularPage(1)}
+  second: ${popularPage(2)}
+  third: ${popularPage(3)}
+}
+${browseFields}
+${summary}`;
+
 export const browseQuery = `
 query ($search: String, $genres: [String], $tags: [String], $formats: [MediaFormat], $season: MediaSeason, $seasonYear: Int, $after: FuzzyDateInt, $before: FuzzyDateInt, $sort: [MediaSort], $perPage: Int) {
   Page(perPage: $perPage) {

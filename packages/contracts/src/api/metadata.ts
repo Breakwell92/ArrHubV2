@@ -36,6 +36,13 @@ export const DiscoverSectionSchema = z.discriminatedUnion('kind', [
     titleName: NonEmptyStringSchema,
     items: z.array(MetadataResultSchema),
   }),
+  z.strictObject({
+    kind: z.literal('genre'),
+    /** Its name, such as Fantasy. One row for each. */
+    genre: NonEmptyStringSchema,
+    /** The most popular first. They have no `overview`, as there are many of these rows. */
+    items: z.array(MetadataResultSchema),
+  }),
 ]);
 export type DiscoverSection = z.infer<typeof DiscoverSectionSchema>;
 
