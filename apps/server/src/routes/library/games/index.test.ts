@@ -9,6 +9,7 @@ import type {
   MetadataTitle,
   Problem,
 } from '@arrhub/contracts';
+import { PluginError } from '@arrhub/contracts';
 import { FakeIndexerProvider, FakeMetadataProvider } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Feature } from '../../../app/feature.js';
@@ -193,6 +194,74 @@ describe('adding a game', () => {
       platforms: ['switch', 'switch'],
     });
     expect(added.status).toBe(400);
+  });
+});
+
+describe("what a game keeps of IGDB's", () => {
+  const add = async (send: Awaited<ReturnType<typeof start>>['send'], igdb: string) =>
+    (
+      await send('POST', '/api/library', {
+        mediaType: 'game',
+        externalIds: { igdb },
+        platforms: ['windows'],
+      })
+    ).body as LibraryTitleDetail;
+
+  it('stores only the IGDB id, and nothing IGDB says', async () => {
+    const { send, database } = await start();
+    const game = await add(send, '1942');
+    const stored = database.titles.get(game.id);
+    expect(stored).toMatchObject({ title: 'IGDB game 1942', externalIds: { igdb: '1942' } });
+    for (const key of ['year', 'overview', 'sortTitle', 'posterUrl', 'releaseDate'] as const) {
+      expect(stored).not.toHaveProperty(key);
+    }
+    expect(stored?.alternativeTitles).toEqual([]);
+    expect(JSON.stringify(stored)).not.toMatch(/Starfall|From IGDB|2019/);
+  });
+
+  it('shows the name, year and summary from IGDB in the list and the title page', async () => {
+    const { send, metadata } = await start();
+    const starfallId = (await add(send, '1942')).id;
+    await add(send, '77');
+    // As if IGDB's day-long cache had expired: they are asked for again, all at once.
+    metadata.forget();
+    const calls = metadata.calls.length;
+    const list = await send('GET', '/api/library?mediaType=game&sort=title');
+    expect(
+      (list.body as { items: LibraryTitle[] }).items.map(({ title, year }) => [title, year]),
+    ).toEqual([
+      ['Moonrise Saga', 2021],
+      ['Starfall Odyssey', 2019],
+    ]);
+    expect(metadata.calls.slice(calls).map(({ method }) => method)).toEqual(['getMany']);
+
+    const found = await send('GET', '/api/library?mediaType=game&search=moonrise');
+    expect((found.body as { items: LibraryTitle[] }).items.map(({ title }) => title)).toEqual([
+      'Moonrise Saga',
+    ]);
+
+    metadata.forget();
+    const detail = await send('GET', `/api/library/${starfallId}`);
+    expect(detail.body).toMatchObject({
+      title: 'Starfall Odyssey',
+      year: 2019,
+      overview: 'From IGDB, for showing only.',
+    });
+  });
+
+  it('shows the placeholder name, not an error, when IGDB cannot be reached', async () => {
+    const { send, metadata } = await start();
+    const game = await add(send, '1942');
+    metadata.forget();
+    metadata.fail('getMany', new PluginError('unreachable', 'IGDB could not be reached'));
+    const list = await send('GET', '/api/library?mediaType=game');
+    expect(list.status).toBe(200);
+    expect((list.body as { items: LibraryTitle[] }).items.map(({ title }) => title)).toEqual([
+      'IGDB game 1942',
+    ]);
+    expect((await send('GET', `/api/library/${game.id}`)).body).toMatchObject({
+      title: 'IGDB game 1942',
+    });
   });
 });
 

@@ -8,6 +8,13 @@ const namespace = 'images';
 const day = 24 * 60 * 60;
 // TMDB's terms allow 6 months at most. An address handed out again lives on.
 const lifetimeSeconds = 180 * day;
+/** IGDB's host. Twitch's terms allow its content a day's cache at most, its images included. */
+export const igdbImageHost = 'images.igdb.com';
+/** How long an IGDB image, or its address, is kept, in seconds. */
+export const igdbLifetimeSeconds = day;
+
+/** Whether the image is IGDB's, and so kept for a day at most. */
+export const isIgdbImage = (url: URL): boolean => url.hostname === igdbImageHost;
 
 /** The database, and the TMDB image address from the configuration. */
 export interface ImageSources {
@@ -23,7 +30,7 @@ const knownImages: readonly { host: string; path: RegExp }[] = [
     path: /^\/file\/anilistcdn\/(?:media\/anime\/(?:cover\/(?:extraLarge|large|medium|small)|banner)|(?:character|staff)\/(?:large|medium))\/[\w-]+\.(?:jpe?g|png|webp)$/i,
   },
   {
-    host: 'images.igdb.com',
+    host: igdbImageHost,
     // Game covers and screenshots, in IGDB's named sizes.
     path: /^\/igdb\/image\/upload\/t_[a-z_0-9]+\/[\w-]+\.(?:jpe?g|png|webp)$/i,
   },
@@ -94,9 +101,17 @@ export const imagePath = (
   if (!url) return undefined;
   const id = idOf(url);
   const stored = EntrySchema.safeParse(database.cache.get(namespace, id));
-  // Saved at most once a day, so a long list of titles doesn't write a row for each.
-  if (!stored.success || stored.data.savedAt < Date.now() - day * 1000) {
-    database.cache.set(namespace, id, { url: url.href, savedAt: Date.now() }, lifetimeSeconds);
+  // Saved at most once a day, so a long list of titles doesn't write a row for each. An IGDB
+  // address lives a day, so it is saved again each hour it is handed out.
+  const igdb = isIgdbImage(url);
+  const saveEvery = igdb ? day / 24 : day;
+  if (!stored.success || stored.data.savedAt < Date.now() - saveEvery * 1000) {
+    database.cache.set(
+      namespace,
+      id,
+      { url: url.href, savedAt: Date.now() },
+      igdb ? igdbLifetimeSeconds : lifetimeSeconds,
+    );
   }
   return `/api/images/${id}`;
 };

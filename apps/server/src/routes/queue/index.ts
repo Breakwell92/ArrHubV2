@@ -5,6 +5,7 @@ import type { ImporterDeps } from '@arrhub/importer';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { gameDetailsOf } from '../library/games/details.js';
 import { createFailedCheckActions } from './failed-check.js';
 import { createImporter } from './importer.js';
 import type { LanguageCheckOptions } from './language-check.js';
@@ -59,7 +60,9 @@ export const createQueueFeature = (
       run: ({ signal }) => importer.poll({ signal }),
     });
 
-    route(queueRoutes.list).handle(({ query }) => {
+    // Games are named by IGDB, which the library doesn't store.
+    route(queueRoutes.list).handle(async ({ query }) => {
+      await gameDetailsOf(context).warmAll();
       const items = database.downloads
         .list({ statuses: query.status ?? unfinished })
         .map((item) => importer.queueItem(item));

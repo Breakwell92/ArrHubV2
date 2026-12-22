@@ -1,6 +1,16 @@
 import type { MetadataProvider } from '@arrhub/contracts';
 import { describe, expect, it } from 'vitest';
-import { lookUpGame, newGame, platformOfFile, platformsOnOffer } from './library.js';
+import {
+  gameFolderOfFiles,
+  gamePlaceholder,
+  lookUpGame,
+  newGame,
+  platformOfFile,
+  platformsOnOffer,
+  withGameDetails,
+  withoutGameDetails,
+} from './library.js';
+import { gameItem } from './testing/game.js';
 import { fakeIgdb } from './testing/igdb.js';
 
 describe('lookUpGame', () => {
@@ -31,21 +41,53 @@ describe('platformsOnOffer', () => {
 });
 
 describe('newGame', () => {
-  it('keeps what the provider says and what the person chose', async () => {
+  it('stores the IGDB id and what the person chose, and nothing IGDB says', async () => {
     const found = await lookUpGame(fakeIgdb(), { igdb: '1942' });
     if (!found) throw new Error('not found');
-    expect(newGame(found, { monitored: false, rootFolder: '/srv/games' })).toEqual({
+    const game = newGame(found, { monitored: false, rootFolder: '/srv/games' });
+    expect(game).toEqual({
       mediaType: 'game',
-      title: 'The Starfall Odyssey',
-      sortTitle: 'Starfall Odyssey',
-      year: 2019,
-      overview: 'Made up.',
+      title: 'IGDB game 1942',
       externalIds: { igdb: '1942' },
-      alternativeTitles: ['Starfall Odyssey'],
+      alternativeTitles: [],
       monitored: false,
       waitForMatch: false,
       rootFolder: '/srv/games',
     });
+    expect(JSON.stringify(game)).not.toMatch(/Starfall|Made up|2019/);
+  });
+});
+
+describe('withGameDetails and withoutGameDetails', () => {
+  it("fills in IGDB's name, year and summary, and takes them out again", async () => {
+    const found = await lookUpGame(fakeIgdb(), { igdb: '1942' });
+    if (!found) throw new Error('not found');
+    const { title: stored } = gameItem({ title: gamePlaceholder('1942') });
+    const shown = withGameDetails(stored, found);
+    expect(shown).toMatchObject({
+      id: stored.id,
+      title: 'The Starfall Odyssey',
+      sortTitle: 'Starfall Odyssey',
+      year: 2019,
+      overview: 'Made up.',
+      alternativeTitles: ['Starfall Odyssey'],
+      monitored: true,
+    });
+    expect(withoutGameDetails(shown)).toEqual(stored);
+  });
+});
+
+describe('gameFolderOfFiles', () => {
+  it('is the folder after the platform folder, from the first file in one', () => {
+    expect(
+      gameFolderOfFiles([
+        '/srv/games/loose.iso',
+        '/srv/games/Nintendo Switch/Starfall Odyssey (2019)/x/y.nsp',
+      ]),
+    ).toBe('Starfall Odyssey (2019)');
+    expect(gameFolderOfFiles(['C:\\Games\\PlayStation 4\\Starfall\\a.pkg'])).toBe('Starfall');
+    expect(gameFolderOfFiles(['/srv/games/Nintendo Switch/a.nsp'])).toBeUndefined();
+    expect(gameFolderOfFiles([])).toBeUndefined();
   });
 });
 

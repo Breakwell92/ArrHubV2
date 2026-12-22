@@ -7,6 +7,7 @@ import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { attentionListOf } from '../attention/list.js';
+import { gameDetailsOf, withGameDetailsIn } from '../library/games/details.js';
 import { readSettings } from '../settings/general.js';
 import { measureDisks } from '../system/disks.js';
 import { createDiskWatch } from './disks.js';
@@ -76,7 +77,8 @@ export const createHealthFeature = ({
     });
 
     const advisor = new CleanupAdvisor({
-      store: database,
+      // Games named from IGDB's cache, as the library doesn't store their names.
+      store: withGameDetailsIn(database, gameDetailsOf(context)),
       client: () => context.registry.downloadClient,
       settings: () => {
         const { seedRatio, seedMinutes, pathMappings } = readSettings(database);

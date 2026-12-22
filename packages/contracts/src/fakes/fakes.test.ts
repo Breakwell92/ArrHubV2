@@ -9,6 +9,7 @@ import {
 } from '../domain/index.js';
 import {
   canDescribeGames,
+  canReadCache,
   canDescribeMusic,
   IndexerResultSchema,
   MetadataAlbumSchema,
@@ -167,6 +168,19 @@ describe('FakeMetadataProvider for games', () => {
     expect(await provider.game(ref)).toEqual({ title, platforms: [], releaseDates: [] });
     expect(await provider.game({ ...ref, mediaType: 'film' })).toBeUndefined();
     expect(await provider.game({ ...ref, id: '1' })).toBeUndefined();
+  });
+
+  it('gives many at once, and caches what it gave until forget', async () => {
+    const provider = new FakeMetadataProvider({ id: 'igdb', entries: [{ title }] });
+    expect(canReadCache(provider)).toBe(true);
+    expect(provider.cached(ref)).toBeUndefined();
+    expect(await provider.getMany([ref, { ...ref, id: '1' }])).toEqual([title]);
+    expect(provider.cached(ref)).toEqual(title);
+    expect(provider.cached({ ...ref, id: '1' })).toBeUndefined();
+    provider.forget();
+    expect(provider.cached(ref)).toBeUndefined();
+    await provider.get(ref);
+    expect(provider.cached(ref)).toEqual(title);
   });
 });
 

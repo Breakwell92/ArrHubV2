@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Registry } from '../../registry/registry.js';
 import { createTestApp } from '../../testing/app.js';
 import { createAttentionFeature } from './index.js';
 import { attentionListOf } from './list.js';
@@ -22,7 +23,8 @@ describe('attentionListOf', () => {
     try {
       const published: unknown[] = [];
       const events = { publish: (event: unknown) => published.push(event) };
-      const list = attentionListOf({ app, database, events } as never);
+      const registry = new Registry();
+      const list = attentionListOf({ app, database, events, registry, log: app.log } as never);
       expect(list()).toBe(list());
       const item = list().raise({ kind: 'vpn_check_failed', message: 'wg0 is down', offers: [] });
       expect(database.attention.get(item.id)).toEqual(item);

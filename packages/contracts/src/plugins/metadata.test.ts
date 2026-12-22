@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canDescribeGames,
   canDescribeMusic,
+  canReadCache,
   MetadataAlbumEditionDetailsSchema,
   MetadataAlbumSchema,
   MetadataTrackSchema,
@@ -76,6 +77,17 @@ describe('MetadataGameSchema', () => {
   it('refuses a title of another media type', () => {
     const film = { title: title('film'), platforms: [], releaseDates: [] };
     expect(MetadataGameSchema.safeParse(film).success).toBe(false);
+  });
+});
+
+describe('canReadCache', () => {
+  it('is true only with cached and getMany', () => {
+    const cached = () => undefined;
+    const getMany = () => Promise.resolve([]);
+    expect(canReadCache({ cached, getMany })).toBe(true);
+    expect(canReadCache({ cached })).toBe(false);
+    expect(canReadCache({ getMany })).toBe(false);
+    expect(canReadCache(null)).toBe(false);
   });
 });
 

@@ -91,6 +91,20 @@ export class ImageStore {
     }
   }
 
+  /** Deletes every image older than `maxAgeMs`, and returns how many there were. */
+  async prune(): Promise<number> {
+    const entries = await this.#load();
+    const before = Date.now() - this.#maxAgeMs;
+    let removed = 0;
+    for (const [id, entry] of [...entries]) {
+      if (entry.savedAt >= before) continue;
+      entries.delete(id);
+      await this.#remove(entry);
+      removed += 1;
+    }
+    return removed;
+  }
+
   async #remove(entry: Entry): Promise<void> {
     this.#totalBytes -= entry.size;
     await rm(join(this.#folder, entry.file), { force: true });

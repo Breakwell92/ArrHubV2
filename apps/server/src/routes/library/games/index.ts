@@ -1,29 +1,47 @@
 import { isAbsolute } from 'node:path';
-import { canDescribeGames, gameRoutes, PluginError, problemTypes } from '@arrhub/contracts';
+import {
+  canDescribeGames,
+  canReadCache,
+  gameRoutes,
+  PluginError,
+  problemTypes,
+} from '@arrhub/contracts';
 import type {
   GamePlatform,
+  MetadataCacheReader,
   MetadataGameDescriber,
   MetadataProvider,
   MetadataTitle,
   Title,
 } from '@arrhub/contracts';
 import { defaultPreference } from '@arrhub/language';
-import { createGamesModule, lookUpGame, newGame, platformsOnOffer } from '@arrhub/media-games';
+import {
+  createGamesModule,
+  gameFolderOfFiles,
+  lookUpGame,
+  newGame,
+  platformsOnOffer,
+} from '@arrhub/media-games';
 import { fail } from '../../../app/problem.js';
 import { readLanguageSettings } from '../../language/settings.js';
 import type { Registry } from '../../../registry/registry.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
 import { gameCategoryRoutes } from './categories.js';
+import { gameDetailsOf } from './details.js';
 import { gameLibraryStatus, platformStates, wantedPlatforms } from './status.js';
 
 /*
  * IGDB data is for showing games in the app and choosing platforms. Like TMDB's, none of it goes to
- * a model: matcher reasons name only the release and ArrHub's own platform names.
+ * a model: matcher reasons name only the release and ArrHub's own platform names. And it is never
+ * stored for longer than IGDB's terms allow, a day: a game keeps only its IGDB id, and its name and
+ * the rest are filled in from IGDB's cache (see `details.ts`).
  */
 
 /** IGDB as registered when it is asked, since its feature loads after this one. */
-const igdbFrom = (registry: Registry): MetadataProvider & MetadataGameDescriber => {
+const igdbFrom = (
+  registry: Registry,
+): MetadataProvider & MetadataGameDescriber & MetadataCacheReader => {
   const provider = () =>
     registry.metadata.get('igdb') ??
     (() => {
@@ -42,31 +60,52 @@ const igdbFrom = (registry: Registry): MetadataProvider & MetadataGameDescriber 
       const found = provider();
       return canDescribeGames(found) ? found.game(ref, options) : undefined;
     },
+    getMany: async (refs, options) => {
+      const found = provider();
+      return canReadCache(found) ? found.getMany(refs, options) : [];
+    },
+    cached: (ref) => {
+      const found = registry.metadata.get('igdb');
+      return canReadCache(found) ? found.cached(ref) : undefined;
+    },
   };
 };
 
 /** Games: each wanted on the platforms chosen, and searched for one platform at a time. */
 export const gamesLibrary: LibraryKindFactory = (context) => {
   const { registry, database, config, route } = context;
+  const games = gameDetailsOf(context);
   const module = createGamesModule({
     metadata: igdbFrom(registry),
     platformsOf: (title) => platformStates(database, title),
+    // Where its files are is ArrHub's own, and names the folder for its next platform.
+    folderOf: (title) =>
+      gameFolderOfFiles(database.files.listByTitle(title.id).map(({ path }) => path)),
   });
   registry.mediaTypes.register(module);
   gameCategoryRoutes(context);
 
-  const detail = (title: Title) => ({
-    ...libraryTitle({ database, config }, title, gameLibraryStatus(database, title)),
-    seasons: [],
-    episodes: [],
-    files: database.files.listByTitle(title.id),
-    platforms: wantedPlatforms(platformStates(database, title)),
-  });
+  const detail = (stored: Title) => {
+    const title = games.fill(stored);
+    return {
+      ...libraryTitle({ database, config }, title, gameLibraryStatus(database, title)),
+      seasons: [],
+      episodes: [],
+      files: database.files.listByTitle(title.id),
+      platforms: wantedPlatforms(platformStates(database, title)),
+    };
+  };
 
   const alreadyAdded = (igdb: string | undefined) => {
     const [first] =
       igdb === undefined ? [] : database.titles.listByExternalId('game', 'igdb', igdb);
-    if (first) fail(409, `${first.title} is already in the library`, problemTypes.alreadyInLibrary);
+    if (first) {
+      fail(
+        409,
+        `${games.fill(first).title} is already in the library`,
+        problemTypes.alreadyInLibrary,
+      );
+    }
   };
 
   const asProblem = (error: unknown): never => {
@@ -100,8 +139,9 @@ export const gamesLibrary: LibraryKindFactory = (context) => {
     }
   };
 
-  route(gameRoutes.setPlatforms).handle(({ params, body }) => {
+  route(gameRoutes.setPlatforms).handle(async ({ params, body }) => {
     const title = database.titles.get(params.titleId) ?? fail(404, 'No such title');
+    await games.warm([title]);
     if (title.mediaType !== 'game') invalid('params.titleId', 'only a game has platforms');
     database.gamePlatforms.set(
       title.id,
@@ -112,6 +152,8 @@ export const gamesLibrary: LibraryKindFactory = (context) => {
 
   return {
     status: (title) => gameLibraryStatus(database, title),
+    show: (title) => games.fill(title),
+    warm: (titles, options) => games.warm(titles, options),
     detail,
     add: async (body) => {
       const { externalIds, qualityProfileId, rootFolder } = body;

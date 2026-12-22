@@ -5,7 +5,17 @@ export { cleanGameTitle, withoutEdition } from './clean-title.js';
 export { selectGameFiles } from './files.js';
 export { createGamesModule } from './games-module.js';
 export type { GamesModuleOptions } from './games-module.js';
-export { gameRef, lookUpGame, newGame, platformOfFile, platformsOnOffer } from './library.js';
+export {
+  gameFolderOfFiles,
+  gamePlaceholder,
+  gameRef,
+  lookUpGame,
+  newGame,
+  platformOfFile,
+  platformsOnOffer,
+  withGameDetails,
+  withoutGameDetails,
+} from './library.js';
 export type { GameChoices, NewGame } from './library.js';
 export { matchGameRelease } from './match.js';
 export { buildGamePath, gameFolder, safeName } from './naming.js';

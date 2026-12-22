@@ -1,19 +1,31 @@
-import { canDescribeGames, MetadataGameSchema, MetadataTitleSchema } from '@arrhub/contracts';
+import {
+  canDescribeGames,
+  canReadCache,
+  MetadataGameSchema,
+  MetadataTitleSchema,
+} from '@arrhub/contracts';
 import { describe, expect, it } from 'vitest';
-import { IgdbMetadataProvider } from './provider.js';
-import { credentials, failureOf, fakeClock, fakeServices, memoryCache } from './testing/fakes.js';
+import { cacheTtl, IgdbMetadataProvider } from './provider.js';
+import {
+  credentials,
+  failureOf,
+  fakeClock,
+  fakeServices,
+  fixture,
+  memoryCache,
+} from './testing/fakes.js';
 import type { Sent } from './testing/fakes.js';
 
 const providerFor = (answer: (request: Sent) => string | number | object) => {
   const services = fakeServices(answer);
-  const { cache, entries } = memoryCache();
+  const { cache, entries, ttls } = memoryCache();
   const provider = new IgdbMetadataProvider({
     ...credentials,
     fetch: services.fetch,
     clock: fakeClock().clock,
     cache,
   });
-  return { provider, entries, ...services };
+  return { provider, entries, ttls, ...services };
 };
 
 const game = (id: string) => ({ mediaType: 'game', source: 'igdb', id }) as const;
@@ -143,6 +155,25 @@ describe('get and game', () => {
     expect(igdbRequests).toHaveLength(1);
   });
 
+  it('caches each game by its id for a day at most', async () => {
+    const { provider, igdbRequests, entries, ttls } = providerFor(() => 'games-1942');
+    await provider.get(game('1942'));
+    expect([...entries.keys()]).toEqual(['game:1942']);
+    expect(ttls.get('game:1942')).toBe(24 * 60 * 60);
+    expect(Object.values(cacheTtl).every((seconds) => seconds <= 24 * 60 * 60)).toBe(true);
+    await provider.get(game('1942'));
+    expect(igdbRequests).toHaveLength(1);
+  });
+
+  it('asks again once the cached game has gone', async () => {
+    const { provider, igdbRequests, entries } = providerFor(() => 'games-1942');
+    await provider.get(game('1942'));
+    entries.clear();
+    expect(provider.cached(game('1942'))).toBeUndefined();
+    await provider.get(game('1942'));
+    expect(igdbRequests).toHaveLength(2);
+  });
+
   it('answers nothing for an id IGDB does not have', async () => {
     const { provider } = providerFor(() => []);
     await expect(provider.get(game('999999999'))).resolves.toBeUndefined();
@@ -176,6 +207,56 @@ describe('get and game', () => {
     });
     const title = await provider.get(game('1942'));
     expect(title?.posterUrl).toBe('http://127.0.0.1:4590/images/t_cover_big/co1wyy.jpg');
+  });
+});
+
+describe('getMany and cached', () => {
+  const witcher = () => (fixture('games-1942') as object[])[0] as { id: number; name: string };
+
+  it('asks for the games not cached in one request, and leaves out unknown ones', async () => {
+    const { provider, igdbRequests } = providerFor((request) =>
+      request.body.includes('where id = 1942;')
+        ? 'games-1942'
+        : [{ ...witcher(), id: 77, name: 'Moonrise Saga' }],
+    );
+    await provider.get(game('1942'));
+    const titles = await provider.getMany([game('1942'), game('77'), game('5'), game('77')]);
+    expect(titles.map(({ title, externalIds }) => [externalIds.igdb, title])).toEqual([
+      ['1942', 'The Witcher 3: Wild Hunt'],
+      ['77', 'Moonrise Saga'],
+    ]);
+    expect(igdbRequests).toHaveLength(2);
+    expect(igdbRequests[1]?.body).toMatch(/; where id = \(77,5\); limit 2;$/);
+    await provider.getMany([game('77')]);
+    expect(igdbRequests).toHaveLength(2);
+  });
+
+  it('asks nothing for no games, or refs that are not IGDB games', async () => {
+    const { provider, igdbRequests } = providerFor(() => []);
+    expect(await provider.getMany([])).toEqual([]);
+    expect(await provider.getMany([{ mediaType: 'film', source: 'igdb', id: '1' }])).toEqual([]);
+    expect(igdbRequests).toHaveLength(0);
+  });
+
+  it('gives only what is cached, without asking', async () => {
+    const { provider, igdbRequests } = providerFor(() => 'games-1942');
+    expect(canReadCache(provider)).toBe(true);
+    expect(provider.cached(game('1942'))).toBeUndefined();
+    await provider.game(game('1942'));
+    expect(provider.cached(game('1942'))?.title).toBe('The Witcher 3: Wild Hunt');
+    expect(provider.cached(game('5'))).toBeUndefined();
+    expect(igdbRequests).toHaveLength(1);
+  });
+
+  it('caches nothing without a cache, and so has nothing cached', async () => {
+    const services = fakeServices(() => 'games-1942');
+    const provider = new IgdbMetadataProvider({
+      ...credentials,
+      fetch: services.fetch,
+      clock: fakeClock().clock,
+    });
+    await provider.get(game('1942'));
+    expect(provider.cached(game('1942'))).toBeUndefined();
   });
 });
 

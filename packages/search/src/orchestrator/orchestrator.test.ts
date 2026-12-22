@@ -419,6 +419,62 @@ describe('a game search', () => {
   });
 });
 
+describe('a title its module fills in', () => {
+  // As the games module does: the library keeps only the IGDB id, and the name comes from IGDB.
+  const filling = (name: () => string) =>
+    createFakeMediaTypeModule({
+      id: 'game',
+      parser,
+      prepare: (item) =>
+        new Promise((resolve) => {
+          resolve({ ...item, title: { ...item.title, title: name() } });
+        }),
+    });
+  const unreachable = () => {
+    throw new PluginError('unreachable', 'IGDB could not be reached');
+  };
+
+  it('searches and matches with what prepare gives', async () => {
+    const { store, client, orchestrator } = setUp({ module: filling(() => 'Heat') });
+    const game = store.addFilm({ mediaType: 'game', title: 'IGDB game 1942' });
+    expect(await orchestrator.automatic({ titleId: game.id })).toMatchObject({
+      outcome: 'grabbed',
+    });
+    expect(adds(client)).toHaveLength(1);
+  });
+
+  it('skips an automatic search, and says why, when prepare cannot', async () => {
+    const { store, client, orchestrator } = setUp({ module: filling(unreachable) });
+    const game = store.addFilm({ mediaType: 'game', title: 'IGDB game 1942' });
+    expect(await orchestrator.automatic({ titleId: game.id })).toEqual({
+      outcome: 'skipped',
+      message: 'IGDB could not be reached',
+    });
+    expect(await orchestrator.searchWanted()).toBe(1);
+    expect(await orchestrator.syncRecent()).toBe(0);
+    expect(adds(client)).toEqual([]);
+    expect(store.attentionRows).toEqual([]);
+  });
+
+  it('ends an interactive search with the reason when prepare cannot', async () => {
+    const { store, orchestrator } = setUp({ module: filling(unreachable) });
+    const game = store.addFilm({ mediaType: 'game', title: 'IGDB game 1942' });
+    const { id } = orchestrator.startInteractive({ titleId: game.id });
+    const done = await settle(orchestrator, id);
+    expect(done?.indexers).toEqual([
+      expect.objectContaining({ status: 'failed', error: 'IGDB could not be reached' }),
+    ]);
+    expect(done?.entries).toEqual([]);
+  });
+
+  it('matches the newest releases with what prepare gives', async () => {
+    const { store, client, orchestrator } = setUp({ module: filling(() => 'Heat') });
+    store.addFilm({ mediaType: 'game', title: 'IGDB game 1942' });
+    expect(await orchestrator.syncRecent()).toBe(1);
+    expect(adds(client)).toHaveLength(1);
+  });
+});
+
 describe('automatic search', () => {
   it('grabs the top rule score', async () => {
     const { store, client, orchestrator } = setUp();

@@ -35,7 +35,7 @@ const start = async (answer: () => Response | Promise<Response> = () => image(pn
   const get = (path: string) => server.app.inject({ method: 'GET', url: path });
   const stored = () => readdirSync(join(dataDir, 'cache', 'images'));
   if (!jobs) throw new Error('the probe did not run');
-  return { ...server, fetch, get, stored, jobs };
+  return { ...server, fetch, get, stored, jobs, dataDir };
 };
 
 const image = (bytes: Buffer, type = 'image/png', headers: Record<string, string> = {}) =>
@@ -173,6 +173,27 @@ describe('GET /api/images/:imageId', () => {
     expect(response.statusCode).toBe(404);
     expect(stored()).toEqual([]);
     expect(lines.join('')).toContain('an image could not be fetched');
+  });
+
+  it("keeps IGDB's images and their addresses a day at most, apart from the others", async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T12:00:00Z'), toFake: ['Date'] });
+    const { database, get, dataDir, jobs, fetch } = await start();
+    const cover = 'https://images.igdb.com/igdb/image/upload/t_cover_big/co1wyy.jpg';
+    const path = imagePath({ database, config: {} }, cover) ?? '';
+    const response = await get(path);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('public, max-age=86400');
+    const igdbFolder = join(dataDir, 'cache', 'images-igdb');
+    expect(readdirSync(igdbFolder)).toHaveLength(1);
+
+    vi.setSystemTime(new Date('2026-12-21T12:00:01Z'));
+    // The address has gone, so it is not served, and the image is pruned from disk.
+    expect((await get(path)).statusCode).toBe(404);
+    jobs.runNow('cache.prune');
+    await vi.waitFor(() => {
+      expect(readdirSync(igdbFolder)).toEqual([]);
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('prunes the response cache', async () => {

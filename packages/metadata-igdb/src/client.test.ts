@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { IgdbClient } from './client.js';
+import { IgdbClient, maxCacheSeconds } from './client.js';
 import {
   credentials,
   failureOf,
@@ -41,6 +41,25 @@ describe('IgdbClient', () => {
     expect(services.igdbRequests).toHaveLength(1);
     expect([...entries]).toEqual([[`games:${body}`, [{ id: 1942 }]]]);
     expect(JSON.stringify([...entries])).not.toMatch(/token-1|fake-client/);
+  });
+
+  it('keeps nothing longer than a day, whatever it is asked', async () => {
+    const services = fakeServices(() => [{ id: 1942 }]);
+    const { cache, ttls } = memoryCache();
+    const client = clientWith(services, { cache });
+    await client.query('games', body, schema, 7 * 24 * 60 * 60);
+    expect(maxCacheSeconds).toBe(24 * 60 * 60);
+    expect(ttls.get(`games:${body}`)).toBe(maxCacheSeconds);
+  });
+
+  it('asks without caching through ask', async () => {
+    const services = fakeServices(() => [{ id: 1942 }]);
+    const { cache, entries } = memoryCache();
+    const client = clientWith(services, { cache });
+    await client.ask('games', body, schema);
+    await client.ask('games', body, schema);
+    expect(services.igdbRequests).toHaveLength(2);
+    expect(entries.size).toBe(0);
   });
 
   it('fetches again when what was cached no longer fits', async () => {

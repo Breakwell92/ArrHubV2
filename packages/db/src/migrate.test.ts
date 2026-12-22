@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -32,6 +32,57 @@ describe('the migrations', () => {
     const title = database.titles.create(film);
     migrateDatabase(database);
     expect(database.titles.list()).toEqual([title]);
+  });
+});
+
+describe("the migration that keeps only a game's IGDB id", () => {
+  const sql = readFileSync(
+    join(packageRoot, 'migrations', '20261222093301_game_igdb_id_only', 'migration.sql'),
+    'utf8',
+  );
+
+  it("clears what IGDB said from games, and the addresses of IGDB's covers", () => {
+    const database = openMemoryDatabase();
+    const game = database.titles.create({
+      mediaType: 'game',
+      title: 'Starfall Odyssey',
+      sortTitle: 'Starfall Odyssey',
+      year: 2019,
+      releaseDate: '2019-10-15',
+      overview: 'Made up.',
+      alternativeTitles: ['The Starfall Odyssey'],
+      posterUrl: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg',
+      externalIds: { igdb: '1942' },
+      monitored: false,
+      waitForMatch: false,
+      rootFolder: '/srv/games',
+    });
+    const other = database.titles.create(film);
+    database.cache.set(
+      'images',
+      'a',
+      { url: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg' },
+      60,
+    );
+    database.cache.set('images', 'b', { url: 'https://image.tmdb.org/t/p/w500/b.jpg' }, 60);
+    const { db } = contextOf(database);
+    for (const statement of sql.split('--> statement-breakpoint')) db.$client.exec(statement);
+
+    expect(database.titles.get(game.id)).toEqual({
+      id: game.id,
+      mediaType: 'game',
+      title: 'IGDB game 1942',
+      alternativeTitles: [],
+      externalIds: { igdb: '1942' },
+      monitored: false,
+      waitForMatch: false,
+      rootFolder: '/srv/games',
+      createdAt: game.createdAt,
+      updatedAt: game.updatedAt,
+    });
+    expect(database.titles.get(other.id)).toEqual(other);
+    expect(database.cache.get('images', 'a')).toBeUndefined();
+    expect(database.cache.get('images', 'b')).toBeDefined();
   });
 });
 

@@ -1,6 +1,7 @@
 import type { Episode, GamePlatform, MediaType, ParsedRelease, Title } from '../domain/index.js';
 import type { FileEntry } from './download-client.js';
 import type { IndexerQuery } from './indexer.js';
+import type { CallOptions } from './common.js';
 import type { MetadataProvider } from './metadata.js';
 import type { ReleaseParser } from './parser.js';
 
@@ -52,4 +53,16 @@ export interface MediaTypeModule {
    * Left out by media types without one folder per title.
    */
   buildFolder?(request: NamingRequest): string;
+  /**
+   * Fills in what the library doesn't store for the title, such as a game's name, which ArrHub
+   * keeps only as its IGDB id. The search calls it with `search` before `buildQueries` and
+   * `matchRelease`, and the importer with `import` before `selectFiles` and `buildPath`. Throws a
+   * `PluginError` when it can't, and the search or import is then skipped with its message. Left
+   * out by media types that store all they need.
+   */
+  prepare?(
+    item: LibraryItem,
+    purpose: 'search' | 'import',
+    options?: CallOptions,
+  ): Promise<LibraryItem>;
 }

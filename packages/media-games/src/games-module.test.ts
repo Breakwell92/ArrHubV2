@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest';
+import { PluginError } from '@arrhub/contracts';
+import { describe, expect, it } from 'vitest';
+import { gamePlaceholder } from './library.js';
 import { createGamesModule } from './games-module.js';
 import { fakeIgdb } from './testing/igdb.js';
 import { gameItem } from './testing/game.js';
@@ -51,4 +53,58 @@ it('files a release whose platform it cannot tell under Other', () => {
       episodes: [],
     }),
   ).toBe('Other/Starfall/Starfall (Europe).zip');
+});
+
+describe('prepare', () => {
+  const stored = () => gameItem({ title: gamePlaceholder('1942') });
+
+  it("fills in IGDB's name for a search, so the queries and matcher use it", async () => {
+    const games = createGamesModule({ metadata: fakeIgdb() });
+    const item = await games.prepare?.(stored(), 'search');
+    if (!item) throw new Error('no prepare');
+    expect(item.title).toMatchObject({ title: 'The Starfall Odyssey', year: 2019 });
+    expect(
+      games
+        .buildQueries(item, { kind: 'title' })
+        .map((query) => (query.kind === 'text' ? query.text : undefined)),
+    ).toEqual(['The Starfall Odyssey']);
+    const release = games.parser.parse('Starfall.Odyssey.NSW-VENOM');
+    expect(games.matchRelease(release, item).matches).toBe(true);
+    expect(games.matchRelease(release, stored()).matches).toBe(false);
+  });
+
+  it('throws when IGDB cannot say, rather than search for the placeholder', async () => {
+    const metadata = fakeIgdb();
+    metadata.fail('get', new PluginError('unreachable', 'IGDB could not be reached'));
+    const games = createGamesModule({ metadata });
+    await expect(games.prepare?.(stored(), 'search')).rejects.toMatchObject({
+      kind: 'unreachable',
+    });
+    const unknown = gameItem({ title: gamePlaceholder('7'), externalIds: { igdb: '7' } });
+    await expect(
+      createGamesModule({ metadata: fakeIgdb() }).prepare?.(unknown, 'search'),
+    ).rejects.toMatchObject({ kind: 'not_found' });
+  });
+
+  it('needs nothing from IGDB to import a game that has a folder already', async () => {
+    const metadata = fakeIgdb();
+    metadata.fail('get', new PluginError('unreachable', 'IGDB could not be reached'));
+    const games = createGamesModule({
+      metadata,
+      folderOf: () => 'Starfall Odyssey (2019)',
+      platformsOf: () => [{ platform: 'ps4', monitored: true, hasFile: false }],
+    });
+    const item = await games.prepare?.(stored(), 'import');
+    if (!item) throw new Error('no prepare');
+    expect(item.title.title).toBe('IGDB game 1942');
+    expect(
+      games.buildPath({
+        item,
+        release: games.parser.parse('Starfall.Odyssey.PS4-GRP'),
+        file: { path: 'a.pkg', sizeBytes: 1 },
+        episodes: [],
+      }),
+    ).toBe('PlayStation 4/Starfall Odyssey (2019)/a.pkg');
+    await expect(games.prepare?.(stored(), 'search')).rejects.toBeInstanceOf(PluginError);
+  });
 });

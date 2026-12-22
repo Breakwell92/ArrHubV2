@@ -18,12 +18,12 @@ export const createLanguageCheck = (
   context: FeatureContext,
   options: LanguageCheckOptions = {},
 ): PostImportHook => {
-  const { database, events, log, app } = context;
+  const { database, events, log, app, registry } = context;
   const checkLog = log.child({ part: 'language-check' });
   const { probe, sampler, speechModel } = fileCheckTools(context, options);
   const settings = () => readLanguageSettings(database);
   const reputation = reputationOf(database);
-  const attention = attentionListOf({ app, database, events });
+  const attention = attentionListOf({ app, database, events, registry, log });
   const pipeline = new LanguagePipeline({
     stages: [
       new DownloadedFileStage({
