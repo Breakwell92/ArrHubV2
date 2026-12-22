@@ -37,6 +37,7 @@ describe('TitleRepository', () => {
       backdropUrl: 'https://images.example/backdrop.jpg',
       waitForMatch: true,
       rootFolder: '/films',
+      folder: '/films/The Matrix',
       qualityProfileId: profile.id,
       languagePreference: 'any' as const,
     };
@@ -106,6 +107,16 @@ describe('TitleRepository', () => {
     expect(database.titles.get(title.id)).toEqual(updated);
     expect(database.titles.listByExternalId('film', 'tmdb', '603')).toEqual([]);
     expect(database.titles.update(missingTitleId, { title: 'None' })).toBeUndefined();
+  });
+
+  it("keeps a title's own folder until it is cleared, and works without one", () => {
+    const title = database.titles.create(series);
+    expect(title.folder).toBeUndefined();
+    const kept = database.titles.update(title.id, { folder: '/media/TV Shows/Doctor Who' });
+    expect(database.titles.get(title.id)?.folder).toBe('/media/TV Shows/Doctor Who');
+    expect(kept?.folder).toBe('/media/TV Shows/Doctor Who');
+    database.titles.update(title.id, { folder: null });
+    expect(database.titles.get(title.id)).not.toHaveProperty('folder');
   });
 
   it('moves its external ids along when the media type changes', () => {

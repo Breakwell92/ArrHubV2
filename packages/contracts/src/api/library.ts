@@ -63,12 +63,15 @@ export const GamePlatformListSchema = z
  * Only what identifies the title is required. Left out: the default quality profile and first media
  * folder for its type, the default language preference, monitored, and no search. `platforms` is
  * only for games: those it is wanted on. Left out, the one platform the game is on, if it is on one.
+ * `folder` is the title's own folder, for a title that already has one: a whole path inside a media
+ * root, and only for films, series and anime.
  */
 export const AddTitleSchema = TitleSchema.pick({
   mediaType: true,
   externalIds: true,
   qualityProfileId: true,
   rootFolder: true,
+  folder: true,
   languagePreference: true,
 }).extend({
   monitored: z.boolean().optional(),
@@ -85,12 +88,17 @@ export const AddedTitleSchema = LibraryTitleDetailSchema.extend({
 });
 export type AddedTitle = z.infer<typeof AddedTitleSchema>;
 
-/** The language preference has its own route, see `language.setTitlePreference`. */
+/**
+ * The language preference has its own route, see `language.setTitlePreference`. `folder: null`
+ * forgets the title's own folder, so new downloads go where the naming format puts them.
+ */
 export const UpdateTitleSchema = TitleSchema.pick({
   monitored: true,
   waitForMatch: true,
   qualityProfileId: true,
-}).partial();
+})
+  .extend({ folder: NonEmptyStringSchema.nullable() })
+  .partial();
 
 const MonitoredSchema = z.strictObject({ monitored: z.boolean() });
 const titleParams = z.strictObject({ titleId: TitleIdSchema });
@@ -132,7 +140,8 @@ export const libraryRoutes = {
   update: defineRoute({
     method: 'PATCH',
     path: '/api/library/:titleId',
-    summary: "Change a title's monitoring, quality profile or whether to wait for a match",
+    summary:
+      "Change a title's monitoring, quality profile, own folder or whether to wait for a match",
     auth: 'device',
     params: titleParams,
     body: UpdateTitleSchema,

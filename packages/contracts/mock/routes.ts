@@ -465,6 +465,7 @@ export const createRouteHandlers = (
             body.rootFolder ??
             mediaFolders.find((folder) => folder.mediaType === body.mediaType)?.path,
           qualityProfileId: body.qualityProfileId ?? defaultQualityProfiles[body.mediaType],
+          folder: body.folder,
           languagePreference: body.languagePreference,
           status: 'missing',
           ...(body.platforms && {
@@ -487,7 +488,9 @@ export const createRouteHandlers = (
           : detail(title.id);
       },
       update: ({ params, body }) => {
-        Object.assign(find(state.titles, params.titleId), body, { updatedAt: simulation.now() });
+        const title = find(state.titles, params.titleId);
+        const merged = mergePatch(title, { ...body, updatedAt: simulation.now() });
+        replace(state.titles, title, LibraryTitleDetailSchema.parse(merged));
         return detail(params.titleId);
       },
       remove: ({ params }) => {

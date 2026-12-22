@@ -80,6 +80,7 @@ export const runPlan = async (plan: Plan, target: ImportTarget): Promise<ArrImpo
           monitored: title.monitored,
           ...(qualityProfileId !== undefined && { qualityProfileId }),
           ...(title.rootFolder !== undefined && { rootFolder: title.rootFolder }),
+          ...(title.folder !== undefined && { folder: title.folder }),
           ...(title.languagePreference !== undefined && {
             languagePreference: title.languagePreference,
           }),
@@ -92,6 +93,8 @@ export const runPlan = async (plan: Plan, target: ImportTarget): Promise<ArrImpo
         await target.updateTitle(existing.id, {
           monitored: title.monitored,
           ...(qualityProfileId !== undefined && { qualityProfileId }),
+          ...(title.folder !== undefined &&
+            existing.folder === undefined && { folder: title.folder }),
         });
         if (
           title.languagePreference !== undefined &&

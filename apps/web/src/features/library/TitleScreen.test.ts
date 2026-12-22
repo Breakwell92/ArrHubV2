@@ -79,6 +79,20 @@ it('shows a series with its seasons, episodes and files', async () => {
   expect(document.title).toBe('Severance · ArrHub');
 });
 
+it("shows the title's own folder, or else its root folder", async () => {
+  const own = await openTitle('Andor');
+  const folder = own.wrapper.find('[data-testid="title-folder"]');
+  expect(folder.text()).toContain('/media/series/Andor');
+  expect(folder.text()).toContain('new downloads go here');
+  unmount?.();
+  unmount = undefined;
+
+  const root = await openTitle('Severance');
+  const rootFolder = root.wrapper.find('[data-testid="title-folder"]');
+  expect(rootFolder.text()).toContain('/media/series');
+  expect(rootFolder.text()).not.toContain('new downloads go here');
+});
+
 it('monitors and stops monitoring an episode', async () => {
   const update = vi.spyOn(api.library, 'setEpisodeMonitored');
   const { wrapper } = await openTitle('Severance');

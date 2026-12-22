@@ -1,5 +1,5 @@
 import type { MediaTypeModule, MetadataProvider } from '@arrhub/contracts';
-import { buildSeriesPath } from '@arrhub/media-series';
+import { buildSeriesFolder, buildSeriesPath } from '@arrhub/media-series';
 import type { SeriesNaming } from '@arrhub/media-series';
 import { animeReleaseParser } from '@arrhub/parser';
 import type { AnimeMappingSource } from './mapping/store.js';
@@ -36,5 +36,6 @@ export function createAnimeModule({
     matchRelease: (release, item) => matchAnimeRelease(release, item, mapping?.current()),
     selectFiles: (files, item) => selectAnimeFiles(files, item, mapping?.current()),
     buildPath: (request) => buildSeriesPath(request, naming, 'anime'),
+    buildFolder: (request) => buildSeriesFolder(request, naming),
   };
 }

@@ -22,6 +22,17 @@ describe('createSeriesModule', () => {
     expect(module.selectFiles([{ path: 'Show.S01E01.mkv', sizeBytes: 1 }], item)).toHaveLength(1);
   });
 
+  it('names the series folder alone, as the path starts', () => {
+    const request = {
+      item,
+      release: seriesReleaseParser.parse('Show.S01E01.720p.HDTV-GRP'),
+      file: { path: 'x.mkv', sizeBytes: 1 },
+      episodes: item.episodes.slice(0, 1),
+    };
+    expect(module.buildFolder?.(request)).toBe('Show');
+    expect(module.buildPath(request).startsWith('Show/')).toBe(true);
+  });
+
   it('names a daily release by its air date', () => {
     const [pilot] = item.episodes;
     const name = (release: string) =>

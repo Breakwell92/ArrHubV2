@@ -642,7 +642,7 @@
         "tags": [
           "library"
         ],
-        "summary": "Change a title's monitoring, quality profile or whether to wait for a match",
+        "summary": "Change a title's monitoring, quality profile, own folder or whether to wait for a match",
         "security": [
           {
             "deviceToken": []
@@ -9519,6 +9519,10 @@
             "type": "string",
             "minLength": 1
           },
+          "folder": {
+            "type": "string",
+            "minLength": 1
+          },
           "languagePreference": {
             "$ref": "#/components/schemas/LanguagePreference"
           },
@@ -9603,6 +9607,10 @@
             "type": "boolean"
           },
           "rootFolder": {
+            "type": "string",
+            "minLength": 1
+          },
+          "folder": {
             "type": "string",
             "minLength": 1
           },
@@ -13135,6 +13143,10 @@
             "type": "string",
             "minLength": 1
           },
+          "folder": {
+            "type": "string",
+            "minLength": 1
+          },
           "qualityProfileId": {
             "$ref": "#/components/schemas/QualityProfileId"
           },
@@ -13233,6 +13245,10 @@
             "type": "boolean"
           },
           "rootFolder": {
+            "type": "string",
+            "minLength": 1
+          },
+          "folder": {
             "type": "string",
             "minLength": 1
           },
@@ -16345,6 +16361,16 @@
           },
           "qualityProfileId": {
             "$ref": "#/components/schemas/QualityProfileId"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NonEmptyString"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false

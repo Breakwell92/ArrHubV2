@@ -19,6 +19,7 @@ export function createFakeMediaTypeModule(parts: Partial<MediaTypeModule> = {}):
         : { matches: false, reason: 'different title' },
     selectFiles: (files) => files.map((file) => ({ file, episodes: [] })),
     buildPath: ({ item, file }) => `${item.title.title}/${file.path.split('/').at(-1) ?? ''}`,
+    buildFolder: ({ item }) => item.title.title,
     ...parts,
   };
 }

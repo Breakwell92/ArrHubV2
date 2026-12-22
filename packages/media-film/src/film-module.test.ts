@@ -32,3 +32,12 @@ it('takes another naming format', () => {
     films.buildPath({ item, release, file: { path: 'x.mkv', sizeBytes: 1 }, episodes: [] }),
   ).toBe('Heat/Heat.mkv');
 });
+
+it('names the folder alone, as the path starts', () => {
+  const films = createFilmModule({ metadata: new FakeMetadataProvider() });
+  const item = filmItem({ title: 'Heat', year: 1995 });
+  const release = films.parser.parse('Heat.1995.1080p.BluRay.x264-GRP');
+  const request = { item, release, file: { path: 'x.mkv', sizeBytes: 1 }, episodes: [] };
+  expect(films.buildFolder?.(request)).toBe('Heat (1995)');
+  expect(films.buildPath(request).startsWith('Heat (1995)/')).toBe(true);
+});

@@ -92,6 +92,7 @@ export const createMemoryTarget = (seed: MemoryTargetSeed = {}) => {
         waitForMatch: false,
         ...(body.qualityProfileId !== undefined && { qualityProfileId: body.qualityProfileId }),
         ...(body.rootFolder !== undefined && { rootFolder: body.rootFolder }),
+        ...(body.folder !== undefined && { folder: body.folder }),
         ...(body.languagePreference !== undefined && {
           languagePreference: body.languagePreference,
         }),

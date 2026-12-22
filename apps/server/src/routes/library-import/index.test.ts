@@ -149,7 +149,7 @@ describe('adding titles from folders already in the library', () => {
     const [result] = body.results;
     expect(result).toMatchObject({ status: 'added', filesRecorded: 1, filesSkipped: 1 });
     const title = must(database.titles.get(must(must(result).titleId)));
-    expect(title).toMatchObject({ title: 'Apex', rootFolder: movies, monitored: true });
+    expect(title).toMatchObject({ title: 'Apex', rootFolder: movies, folder, monitored: true });
     expect(database.files.listByTitle(title.id).map(({ path }) => path)).toEqual([film]);
 
     // Nothing on disk changed.
@@ -184,7 +184,7 @@ describe('adding titles from folders already in the library', () => {
       .flatMap(({ episodeIds }) => episodeIds.map(numbered))
       .sort();
     expect(recorded).toEqual(['S1E1', 'S1E2', 'S7E9']);
-    expect(database.titles.get(titleId)?.monitored).toBe(false);
+    expect(database.titles.get(titleId)).toMatchObject({ monitored: false, folder });
   });
 
   it('refuses a folder outside the library folder or one a title holds', async () => {

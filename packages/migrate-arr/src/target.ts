@@ -46,6 +46,8 @@ export interface NewTitle {
   monitored: boolean;
   qualityProfileId?: QualityProfileId;
   rootFolder?: string;
+  /** The title's own folder, which new downloads go in. */
+  folder?: string;
   languagePreference?: LanguagePreference;
 }
 
@@ -75,7 +77,7 @@ export interface ImportTarget {
   addTitle(title: NewTitle): Promise<{ id: TitleId } & TitleChildren>;
   updateTitle(
     id: TitleId,
-    changes: { monitored: boolean; qualityProfileId?: QualityProfileId },
+    changes: { monitored: boolean; qualityProfileId?: QualityProfileId; folder?: string },
   ): Promise<void>;
   setSeasonMonitored(titleId: TitleId, seasonId: SeasonId, monitored: boolean): Promise<void>;
   setLanguagePreference(titleId: TitleId, preference: LanguagePreference): Promise<void>;

@@ -51,12 +51,20 @@ export const TitleSchema = z.strictObject({
   // Keep searching until something meets the requirements, without asking.
   waitForMatch: z.boolean(),
   rootFolder: z.string().min(1).optional(),
+  // The title's own folder, when it came with one: added from a folder already in the library, or
+  // imported from Radarr or Sonarr. New films and episodes go in it, in place of the folder the
+  // naming format would choose. Only films, series and anime use it.
+  folder: z.string().min(1).optional(),
   qualityProfileId: QualityProfileIdSchema.optional(),
   languagePreference: LanguagePreferenceSchema.optional(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
 export type Title = z.infer<typeof TitleSchema>;
+
+/** The media types that keep a title's own folder for new downloads. */
+export const keepsTitleFolder = (mediaType: MediaType): boolean =>
+  mediaType === 'film' || mediaType === 'series' || mediaType === 'anime';
 
 /** The parts of the library that people browse apart: films, and what comes in episodes. */
 export const LibrarySectionSchema = z.enum(['films', 'tv']);

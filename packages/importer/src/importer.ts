@@ -2,8 +2,8 @@
 // from another: the media module chooses and names the files.
 import { randomUUID } from 'node:crypto';
 import { rm, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { ImportResultIdSchema, PluginError } from '@arrhub/contracts';
+import { dirname, isAbsolute, join } from 'node:path';
+import { ImportResultIdSchema, keepsTitleFolder, PluginError } from '@arrhub/contracts';
 import type {
   CallOptions,
   DownloadClient,
@@ -14,9 +14,11 @@ import type {
   ImportStatus,
   LanguageStageRelease,
   LanguageVerdict,
+  MediaTypeModule,
   QueueItem,
   Release,
   SearchTarget,
+  Title,
   TorrentStatus,
 } from '@arrhub/contracts';
 import { grabTag } from '@arrhub/search';
@@ -87,6 +89,18 @@ const messageOf = (error: unknown): string =>
 
 // qBittorrent reports both as finished: `complete` has also stopped seeding.
 const isFinished = ({ status }: TorrentStatus) => status === 'seeding' || status === 'complete';
+
+/**
+ * What goes in the title's own folder: the named path less the folder the naming format chose for
+ * the title. Undefined when the path doesn't start with that folder.
+ */
+const inTitleFolder = (named: string, folder: string | undefined): string | undefined => {
+  if (folder === undefined || folder === '') return undefined;
+  const prefix = `${folder}/`;
+  return named.startsWith(prefix) && named.length > prefix.length
+    ? named.slice(prefix.length)
+    : undefined;
+};
 
 const sameHash = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -479,26 +493,51 @@ export class Importer {
     );
     if (chosen.length === 0) problem('The download has no files worth importing', 'skipped');
 
-    const root =
-      title.rootFolder ??
-      settings.rootFolder(title.mediaType) ??
-      problem(`There is no root folder for this title, nor a ${title.mediaType} media folder`);
-    if (!settings.mediaRoots.some((mediaRoot) => inside(mediaRoot, root))) {
-      problem(`The root folder ${root} is not inside a media root, so nothing is written there`);
-    }
+    const ownFolder = this.#ownFolder(title, module, settings);
+    let root: string | undefined;
+    // Only needed for a file that goes where the naming format puts it.
+    const rootFolder = (): string => {
+      if (root !== undefined) return root;
+      const folder =
+        title.rootFolder ??
+        settings.rootFolder(title.mediaType) ??
+        problem(`There is no root folder for this title, nor a ${title.mediaType} media folder`);
+      if (!settings.mediaRoots.some((mediaRoot) => inside(mediaRoot, folder))) {
+        problem(
+          `The root folder ${folder} is not inside a media root, so nothing is written there`,
+        );
+      }
+      root = folder;
+      return folder;
+    };
+    if (ownFolder === undefined) rootFolder();
     const savePath = mapPath(torrent.savePath, settings.pathMappings);
     const candidates: ImportCandidate[] = [];
     for (const { file, episodes } of chosen) {
       const sourcePath = join(savePath, ...file.path.split('/'));
       if (!strictlyInside(savePath, sourcePath)) problem(`${file.path} is outside the download`);
-      const named = module.buildPath({
-        file,
-        episodes,
-        item: libraryItem,
-        release: release.parsed,
-      });
-      const destinationPath = join(root, ...named.split('/'));
-      if (!strictlyInside(root, destinationPath)) problem(`${named} is outside the root folder`);
+      const request = { file, episodes, item: libraryItem, release: release.parsed };
+      const named = module.buildPath(request);
+      const rest =
+        ownFolder === undefined ? undefined : inTitleFolder(named, module.buildFolder?.(request));
+      let destinationPath: string;
+      if (ownFolder !== undefined && rest !== undefined) {
+        destinationPath = join(ownFolder, ...rest.split('/'));
+        if (!strictlyInside(ownFolder, destinationPath)) {
+          problem(`${rest} is outside the title's folder`);
+        }
+      } else {
+        if (ownFolder !== undefined) {
+          this.#deps.log?.warn(
+            { titleId: title.id, folder: ownFolder, named },
+            "The file's name doesn't start with the title's folder, so it goes where the naming format puts it",
+          );
+        }
+        const folder = rootFolder();
+        destinationPath = join(folder, ...named.split('/'));
+        if (!strictlyInside(folder, destinationPath))
+          problem(`${named} is outside the root folder`);
+      }
       if (candidates.some((other) => other.destinationPath === destinationPath)) {
         problem(`Two files would both be named ${named}`);
       }
@@ -519,8 +558,35 @@ export class Importer {
         download: item,
         files: candidates,
       },
-      root,
+      root: ownFolder ?? rootFolder(),
     };
+  }
+
+  /**
+   * The title's own folder, when it has one that can be written in: a whole path inside a media
+   * root, for a media type with one folder per title. Otherwise undefined, and said in the log, so
+   * the files go where the naming format puts them.
+   */
+  #ownFolder(
+    title: Title,
+    module: MediaTypeModule,
+    { mediaRoots }: ImporterSettings,
+  ): string | undefined {
+    const { folder } = title;
+    if (folder === undefined) return undefined;
+    const why = !keepsTitleFolder(title.mediaType)
+      ? `${title.mediaType} has no folder per title`
+      : module.buildFolder === undefined
+        ? `the ${title.mediaType} module can't name a title's folder`
+        : !isAbsolute(folder) || !mediaRoots.some((mediaRoot) => strictlyInside(mediaRoot, folder))
+          ? 'it is not inside a media root'
+          : undefined;
+    if (why === undefined) return folder;
+    this.#deps.log?.warn(
+      { titleId: title.id, folder },
+      `The title's own folder is not used, as ${why}, so files go where the naming format puts them`,
+    );
+    return undefined;
   }
 
   /** Records the files in the library, and returns the paths of the files they replace. */

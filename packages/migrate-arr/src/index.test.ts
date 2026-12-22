@@ -205,6 +205,7 @@ describe('an import', () => {
       monitored: true,
       qualityProfileId: hd?.id,
       rootFolder: '/data/media/movies',
+      folder: '/data/media/movies/Dune Part Two (2024)',
     });
     expect(film('194')).toMatchObject({
       qualityProfileId: hd?.id,
@@ -218,6 +219,8 @@ describe('an import', () => {
 
     const severance = memory.titles.find(({ externalIds }) => externalIds.tvdb === '371980');
     expect(severance?.externalIds).toEqual({ tmdb: '95396', tvdb: '371980', imdb: 'tt11280740' });
+    // New episodes keep going in the folder Sonarr has.
+    expect(severance?.folder).toBe('/data/media/tv/Severance');
     expect(memory.seasons.map(({ seasonNumber, monitored }) => [seasonNumber, monitored])).toEqual([
       [0, false],
       [1, true],
@@ -259,6 +262,36 @@ describe('an import', () => {
     expect(sent.length).toBeGreaterThan(20);
     expect(sent.filter(({ method }) => method !== 'GET')).toEqual([]);
     for (const { url } of sent) expect(url).not.toMatch(/key/i);
+  });
+
+  it('fills in the folder of a title that has none, and keeps one it has', async () => {
+    const { request } = await start();
+    const memory = createMemoryTarget(seed());
+    await runImport(request, memory.target);
+    const dune = memory.titles.find(({ externalIds }) => externalIds.tmdb === '693134');
+    const severance = memory.titles.find(({ externalIds }) => externalIds.tvdb === '371980');
+    if (!dune || !severance) throw new Error('missing');
+    delete dune.folder;
+    severance.folder = '/data/media/tv/Severance (2022)';
+
+    const preview = await dryRun(request, memory.target);
+    expect(todo(preview).map(({ name, reason }) => `${name}: ${reason ?? ''}`)).toEqual([
+      'Dune: Part Two: Already in the library: updates its folder',
+    ]);
+    await runImport(request, memory.target);
+    expect(dune.folder).toBe('/data/media/movies/Dune Part Two (2024)');
+    expect(severance.folder).toBe('/data/media/tv/Severance (2022)');
+  });
+
+  it('keeps no folder outside the media roots', async () => {
+    const { request } = await start();
+    const memory = createMemoryTarget({ ...seed(), configuredRoots: ['/data/media/movies'] });
+    await runImport(request, memory.target);
+    const severance = memory.titles.find(({ externalIds }) => externalIds.tvdb === '371980');
+    const dune = memory.titles.find(({ externalIds }) => externalIds.tmdb === '693134');
+    expect(severance).toBeDefined();
+    expect(severance?.folder).toBeUndefined();
+    expect(dune?.folder).toBe('/data/media/movies/Dune Part Two (2024)');
   });
 
   it('updates titles that changed in the apps since', async () => {

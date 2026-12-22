@@ -289,6 +289,48 @@ describe('adding a film', () => {
     expect(inside.status).toBe(201);
   });
 
+  it('keeps its own folder, which must be inside a media root', async () => {
+    const media = join(tmpdir(), 'media');
+    const { add, send } = await start({ mediaRoots: [media] });
+    const cases = [
+      [{ mediaType: 'film', folder: 'Matrix' }, 'body.folder: must be an absolute path'],
+      [
+        { mediaType: 'film', folder: join(tmpdir(), 'elsewhere', 'Matrix') },
+        'body.folder: must be inside one of the media roots',
+      ],
+      [{ mediaType: 'film', folder: media }, 'body.folder: must be inside one of the media roots'],
+      [
+        { mediaType: 'game', externalIds: { igdb: '1535' }, folder: join(media, 'Games', 'X') },
+        'body.folder: a game title has no folder of its own',
+      ],
+    ] as const;
+    for (const [body, error] of cases) {
+      const response = await add({ externalIds: { tmdb: '603' }, ...body });
+      expect(response.status).toBe(400);
+      expect(problem(response).errors?.map(({ path, message }) => `${path}: ${message}`)).toEqual([
+        error,
+      ]);
+    }
+
+    const folder = join(media, 'Films', 'Matrix');
+    const added = await add({ mediaType: 'film', externalIds: { tmdb: '603' }, folder });
+    expect(added).toMatchObject({ status: 201, body: { title: 'The Matrix', folder } });
+    const { id } = added.body as LibraryTitleDetail;
+    expect((await send('GET', `/api/library/${id}`)).body).toMatchObject({ folder });
+
+    const moved = join(media, 'Films', 'The Matrix');
+    expect(await send('PATCH', `/api/library/${id}`, { folder: moved })).toMatchObject({
+      status: 200,
+      body: { folder: moved },
+    });
+    expect(
+      (await send('PATCH', `/api/library/${id}`, { folder: join(tmpdir(), 'x') })).status,
+    ).toBe(400);
+    const cleared = await send('PATCH', `/api/library/${id}`, { folder: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body).not.toHaveProperty('folder');
+  });
+
   it('says when TMDB is not set up or does not answer', async () => {
     const without = await start({ tmdb: false });
     const missing = await without.add({ mediaType: 'film', externalIds: { tmdb: '603' } });
