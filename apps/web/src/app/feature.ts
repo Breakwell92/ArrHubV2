@@ -4,7 +4,7 @@ import type { RouteRecordRaw } from 'vue-router';
 
 export interface NavEntry {
   label: string;
-  /** For the phone's bottom bar, where about ten letters fit. */
+  /** For the phone's bottom bar, where about eight letters fit. */
   shortLabel?: string;
   icon: Component;
   /** The path of the screen. Paths below it also mark the entry as active. */
@@ -13,7 +13,7 @@ export interface NavEntry {
   access?: RouteAccess;
   /** Position in the navigation, from low to high. */
   order: number;
-  /** Where it goes on a phone: the bottom bar has room for four, and the rest are under More. */
+  /** Where it goes on a phone: the bottom bar has room for five, and the rest are under More. */
   phone: 'bar' | 'more';
   /** Puts it at the foot of the sidebar. */
   atFoot?: boolean;

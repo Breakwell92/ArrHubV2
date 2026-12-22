@@ -72,7 +72,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
   setWide(false);
   const { wrapper, router } = await open('/films');
   const bar = wrapper.findAll('nav a').map((link) => link.attributes('href'));
-  expect(bar).toEqual(['/films', '/tv', '/discover', '/queue']);
+  expect(bar).toEqual(['/films', '/tv', '/music', '/discover', '/queue']);
   // What waits under More is counted on its button too.
   expect(wrapper.get('nav button').text()).toBe('More 3');
   await wrapper.get('nav button').trigger('click');
@@ -80,7 +80,6 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
   const sheet = document.querySelector('[role="dialog"]');
   const links = [...(sheet?.querySelectorAll('a') ?? [])];
   expect(links.map((link) => link.textContent)).toEqual([
-    'Music',
     'Games',
     'Requests',
     'Search',
@@ -91,7 +90,7 @@ it('has the main screens in the bottom bar and the rest under More', async () =>
     'Feedback',
     'Settings',
   ]);
-  links[4]?.click();
+  links[3]?.click();
   await vi.waitFor(() => {
     expect(router.currentRoute.value.path).toBe('/calendar');
   });

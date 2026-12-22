@@ -30,6 +30,6 @@ it('leads somewhere from every navigation entry and settings section', () => {
 
 it('fits the bottom bar of a phone', () => {
   const bar = navEntries.filter((entry) => entry.phone === 'bar');
-  expect(bar.length).toBeLessThanOrEqual(4);
-  for (const { label, shortLabel = label } of bar) expect(shortLabel.length).toBeLessThan(11);
+  expect(bar.length).toBeLessThanOrEqual(5);
+  for (const { label, shortLabel = label } of bar) expect(shortLabel.length).toBeLessThan(9);
 });

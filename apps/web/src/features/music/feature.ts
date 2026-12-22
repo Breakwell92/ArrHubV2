@@ -37,6 +37,6 @@ export default defineFeature({
     to: '/music',
     access: 'member',
     order: 12,
-    phone: 'more',
+    phone: 'bar',
   },
 });
