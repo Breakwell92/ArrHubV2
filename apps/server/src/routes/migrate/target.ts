@@ -3,6 +3,7 @@ import type { LibraryTitleDetail, QualityProfile } from '@arrhub/contracts';
 import type { ImportTarget } from '@arrhub/migrate-arr';
 import type { FastifyRequest } from 'fastify';
 import type { FeatureContext } from '../../app/feature.js';
+import { signInHeaders } from '../../auth/cookie.js';
 import { configuredMediaRoots, readSettings } from '../settings/general.js';
 
 type Definitions = { id: string; name: string; links: readonly string[] }[];
@@ -37,7 +38,7 @@ export const createTarget = (
   request: FastifyRequest,
   definitions: Definitions,
 ): ImportTarget => {
-  const { authorization } = request.headers;
+  const headers = signInHeaders(request);
   const send = async <T>(
     method: 'POST' | 'PATCH' | 'PUT',
     url: string,
@@ -47,7 +48,7 @@ export const createTarget = (
       method,
       url,
       payload,
-      headers: authorization === undefined ? {} : { authorization },
+      headers,
     });
     if (response.statusCode >= 400) {
       throw new Error(problemMessage(response.body, response.statusCode));

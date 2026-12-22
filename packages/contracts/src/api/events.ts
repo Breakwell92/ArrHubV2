@@ -9,11 +9,13 @@ import {
   ReleaseIdSchema,
   ShortlistIdSchema,
   TitleIdSchema,
+  TitleRequestIdSchema,
 } from '../domain/index.js';
 import { AttentionEntrySchema } from './attention.js';
 import { CopyIdSchema, CopyStatusSchema } from './files.js';
 import { QueueItemSchema } from './queue.js';
 import { defineRoute } from './route.js';
+import { RequestStatusSchema } from './requests.js';
 import { GrabSummarySchema } from './search.js';
 import { DiskSpaceSchema } from './settings.js';
 
@@ -53,6 +55,12 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('disk_space'), disks: z.array(DiskSpaceSchema) }),
   // An interactive search has more to get.
   z.strictObject({ type: z.literal('search_progress'), searchId: ShortlistIdSchema }),
+  // Someone asked for a title, or got their answer. Get the list for the rest.
+  z.strictObject({
+    type: z.literal('request_changed'),
+    requestId: TitleRequestIdSchema,
+    status: RequestStatusSchema,
+  }),
   // A smaller copy moved on, finished, failed or was cancelled. Get the copy for its link.
   z.strictObject({
     type: z.literal('copy_progress'),
@@ -82,6 +90,7 @@ export const eventRoutes = {
     path: '/api/events',
     summary: 'Server-sent events. Resumes after the Last-Event-ID header',
     auth: 'device',
+    access: 'member',
     responses: { 200: { contentType: 'text/event-stream', schema: ServerEventSchema } },
   }),
 };

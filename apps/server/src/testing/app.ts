@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Member } from '@arrhub/contracts';
 import { openMemoryDatabase } from '@arrhub/db';
 import { createApp } from '../app/app.js';
 import type { AppOptions } from '../app/app.js';
@@ -27,6 +28,7 @@ export const createTestApp = async ({ config, features }: TestAppOptions = {}) =
       dataDir: nowhere,
       host: '127.0.0.1',
       port: 0,
+      familyHost: '127.0.0.1',
       mediaRoots: [],
       webDir: nowhere,
       logLevel: 'debug',
@@ -41,16 +43,20 @@ export const createTestApp = async ({ config, features }: TestAppOptions = {}) =
   };
   const app = await createApp(options);
 
-  /** Pairs a device, and returns what it would send. */
-  const pairDevice = (expiresAt?: string) => {
+  /** Signs a person's device in, an admin's unless told, and returns what it would send. */
+  const pairDevice = (
+    expiresAt?: string,
+    member: Pick<Member, 'role' | 'canDownload'> = { role: 'admin', canDownload: true },
+  ) => {
     const token = randomUUID();
-    const device = database.devices.create({ name: 'Phone' });
+    const { id: memberId } = database.members.create({ name: randomUUID(), ...member });
+    const device = database.devices.create({ memberId, name: 'Phone' });
     const stored = database.devices.createToken({
       deviceId: device.id,
       tokenHash: hashToken(token),
       expiresAt,
     });
-    return { device, token, stored, headers: { authorization: `Bearer ${token}` } };
+    return { memberId, device, token, stored, headers: { authorization: `Bearer ${token}` } };
   };
   /** `lines` holds the log as it is written. */
   return { app, database, lines, pairDevice };

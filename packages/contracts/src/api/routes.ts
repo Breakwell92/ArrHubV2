@@ -16,22 +16,25 @@ import { migrateRoutes } from './migrate.js';
 import { feedbackRoutes } from './feedback.js';
 import { musicRoutes } from './music.js';
 import { plexRoutes } from './plex.js';
-import { deviceRoutes, pairingRoutes } from './pairing.js';
+import { deviceRoutes, memberRoutes, sessionRoutes } from './members.js';
 import { pushRoutes } from './push.js';
 import { qualityRoutes } from './quality.js';
 import { blocklistRoutes, historyRoutes, queueRoutes } from './queue.js';
+import { titleRequestRoutes } from './requests.js';
 import { searchRoutes } from './search.js';
 import { subtitleRoutes } from './subtitles.js';
 import { downloadClientRoutes, settingsRoutes, systemRoutes } from './settings.js';
 
 /** Every route of the API, by feature. */
 export const routes = {
-  pairing: pairingRoutes,
+  session: sessionRoutes,
+  members: memberRoutes,
   devices: deviceRoutes,
   library: libraryRoutes,
   games: gameRoutes,
   calendar: calendarRoutes,
   metadata: metadataRoutes,
+  requests: titleRequestRoutes,
   discovery: discoveryRoutes,
   search: searchRoutes,
   queue: queueRoutes,

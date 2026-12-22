@@ -108,6 +108,8 @@ for (const file of [
   'install.sh',
   'update.sh',
   'qbittorrent.sh',
+  'family.sh',
+  'family.md',
   'README.md',
 ]) {
   cpSync(join(here, file), join(out, file));

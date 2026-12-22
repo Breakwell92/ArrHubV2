@@ -7,8 +7,9 @@ import { NonEmptyStringSchema } from '../domain/index.js';
  */
 export const problemTypes = {
   validationFailed: 'urn:arrhub:problem:validation-failed',
-  pairingCodeInvalid: 'urn:arrhub:problem:pairing-code-invalid',
-  pairingCodeExpired: 'urn:arrhub:problem:pairing-code-expired',
+  inviteInvalid: 'urn:arrhub:problem:invite-invalid',
+  tooManyAttempts: 'urn:arrhub:problem:too-many-attempts',
+  nameTaken: 'urn:arrhub:problem:name-taken',
   alreadyInLibrary: 'urn:arrhub:problem:already-in-library',
   vpnCheckFailed: 'urn:arrhub:problem:vpn-check-failed',
   alreadyResolved: 'urn:arrhub:problem:already-resolved',

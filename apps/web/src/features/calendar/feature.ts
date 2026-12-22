@@ -6,9 +6,16 @@ export default defineFeature({
     {
       path: '/calendar',
       name: 'calendar',
-      meta: { title: 'Calendar' },
+      meta: { title: 'Calendar', access: 'member' },
       component: () => import('./CalendarScreen.vue'),
     },
   ],
-  nav: { label: 'Calendar', icon: CalendarDaysIcon, to: '/calendar', order: 50, phone: 'more' },
+  nav: {
+    label: 'Calendar',
+    icon: CalendarDaysIcon,
+    to: '/calendar',
+    access: 'member',
+    order: 50,
+    phone: 'more',
+  },
 });

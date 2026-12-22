@@ -50,6 +50,9 @@ export const secretSettings: readonly { setting: string; field: string; label: s
 /** Columns whose names look secret but aren't: hashes, and keys that are names. */
 export const notSecret: readonly string[] = [
   'device_tokens.token_hash',
+  'invites.secret_hash',
+  'members.password_hash',
+  'members.name_key',
   'settings.key',
   'cache.key',
   'reputation.key',

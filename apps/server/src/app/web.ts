@@ -43,7 +43,7 @@ export const serveWeb = async (app: FastifyInstance, webDir: string): Promise<vo
     method: ['GET', 'HEAD'],
     url: '/*',
     // The page has to load before a device can pair.
-    config: { auth: 'none' },
+    config: { auth: 'none', access: 'anyone' },
     handler: (request, reply) => {
       const path = request.params['*'];
       if (path === '' || /^api(\/|$)/i.test(path) || !existsSync(index)) {

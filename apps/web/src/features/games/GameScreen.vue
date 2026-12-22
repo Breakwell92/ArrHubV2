@@ -40,6 +40,7 @@ import { useResource } from '@/stores/_base/resource';
 import { useGamesStore } from './games-store';
 import PlatformBadge from './PlatformBadge.vue';
 import { allPlatforms, platformName, platformStatusLabels, withPlatform } from './platforms';
+import { isAdmin } from '@/stores/session';
 
 /** One game: the platforms it is wanted on, each searched for on its own, and its files. */
 const props = defineProps<{ titleId: string }>();
@@ -148,7 +149,7 @@ const onRemoved = () => {
           Games
         </RouterLink>
       </Button>
-      <TitleMoreMenu v-if="detail" @remove="removing = true" />
+      <TitleMoreMenu v-if="isAdmin && detail" @remove="removing = true" />
     </div>
 
     <div v-if="title.state.value === 'loading'" class="flex gap-4" aria-busy="true">
@@ -214,7 +215,7 @@ const onRemoved = () => {
         </div>
       </section>
 
-      <div :class="wide ? 'flex flex-wrap gap-2' : 'grid grid-cols-2 gap-2'">
+      <div v-if="isAdmin" :class="wide ? 'flex flex-wrap gap-2' : 'grid grid-cols-2 gap-2'">
         <Button as-child :size="wide ? 'default' : 'lg'">
           <RouterLink :to="`/games/${detail.id}/search`">
             <SearchIcon data-icon="inline-start" />
@@ -251,7 +252,7 @@ const onRemoved = () => {
 
       <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div class="flex min-w-0 flex-col gap-5">
-          <Card size="sm">
+          <Card v-if="isAdmin" size="sm">
             <CardHeader>
               <CardTitle as="h2">Platforms</CardTitle>
               <CardDescription>Each is searched for and downloaded on its own.</CardDescription>
@@ -368,7 +369,7 @@ const onRemoved = () => {
           </Card>
         </div>
 
-        <Card size="sm">
+        <Card v-if="isAdmin" size="sm">
           <CardHeader>
             <CardTitle as="h2">Settings</CardTitle>
           </CardHeader>

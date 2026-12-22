@@ -5,13 +5,20 @@ import type {
   DownloadItemId,
   ImportResult,
   PushMessage,
+  TitleRequestId,
 } from '@arrhub/contracts';
 import type { StoredPushSubscription } from '@arrhub/db';
 import type { FastifyRequest } from 'fastify';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
-import { attentionAlerts, finishedAlerts, isWorthAlert } from './messages.js';
+import {
+  attentionAlerts,
+  finishedAlerts,
+  finishedAlertsForAskers,
+  isWorthAlert,
+  requestAlerts,
+} from './messages.js';
 import type { Alert } from './messages.js';
 import { pushKeysOf, sendPush } from './sender.js';
 import type { SendResult } from './sender.js';
@@ -101,25 +108,39 @@ export const createPushFeature = ({
     let imported: ImportResult[] = [];
     let failed: ImportResult[] = [];
     let items = new Map<AttentionItemId, AttentionEntry>();
+    let requests = new Set<TitleRequestId>();
     // A failed import is tried again every hour, and fails again. Once is enough.
     const toldFailed = new Set<DownloadItemId>();
     let timer: NodeJS.Timeout | undefined;
     let running: Promise<void> = Promise.resolve();
 
     const tell = async (alerts: readonly Alert[]) => {
-      for (const { kind, message } of alerts) {
-        await Promise.all(pushSubscriptions.listFor(kind).map((one) => send(one, message)));
+      for (const { kind, to, message } of alerts) {
+        // A member hears only what is for them. Everything else is for admins.
+        const theirs = pushSubscriptions
+          .listFor(kind)
+          .filter(({ member }) =>
+            to === undefined ? (member?.role ?? 'admin') === 'admin' : member?.id === to,
+          )
+          // An admin who also asked hears it once, as an admin.
+          .filter(
+            ({ member }) => !(to && kind === 'download_finished' && member?.role === 'admin'),
+          );
+        await Promise.all(theirs.map((one) => send(one, message)));
       }
     };
     const flush = () => {
       timer = undefined;
-      const now = { imported, failed, items: [...items.values()] };
+      const now = { imported, failed, items: [...items.values()], requests: [...requests] };
       imported = [];
       failed = [];
       items = new Map();
+      requests = new Set();
       const open = now.items.filter(({ id }) => database.attention.get(id)?.resolved === false);
       const alerts = [
         ...finishedAlerts(database, now.imported),
+        ...finishedAlertsForAskers(database, now.imported),
+        ...requestAlerts(now.requests.flatMap((id) => database.titleRequests.get(id) ?? [])),
         ...attentionAlerts(database, open, now.failed),
       ];
       running = running
@@ -149,6 +170,9 @@ export const createPushFeature = ({
           toldFailed.add(result.downloadItemId);
           failed.push(result);
         } else return;
+        soon();
+      } else if (event.type === 'request_changed') {
+        requests.add(event.requestId);
         soon();
       } else if (event.type === 'attention_added') {
         const { item } = event;

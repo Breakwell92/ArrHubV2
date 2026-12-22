@@ -28,6 +28,7 @@ import AlbumCard from './AlbumCard.vue';
 import ArtistAvatar from './ArtistAvatar.vue';
 import { countOf } from './format';
 import { useAlbumsStore, useArtistsStore } from './music-store';
+import { isAdmin } from '@/stores/session';
 
 /** The music library, by artist or by album. Which is in the address, so going back keeps it. */
 const route = useRoute();
@@ -77,7 +78,7 @@ const chipClass =
 <template>
   <ScreenPage title="Music" class="max-md:pb-24">
     <template #actions>
-      <Button as-child class="max-md:hidden">
+      <Button v-if="isAdmin" as-child class="max-md:hidden">
         <RouterLink to="/music/add">
           <PlusIcon data-icon="inline-start" />
           Add music
@@ -158,9 +159,11 @@ const chipClass =
       <EmptyHeader>
         <EmptyMedia variant="icon"><MusicIcon /></EmptyMedia>
         <EmptyTitle>No {{ noun }}s yet</EmptyTitle>
-        <EmptyDescription>Add an artist or an album from MusicBrainz to start.</EmptyDescription>
+        <EmptyDescription v-if="isAdmin"
+          >Add an artist or an album from MusicBrainz to start.</EmptyDescription
+        >
       </EmptyHeader>
-      <EmptyContent>
+      <EmptyContent v-if="isAdmin">
         <Button as-child>
           <RouterLink to="/music/add"><PlusIcon data-icon="inline-start" />Add music</RouterLink>
         </Button>
@@ -207,6 +210,7 @@ const chipClass =
     </ul>
 
     <RouterLink
+      v-if="isAdmin"
       to="/music/add"
       aria-label="Add music"
       class="fixed right-[calc(env(safe-area-inset-right)+1rem)] bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+1rem)] z-30 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:hidden"

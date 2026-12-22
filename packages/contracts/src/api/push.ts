@@ -5,10 +5,11 @@ import { defineRoute } from './route.js';
 
 /**
  * What a phone or browser can be told about:
- * - `download_finished`: a download is in the library.
- * - `needs_attention`: Needs attention has a new item, or a download could not be imported.
+ * - `download_finished`: a download is in the library. A member hears of those they asked for.
+ * - `request`: someone asked for a title, or a member's own request got its answer.
+ * - `needs_attention`: Needs attention has a new item, or a download could not be imported. For admins only.
  */
-export const PushAlertSchema = z.enum(['download_finished', 'needs_attention']);
+export const PushAlertSchema = z.enum(['download_finished', 'request', 'needs_attention']);
 export type PushAlert = z.infer<typeof PushAlertSchema>;
 
 export const pushAlerts = PushAlertSchema.options;
@@ -86,6 +87,7 @@ export const pushRoutes = {
     path: '/api/push',
     summary: "Get the server's key, which a browser needs to subscribe to notifications",
     auth: 'device',
+    access: 'member',
     responses: { 200: PushConfigSchema },
   }),
   save: defineRoute({
@@ -93,6 +95,7 @@ export const pushRoutes = {
     path: '/api/push/subscription',
     summary: "Turn on this browser's notifications, or change which it gets",
     auth: 'device',
+    access: 'member',
     body: SavePushSubscriptionSchema,
     responses: { 200: PushChoiceSchema },
   }),
@@ -101,6 +104,7 @@ export const pushRoutes = {
     path: '/api/push/subscription/remove',
     summary: "Turn off this browser's notifications",
     auth: 'device',
+    access: 'member',
     body: EndpointBodySchema,
     responses: { 204: null },
   }),
@@ -109,6 +113,7 @@ export const pushRoutes = {
     path: '/api/push/subscription/test',
     summary: 'Send this browser a test notification',
     auth: 'device',
+    access: 'member',
     body: EndpointBodySchema,
     responses: { 200: CheckResultSchema },
     errors: [404],

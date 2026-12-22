@@ -114,6 +114,7 @@ const start = async ({ batchMs = 0, status = 201 } = {}) => {
     addTitle,
     importDone,
     attention,
+    events,
     settle,
     messagesTo,
     requests,
@@ -125,7 +126,7 @@ describe('subscriptions', () => {
   it('turns on every alert at first, then keeps what was chosen', async () => {
     const { send } = await start();
     const { subscription } = createBrowser('phone');
-    const all = { alerts: ['download_finished', 'needs_attention'] };
+    const all = { alerts: ['download_finished', 'request', 'needs_attention'] };
     expect((await send('PUT', '/subscription', subscription)).body).toEqual(all);
     const chosen = { alerts: ['needs_attention'] };
     expect((await send('PUT', '/subscription', { ...subscription, ...chosen })).body).toEqual(
@@ -172,6 +173,46 @@ describe('subscriptions', () => {
     expect(keys.publicKey).not.toBe('old');
     expect(pushKeysOf(database)).toEqual(keys);
     expect(database.pushSubscriptions.get(subscription.endpoint)).toBeUndefined();
+  });
+});
+
+describe('who hears what', () => {
+  it('tells a member only about what they asked for', async () => {
+    const test = await start();
+    const { send, pairDevice, database, addTitle, importDone, settle, messagesTo } = test;
+    const [sam, alex, admin] = ['sam', 'alex', 'admin'].map(createBrowser) as [
+      ReturnType<typeof createBrowser>,
+      ReturnType<typeof createBrowser>,
+      ReturnType<typeof createBrowser>,
+    ];
+    const member = { role: 'member', canDownload: true } as const;
+    const samsPhone = pairDevice(undefined, member);
+    await send('PUT', '/subscription', sam.subscription, samsPhone.headers);
+    await send('PUT', '/subscription', alex.subscription, pairDevice(undefined, member).headers);
+    await send('PUT', '/subscription', admin.subscription, pairDevice().headers);
+
+    const title = addTitle('Alien');
+    const request = database.titleRequests.create(samsPhone.memberId, title);
+    if (!request) throw new Error('no request');
+    const change = (status: 'waiting' | 'approved') => {
+      test.events.publish({ type: 'request_changed', requestId: request.id, status });
+    };
+    change('waiting');
+    await settle();
+    database.titleRequests.decide(request.id, 'approved', title.id);
+    change('approved');
+    await settle();
+    importDone(title);
+    importDone(addTitle('Heat'));
+    test.attention.raise({ kind: 'disk_space_low', message: 'Disk is full', offers: [] });
+    await settle();
+
+    expect(messagesTo(sam).map(({ title: name, body }) => `${name}: ${body}`)).toEqual([
+      "Alien: Your request was approved. You'll hear when it is ready.",
+      'Alien: Ready to watch',
+    ]);
+    expect(messagesTo(alex)).toEqual([]);
+    expect(messagesTo(admin)).toHaveLength(4);
   });
 });
 

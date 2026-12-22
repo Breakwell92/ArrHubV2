@@ -87,6 +87,7 @@ export const subtitleRoutes = {
     path: '/api/subtitles/titles/:titleId',
     summary: "List the subtitles of a title's files, and the last search for each",
     auth: 'device',
+    access: 'member',
     params: z.strictObject({ titleId: TitleIdSchema }),
     responses: { 200: TitleSubtitlesSchema },
     errors: [404],
@@ -96,6 +97,7 @@ export const subtitleRoutes = {
     path: '/api/subtitles/files/:fileId',
     summary: "List a file's subtitles, and the last search for it",
     auth: 'device',
+    access: 'member',
     params: fileParams,
     responses: { 200: FileSubtitlesSchema },
     errors: [404],
@@ -115,6 +117,7 @@ export const subtitleRoutes = {
     path: '/api/subtitles/files/:fileId/sidecars/:fileName',
     summary: 'Get a subtitle beside a file as WebVTT, for the player',
     auth: 'device',
+    access: 'member',
     params: fileParams.extend({ fileName: NonEmptyStringSchema }),
     responses: { 200: SubtitleTextSchema },
     // 422 for a format the player can't show, such as ASS.

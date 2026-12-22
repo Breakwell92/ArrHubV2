@@ -1,7 +1,7 @@
 import { ApiError } from '@arrhub/contracts/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { getDeviceToken, setDeviceToken } from './device-token';
-import { api, onSignedOut } from './index';
+import { api, onSignedOut, signedIn } from './index';
 
 const signedOut = vi.fn();
 const refuse = () =>
@@ -29,10 +29,11 @@ it('asks a device without a token to sign in', async () => {
   expect(signedOut).toHaveBeenCalledOnce();
 });
 
-it('ignores a late refusal of an earlier token', async () => {
+it('ignores a late refusal of a request from before signing in', async () => {
   setDeviceToken('old');
   vi.stubGlobal('fetch', () => {
     setDeviceToken('new');
+    signedIn();
     return Promise.resolve(refuse());
   });
   await expect(api.system.status()).rejects.toMatchObject({ status: 401 });

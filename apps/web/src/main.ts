@@ -13,6 +13,7 @@ import { startUpdates } from './app/updates';
 import { startConnection } from './features/connection/connection';
 import { refreshPush } from './features/settings/notifications/push';
 import { createAppRouter } from './router';
+import { clearSession } from './stores/session';
 import { startTheme } from './theme/theme';
 
 // `pnpm --filter web dev:mock`. Vite drops this from every other build.
@@ -26,8 +27,14 @@ startTheme();
 const router = createAppRouter(createWebHistory());
 
 onSignedOut(() => {
-  const { name, fullPath } = router.currentRoute.value;
-  if (name !== 'sign-in') void router.push({ name: 'sign-in', query: { next: fullPath } });
+  clearSession();
+  // The first requests can fail before the first screen is known.
+  void router.isReady().then(() => {
+    const { name, fullPath } = router.currentRoute.value;
+    // Someone with an invite isn't signed in yet.
+    if (name === 'sign-in' || name === 'join') return;
+    return router.push({ name: 'sign-in', query: { next: fullPath } });
+  });
 });
 
 startUpdates(router);

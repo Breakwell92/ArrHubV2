@@ -14,6 +14,7 @@ import ToggleSwitch from './ToggleSwitch.vue';
 import { episodeCode, formatDate, today } from './format';
 import { screenLinks } from './links';
 import ScreenLinkButton from './ScreenLinkButton.vue';
+import { canDownload, isAdmin } from '@/stores/session';
 
 /** Seasons, each opening to its episodes, with monitoring and links to search and play. */
 const props = defineProps<{ title: LibraryTitleDetail; busy: boolean }>();
@@ -102,7 +103,7 @@ const openByDefault = computed(() =>
           <span class="shrink-0 text-xs text-muted-foreground">{{ summary }}</span>
         </CollapsibleTrigger>
         <ScreenLinkButton
-          v-if="held > 0"
+          v-if="held > 0 && canDownload"
           :to="screenLinks.downloadSeason(season.id, `${title.title} ${seasonName(season)}`)"
           :label="`Download ${seasonName(season)}`"
           :icon="DownloadIcon"
@@ -110,13 +111,14 @@ const openByDefault = computed(() =>
           icon-only
         />
         <ScreenLinkButton
+          v-if="isAdmin"
           :to="screenLinks.search({ titleId: title.id, seasonId: season.id })"
           :label="`Search ${seasonName(season)}`"
           :icon="SearchIcon"
           variant="ghost"
           icon-only
         />
-        <div class="flex size-11 items-center justify-center">
+        <div v-if="isAdmin" class="flex size-11 items-center justify-center">
           <ToggleSwitch
             :model-value="season.monitored"
             :disabled="busy"
@@ -157,7 +159,7 @@ const openByDefault = computed(() =>
               icon-only
             />
             <ScreenLinkButton
-              v-if="fileId"
+              v-if="fileId && canDownload"
               :to="screenLinks.download(fileId)"
               :label="`Download ${episodeCode(episode)}`"
               :icon="DownloadIcon"
@@ -165,13 +167,14 @@ const openByDefault = computed(() =>
               icon-only
             />
             <ScreenLinkButton
+              v-if="isAdmin"
               :to="screenLinks.search({ titleId: title.id, episodeId: episode.id })"
               :label="`Search ${episodeCode(episode)}`"
               :icon="SearchIcon"
               variant="ghost"
               icon-only
             />
-            <div class="flex size-11 shrink-0 items-center justify-center">
+            <div v-if="isAdmin" class="flex size-11 shrink-0 items-center justify-center">
               <ToggleSwitch
                 :model-value="episode.monitored"
                 :disabled="busy"

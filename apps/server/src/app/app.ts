@@ -5,6 +5,7 @@ import type { Database } from '@arrhub/db';
 import { fastify, LogController } from 'fastify';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Authenticator } from '../auth/auth.js';
+import { entranceHeaders, isFromFamilyEntrance } from '../auth/entrance.js';
 import type { Config } from '../config/config.js';
 import { EventBus } from '../events/event-bus.js';
 import { JobScheduler } from '../jobs/jobs.js';
@@ -64,20 +65,19 @@ export const createApp = async ({
   });
   app.setErrorHandler(answerError);
 
-  const auth = new Authenticator(config.adminToken, database.devices);
-  // Without an admin token, the server is open to whoever can reach it, like an app at home or on
-  // Tailscale. Setting one turns sign-in back on. `signed` routes check their links either way.
-  const open = config.adminToken === undefined;
+  const auth = new Authenticator(config.adminToken, database);
   const events = new EventBus(log);
   const jobs = new JobScheduler(database.settings, log);
   const registry = new Registry();
 
   app.decorateRequest('caller', undefined);
-  app.addHook('onRequest', async (request) => {
+  app.addHook('onRequest', async (request, reply) => {
+    if (isFromFamilyEntrance(request)) reply.headers(entranceHeaders);
     // A path without a route has nothing to protect. A route that doesn't say is closed.
-    const needs = request.is404 ? 'none' : (request.routeOptions.config.auth ?? 'device');
-    request.caller =
-      open && needs === 'device' ? { kind: 'admin' } : await auth.check(request, needs);
+    const { auth: needs = 'device', access } = request.is404
+      ? ({ auth: 'none', access: 'anyone' } as const)
+      : request.routeOptions.config;
+    request.caller = await auth.check(request, needs, access);
   });
   // Not for a test that only sends requests, so nothing runs behind its back.
   app.addHook('onListen', () => {
@@ -110,12 +110,12 @@ export const createApp = async ({
 
   // Not a 404, which a client could take for a title or file that doesn't exist.
   const contract = Object.values(routes).flatMap((group) => Object.values<Route>(group));
-  for (const { method, path, auth: needs } of contract) {
+  for (const { method, path, auth: needs, access } of contract) {
     if (app.hasRoute({ method, url: path })) continue;
     app.route({
       method,
       url: path,
-      config: { auth: needs },
+      config: { auth: needs, access },
       handler: () => fail(501, 'This is not built yet'),
     });
   }

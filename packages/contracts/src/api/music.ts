@@ -82,6 +82,7 @@ export const musicRoutes = {
     path: '/api/music/artists',
     summary: 'List the artists in the library, by sort name',
     auth: 'device',
+    access: 'member',
     responses: { 200: z.strictObject({ items: z.array(MusicArtistEntrySchema) }) },
   }),
   lookupArtists: defineRoute({
@@ -107,6 +108,7 @@ export const musicRoutes = {
     path: '/api/music/artists/:artistId',
     summary: 'Get an artist with their albums in the library',
     auth: 'device',
+    access: 'member',
     params: artistParams,
     responses: { 200: MusicArtistDetailSchema },
     errors: [404],
@@ -144,6 +146,7 @@ export const musicRoutes = {
     path: '/api/music/albums/:titleId',
     summary: "Get an album's artist, edition, and each track's disc, number and length",
     auth: 'device',
+    access: 'member',
     params: z.strictObject({ titleId: TitleIdSchema }),
     responses: { 200: MusicAlbumDetailSchema },
     errors: [404],

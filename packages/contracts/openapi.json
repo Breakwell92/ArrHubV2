@@ -3,29 +3,32 @@
   "info": {
     "title": "ArrHub",
     "version": "2",
-    "description": "Every screen, the desktop app and the MCP server use this API.\n\n**Signing in.** Send `Authorization: Bearer <device token>`, from `POST /api/pairing/claims`. The token never goes in a URL, where logs and browser history would keep it. A `<video>` tag and a download link can't send a header, so ask for links with `POST /api/files/{fileId}/links`. Each link carries a signature for one file and one device that soon expires.\n\n**Events.** `GET /api/events` is a server-sent event stream. Read it with `fetch`, because the browser's `EventSource` can't send the Authorization header. Each event is JSON with a `type`. The server first sends its current event id, then events with ids of their own, and a comment at least every 15 seconds. Reconnect with the last id in `Last-Event-ID` to get what was missed. If the server can't replay it, it sends a `resync` event: fetch again whatever is on screen. Ids have no other meaning.\n\n**Lists.** Every list takes `page` (from 1), `pageSize` (up to 200) and `sort` (a field, or `-field` for descending), and returns `items` and the `total` over all pages. Other parameters filter. Repeat one to match any of its values.\n\n**Changes.** A `PATCH` body works like JSON Merge Patch (RFC 7396): left out means unchanged, null clears, objects merge, and arrays are replaced.\n\n**Secrets.** Passwords and keys are only ever sent to the server. Responses say whether one is stored with a `has...` flag. Leave a secret out to keep it, or send null to clear it. A stored secret only goes to the address it was saved for: saving or testing a different host, port or scheme without sending the secret again is a 400.\n\n**Errors.** Every error is a problem details object (RFC 9457). `type` is `about:blank` when the status says it all."
+    "description": "Every screen, the desktop app and the MCP server use this API.\n\n**Signing in.** `POST /api/session` and `POST /api/invites/accept` set a cookie that scripts can't read, and every later request carries it. A program can send `Authorization: Bearer <admin token>` instead. Neither goes in a URL, where logs and browser history would keep it. A `<video>` tag and a download link can't send a header, or may be opened in another app, so ask for links with `POST /api/files/{fileId}/links`. Each link carries a signature for one file and one device that soon expires.\n\n**Events.** `GET /api/events` is a server-sent event stream. Read it with `fetch`, because the browser's `EventSource` can't send the Authorization header. Each event is JSON with a `type`. The server first sends its current event id, then events with ids of their own, and a comment at least every 15 seconds. Reconnect with the last id in `Last-Event-ID` to get what was missed. If the server can't replay it, it sends a `resync` event: fetch again whatever is on screen. Ids have no other meaning.\n\n**Lists.** Every list takes `page` (from 1), `pageSize` (up to 200) and `sort` (a field, or `-field` for descending), and returns `items` and the `total` over all pages. Other parameters filter. Repeat one to match any of its values.\n\n**Changes.** A `PATCH` body works like JSON Merge Patch (RFC 7396): left out means unchanged, null clears, objects merge, and arrays are replaced.\n\n**Secrets.** Passwords and keys are only ever sent to the server. Responses say whether one is stored with a `has...` flag. Leave a secret out to keep it, or send null to clear it. A stored secret only goes to the address it was saved for: saving or testing a different host, port or scheme without sending the secret again is a 400.\n\n**Errors.** Every error is a problem details object (RFC 9457). `type` is `about:blank` when the status says it all."
   },
   "paths": {
-    "/api/pairing/offers": {
-      "post": {
-        "operationId": "pairing.createOffer",
+    "/api/session": {
+      "get": {
+        "operationId": "session.get",
         "tags": [
-          "pairing"
+          "session"
         ],
-        "summary": "Create a QR code and 6-character code that pair one device within 5 minutes",
+        "summary": "Get who is signed in, and what they may do",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
         "responses": {
-          "201": {
-            "description": "Created",
+          "200": {
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PairingOffer"
+                  "$ref": "#/components/schemas/Session"
                 }
               }
             }
@@ -51,15 +54,13 @@
             }
           }
         }
-      }
-    },
-    "/api/pairing/claims": {
+      },
       "post": {
-        "operationId": "pairing.claim",
+        "operationId": "session.signIn",
         "tags": [
-          "pairing"
+          "session"
         ],
-        "summary": "Exchange a pairing code or QR secret for a device token",
+        "summary": "Sign in with a name and password",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -67,7 +68,37 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PairingClaim"
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "$ref": "#/components/schemas/MemberName"
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "device": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "$ref": "#/components/schemas/NonEmptyString"
+                      },
+                      "platform": {
+                        "$ref": "#/components/schemas/NonEmptyString"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name",
+                  "password",
+                  "device"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -78,7 +109,127 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PairedDevice"
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "session.signOut",
+        "tags": [
+          "session"
+        ],
+        "summary": "Sign this device out",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invites/read": {
+      "post": {
+        "operationId": "session.readInvite",
+        "tags": [
+          "session"
+        ],
+        "summary": "Get who an invite is for, without using it",
+        "security": [],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "secret": {
+                    "maxLength": 200,
+                    "$ref": "#/components/schemas/NonEmptyString"
+                  }
+                },
+                "required": [
+                  "secret"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "$ref": "#/components/schemas/MemberName"
+                    },
+                    "expiresAt": {
+                      "$ref": "#/components/schemas/IsoDateTime"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -95,16 +246,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Gone",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -136,16 +277,608 @@
         }
       }
     },
+    "/api/invites/accept": {
+      "post": {
+        "operationId": "session.acceptInvite",
+        "tags": [
+          "session"
+        ],
+        "summary": "Use an invite: choose a password, and sign in",
+        "security": [],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "secret": {
+                    "maxLength": 200,
+                    "$ref": "#/components/schemas/NonEmptyString"
+                  },
+                  "password": {
+                    "$ref": "#/components/schemas/Password"
+                  },
+                  "device": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "$ref": "#/components/schemas/NonEmptyString"
+                      },
+                      "platform": {
+                        "$ref": "#/components/schemas/NonEmptyString"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "secret",
+                  "password",
+                  "device"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/members": {
+      "get": {
+        "operationId": "members.list",
+        "tags": [
+          "members"
+        ],
+        "summary": "List the people who may sign in",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Member"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "members.create",
+        "tags": [
+          "members"
+        ],
+        "summary": "Add a person. They can sign in once they have used an invite",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "$ref": "#/components/schemas/MemberRole"
+                  },
+                  "canDownload": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "$ref": "#/components/schemas/MemberName"
+                  }
+                },
+                "required": [
+                  "role",
+                  "canDownload",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/members/{memberId}": {
+      "patch": {
+        "operationId": "members.update",
+        "tags": [
+          "members"
+        ],
+        "summary": "Change a person's name or what they may do, from their next request on",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MemberId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "$ref": "#/components/schemas/MemberRole"
+                  },
+                  "canDownload": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "$ref": "#/components/schemas/MemberName"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "members.remove",
+        "tags": [
+          "members"
+        ],
+        "summary": "Remove a person, their devices and their invites",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MemberId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/members/{memberId}/invites": {
+      "post": {
+        "operationId": "members.invite",
+        "tags": [
+          "members"
+        ],
+        "summary": "Make an invite that works once. Any earlier one stops working",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MemberId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lifetime": {
+                    "$ref": "#/components/schemas/InviteLifetime"
+                  }
+                },
+                "required": [
+                  "lifetime"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/devices": {
       "get": {
         "operationId": "devices.list",
         "tags": [
           "devices"
         ],
-        "summary": "List paired devices, including revoked ones",
+        "summary": "List signed-in devices, including revoked ones",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -235,6 +968,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -254,10 +997,13 @@
         "tags": [
           "devices"
         ],
-        "summary": "Revoke a device's token",
+        "summary": "Sign a device out",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -286,6 +1032,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -326,7 +1082,10 @@
         "summary": "List the library across media types",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -484,7 +1243,10 @@
         "summary": "Add a title",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -521,6 +1283,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -571,7 +1343,10 @@
         "summary": "Get a title with its seasons, episodes and files",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -645,7 +1420,10 @@
         "summary": "Change a title's monitoring, quality profile, own folder or whether to wait for a match",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -699,6 +1477,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -729,7 +1517,10 @@
         "summary": "Remove a title, and its files when deleteFiles is true",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -773,6 +1564,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -805,7 +1606,10 @@
         "summary": "Monitor a season and all its episodes, or stop",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -876,6 +1680,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -908,7 +1722,10 @@
         "summary": "Monitor an episode, or stop",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -979,6 +1796,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -1011,7 +1838,10 @@
         "summary": "Set the platforms a game is wanted on",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -1065,6 +1895,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -1097,7 +1937,10 @@
         "summary": "List the game platforms, and each indexer's game categories with their platforms",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -1114,6 +1957,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1144,7 +1997,10 @@
         "summary": "Change which platforms an indexer's game categories hold",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -1198,6 +2054,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -1230,7 +2096,10 @@
         "summary": "List episodes and film releases between two dates, both included",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -1364,7 +2233,10 @@
         "summary": "Look up titles to add, best match first",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -1459,7 +2331,10 @@
         "summary": "Rows of titles to browse",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -1534,7 +2409,10 @@
         "summary": "A title with its cast and titles like it. For people only, never a model",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -1662,7 +2540,10 @@
         "summary": "A person with their titles. For people only, never a model",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -1827,6 +2708,509 @@
         }
       }
     },
+    "/api/requests": {
+      "get": {
+        "operationId": "requests.list",
+        "tags": [
+          "requests"
+        ],
+        "summary": "List requested titles, newest first: everyone's for an admin, else your own",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TitleRequest"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "requests.create",
+        "tags": [
+          "requests"
+        ],
+        "summary": "Ask for a title. Asking again gives the request that is already waiting",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "$ref": "#/components/schemas/DiscoverProvider"
+                  },
+                  "mediaType": {
+                    "type": "string",
+                    "enum": [
+                      "film",
+                      "series",
+                      "anime"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{0,9}$"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "mediaType",
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{requestId}": {
+      "delete": {
+        "operationId": "requests.remove",
+        "tags": [
+          "requests"
+        ],
+        "summary": "Take back a request that is waiting, or clear one from the list",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TitleRequestId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{requestId}/approve": {
+      "post": {
+        "operationId": "requests.approve",
+        "tags": [
+          "requests"
+        ],
+        "summary": "Add the title to the library with the default settings, and search for it",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TitleRequestId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{requestId}/decline": {
+      "post": {
+        "operationId": "requests.decline",
+        "tags": [
+          "requests"
+        ],
+        "summary": "Say no to a request",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TitleRequestId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/discover/candidates": {
       "post": {
         "operationId": "discovery.findCandidates",
@@ -1836,7 +3220,10 @@
         "summary": "Look up films or series as candidate handles, with no TMDB data",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -1917,6 +3304,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -1949,7 +3346,10 @@
         "summary": "Show a candidate to the person. Never for a model",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -1993,6 +3393,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -2025,7 +3435,10 @@
         "summary": "Find or browse anime at AniList, by name, genres, tags, years and season",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -2192,6 +3605,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -2224,7 +3647,10 @@
         "summary": "Start an interactive search",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -2269,6 +3695,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -2301,7 +3737,10 @@
         "summary": "Get what an interactive search has found so far",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -2345,6 +3784,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -2377,7 +3826,10 @@
         "summary": "Search in the background and let V2 pick and grab",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -2407,6 +3859,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2447,7 +3909,10 @@
         "summary": "Grab a release from an interactive search",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -2497,6 +3962,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2557,7 +4032,10 @@
         "summary": "List downloads",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -2655,6 +4133,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -2677,7 +4165,10 @@
         "summary": "Remove a download and its data, and optionally blocklist it and search again",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -2728,6 +4219,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -2770,7 +4271,10 @@
         "summary": "Try a failed import again now",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -2806,6 +4310,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2866,7 +4380,10 @@
         "summary": "List what happened",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -2969,6 +4486,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -2991,7 +4518,10 @@
         "summary": "List releases that are never grabbed again",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3096,6 +4626,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -3118,7 +4658,10 @@
         "summary": "Allow a release again",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3147,6 +4690,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3187,7 +4740,10 @@
         "summary": "List items that need a choice",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3290,6 +4846,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -3312,7 +4878,10 @@
         "summary": "Take an action, which resolves the item",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3358,6 +4927,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3418,7 +4997,10 @@
         "summary": "List indexers with their health",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3506,6 +5088,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -3526,7 +5118,10 @@
         "summary": "Add an indexer",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -3571,6 +5166,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -3593,7 +5198,10 @@
         "summary": "List the bundled indexers",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3679,6 +5287,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -3701,7 +5319,10 @@
         "summary": "Change an indexer",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3755,6 +5376,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -3785,7 +5416,10 @@
         "summary": "Delete an indexer",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3814,6 +5448,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3854,7 +5498,10 @@
         "summary": "Test an indexer before adding it",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -3899,6 +5546,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -3921,7 +5578,10 @@
         "summary": "Test a saved indexer with these changes, without saving them",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -3975,6 +5635,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -4007,7 +5677,10 @@
         "summary": "Get the download client settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -4024,6 +5697,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4052,7 +5735,10 @@
         "summary": "Change the download client settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -4097,6 +5783,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -4119,7 +5815,10 @@
         "summary": "Test the connection and VPN with these changes, without saving them",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -4164,6 +5863,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -4186,7 +5895,10 @@
         "summary": "List every quality a profile can allow",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -4272,6 +5984,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -4294,7 +6016,10 @@
         "summary": "List quality profiles with their size limits",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -4380,6 +6105,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -4400,7 +6135,10 @@
         "summary": "Create a quality profile",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -4445,6 +6183,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -4467,7 +6215,10 @@
         "summary": "Change a quality profile or its size limits",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -4521,6 +6272,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -4551,7 +6312,10 @@
         "summary": "Delete a quality profile that no title uses",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -4580,6 +6344,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4630,7 +6404,10 @@
         "summary": "Get the default language preferences",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -4647,6 +6424,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4675,7 +6462,10 @@
         "summary": "Change the default language preferences",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -4732,6 +6522,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -4754,7 +6554,10 @@
         "summary": "Set a title's language preference, or null to follow the default",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -4817,6 +6620,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -4849,7 +6662,10 @@
         "summary": "Check a title's files against its language preference in the background",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -4878,6 +6694,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4918,7 +6744,10 @@
         "summary": "Check files already in the library against their language preference",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -4969,6 +6798,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -5001,7 +6840,10 @@
         "summary": "Ask the AI judge again about a release whose verdict waits on it",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -5037,6 +6879,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5087,7 +6939,10 @@
         "summary": "List how often release groups and indexers had the language they claimed",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -5193,6 +7048,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -5215,7 +7080,10 @@
         "summary": "Get the AI settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5232,6 +7100,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5260,7 +7138,10 @@
         "summary": "Change the AI settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5305,6 +7186,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -5327,7 +7218,10 @@
         "summary": "Test an AI endpoint with these changes, without saving them",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5388,6 +7282,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -5410,7 +7314,10 @@
         "summary": "Get the MCP server settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5427,6 +7334,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5455,7 +7372,10 @@
         "summary": "Change the MCP server settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5511,6 +7431,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -5533,7 +7463,10 @@
         "summary": "Replace the MCP token and show the new one once",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5567,6 +7500,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -5589,7 +7532,10 @@
         "summary": "Whether the AI chat can be used",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5606,6 +7552,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5636,7 +7592,10 @@
         "summary": "Sends a message and streams the model's answer as server-sent events",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -5673,6 +7632,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5723,7 +7692,10 @@
         "summary": "A conversation of this device",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -5767,6 +7739,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -5797,7 +7779,10 @@
         "summary": "Forgets a conversation, and stops its turn if one is running",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -5826,6 +7811,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5866,7 +7861,10 @@
         "summary": "Answers a request to confirm. No changes nothing",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -5913,6 +7911,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -5945,7 +7953,10 @@
         "summary": "Get a file's tracks, and whether a browser can play it",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -6021,7 +8032,10 @@
         "summary": "Create short-lived links that play or download a file",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -6097,7 +8111,10 @@
         "summary": "Create short-lived links for a season's files, in episode order",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -6369,7 +8386,10 @@
         "summary": "List a file's smaller copies, with estimated sizes for new ones",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -6463,7 +8483,10 @@
         "summary": "Queue a smaller copy for a phone, or find the one already made",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -6569,7 +8592,10 @@
         "summary": "Get a copy, with its progress, or its download link once ready",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -6651,7 +8677,10 @@
         "summary": "Cancel a copy, or remove a ready one from the cache. The original is untouched",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -6688,6 +8717,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6828,7 +8867,10 @@
         "summary": "Get how long copies are kept, and how much space they may take",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -6845,6 +8887,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6873,7 +8925,10 @@
         "summary": "Change how long copies are kept, or how much space they may take",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -6931,6 +8986,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -6953,7 +9018,10 @@
         "summary": "List the subtitles of a title's files, and the last search for each",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -7029,7 +9097,10 @@
         "summary": "List a file's subtitles, and the last search for it",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -7105,7 +9176,10 @@
         "summary": "Search OpenSubtitles for English subtitles now, and save the best beside the file",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -7141,6 +9215,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7201,7 +9285,10 @@
         "summary": "Get a subtitle beside a file as WebVTT, for the player",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -7295,7 +9382,10 @@
         "summary": "Get the general settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7312,6 +9402,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7340,7 +9440,10 @@
         "summary": "Change the general settings",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7377,6 +9480,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7450,7 +9563,10 @@
         "summary": "Get the state of the server and what it depends on",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7467,6 +9583,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7497,7 +9623,10 @@
         "summary": "Get indexer health and disk space at a glance",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7514,6 +9643,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7544,7 +9683,10 @@
         "summary": "List each indexer's success rate, response time, last error and backoff",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7581,6 +9723,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -7603,7 +9755,10 @@
         "summary": "Suggest what could go to free disk space. Nothing is removed",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7620,6 +9775,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7650,7 +9815,10 @@
         "summary": "Remove a library file a later import replaced: to the recycle folder, or for good when confirmed",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7695,6 +9863,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -7727,7 +9905,10 @@
         "summary": "Server-sent events. Resumes after the Last-Event-ID header",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -7782,7 +9963,10 @@
         "summary": "Read Radarr, Sonarr and Prowlarr and say what an import would do, changing nothing",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7827,6 +10011,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -7849,7 +10043,10 @@
         "summary": "Import what a dry run shows from Radarr, Sonarr and Prowlarr",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -7894,6 +10091,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -7926,7 +10133,10 @@
         "summary": "List folders in a media type's library folder that no title holds, with a match each",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -7970,6 +10180,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -7992,7 +10212,10 @@
         "summary": "Add folders already in the library as titles, recording their files where they are",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8037,6 +10260,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -8059,7 +10292,10 @@
         "summary": "Get the backup settings and the backups in the folder",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8076,6 +10312,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8104,7 +10350,10 @@
         "summary": "Back up the database and config now",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8155,6 +10404,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -8197,7 +10456,10 @@
         "summary": "Change the backup settings, or set the passphrase for this session",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8242,6 +10504,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -8264,7 +10536,10 @@
         "summary": "Restore a backup, which finishes when the server restarts",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -8316,6 +10591,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8376,7 +10661,10 @@
         "summary": "Get the Plex connection",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8393,6 +10681,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8421,7 +10719,10 @@
         "summary": "Change the Plex connection",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8466,6 +10767,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -8488,7 +10799,10 @@
         "summary": "List Plex's libraries with these changes, without saving them",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8533,6 +10847,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -8555,7 +10879,10 @@
         "summary": "Get where bug reports and feature requests go",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8572,6 +10899,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8600,7 +10937,10 @@
         "summary": "Change where bug reports and feature requests go",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8645,6 +10985,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -8667,7 +11017,10 @@
         "summary": "List Linear's projects with these changes, without saving them",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8712,6 +11065,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -8734,7 +11097,10 @@
         "summary": "File a bug report or feature request in Linear",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8779,6 +11145,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -8801,7 +11177,10 @@
         "summary": "Get the server's key, which a browser needs to subscribe to notifications",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8848,7 +11227,10 @@
         "summary": "Turn on this browser's notifications, or change which it gets",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8915,7 +11297,10 @@
         "summary": "Turn off this browser's notifications",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -8984,7 +11369,10 @@
         "summary": "Send this browser a test notification",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -9070,7 +11458,10 @@
         "summary": "List the artists in the library, by sort name",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -9127,7 +11518,10 @@
         "summary": "Add an artist and their albums",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [],
@@ -9164,6 +11558,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9234,7 +11638,10 @@
         "summary": "Search MusicBrainz for artists to add",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -9290,6 +11697,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -9332,7 +11749,10 @@
         "summary": "Get an artist with their albums in the library",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -9406,7 +11826,10 @@
         "summary": "Change an artist's monitoring, the albums added for them, or their quality profile",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -9460,6 +11883,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -9490,7 +11923,10 @@
         "summary": "Remove an artist and their albums from the library. Files stay on disk",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -9519,6 +11955,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9559,7 +12005,10 @@
         "summary": "Look for the artist's new albums now, and add them",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -9595,6 +12044,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9655,7 +12114,10 @@
         "summary": "Get an album's artist, edition, and each track's disc, number and length",
         "security": [
           {
-            "deviceToken": []
+            "session": []
+          },
+          {
+            "adminToken": []
           }
         ],
         "parameters": [
@@ -9725,7 +12187,12 @@
   },
   "components": {
     "securitySchemes": {
-      "deviceToken": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "arrhub_session"
+      },
+      "adminToken": {
         "type": "http",
         "scheme": "bearer"
       }
@@ -11804,6 +14271,9 @@
           "id": {
             "$ref": "#/components/schemas/DeviceId"
           },
+          "memberId": {
+            "$ref": "#/components/schemas/MemberId"
+          },
           "name": {
             "$ref": "#/components/schemas/NonEmptyString"
           },
@@ -13051,6 +15521,32 @@
         "type": "string",
         "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"
       },
+      "Invite": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "address": {
+            "$ref": "#/components/schemas/Url"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "secret",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "InviteLifetime": {
+        "type": "string",
+        "enum": [
+          "10_minutes",
+          "1_day"
+        ]
+      },
       "IsoDate": {
         "type": "string",
         "format": "date",
@@ -13799,6 +16295,55 @@
           "game"
         ]
       },
+      "Member": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/MemberId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/MemberName"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "canDownload": {
+            "type": "boolean"
+          },
+          "joined": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "canDownload",
+          "joined",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "MemberId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "MemberName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "MemberRole": {
+        "type": "string",
+        "enum": [
+          "member",
+          "admin"
+        ]
+      },
       "MetadataResult": {
         "type": "object",
         "properties": {
@@ -14169,118 +16714,6 @@
         "type": "string",
         "minLength": 1
       },
-      "PairedDevice": {
-        "type": "object",
-        "properties": {
-          "token": {
-            "$ref": "#/components/schemas/NonEmptyString"
-          },
-          "device": {
-            "$ref": "#/components/schemas/Device"
-          },
-          "addresses": {
-            "$ref": "#/components/schemas/ServerAddresses"
-          }
-        },
-        "required": [
-          "token",
-          "device",
-          "addresses"
-        ],
-        "additionalProperties": false
-      },
-      "PairingClaim": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "name": {
-                "$ref": "#/components/schemas/NonEmptyString"
-              },
-              "platform": {
-                "$ref": "#/components/schemas/NonEmptyString"
-              },
-              "method": {
-                "type": "string",
-                "const": "code"
-              },
-              "code": {
-                "$ref": "#/components/schemas/PairingCode"
-              }
-            },
-            "required": [
-              "name",
-              "method",
-              "code"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "name": {
-                "$ref": "#/components/schemas/NonEmptyString"
-              },
-              "platform": {
-                "$ref": "#/components/schemas/NonEmptyString"
-              },
-              "method": {
-                "type": "string",
-                "const": "qr"
-              },
-              "secret": {
-                "$ref": "#/components/schemas/NonEmptyString"
-              }
-            },
-            "required": [
-              "name",
-              "method",
-              "secret"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      },
-      "PairingCode": {
-        "type": "string",
-        "pattern": "^[A-Z0-9]{6}$"
-      },
-      "PairingOffer": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/PairingCode"
-          },
-          "qr": {
-            "$ref": "#/components/schemas/PairingQr"
-          },
-          "expiresAt": {
-            "$ref": "#/components/schemas/IsoDateTime"
-          }
-        },
-        "required": [
-          "code",
-          "qr",
-          "expiresAt"
-        ],
-        "additionalProperties": false
-      },
-      "PairingQr": {
-        "type": "object",
-        "properties": {
-          "addresses": {
-            "$ref": "#/components/schemas/ServerAddresses"
-          },
-          "secret": {
-            "$ref": "#/components/schemas/NonEmptyString"
-          }
-        },
-        "required": [
-          "addresses",
-          "secret"
-        ],
-        "additionalProperties": false
-      },
       "ParsedGameRelease": {
         "type": "object",
         "properties": {
@@ -14512,6 +16945,11 @@
         ],
         "additionalProperties": false
       },
+      "Password": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 200
+      },
       "Person": {
         "type": "object",
         "properties": {
@@ -14694,6 +17132,7 @@
         "type": "string",
         "enum": [
           "download_finished",
+          "request",
           "needs_attention"
         ]
       },
@@ -15107,6 +17546,14 @@
         ],
         "additionalProperties": false
       },
+      "RequestStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "approved",
+          "declined"
+        ]
+      },
       "RestoreResult": {
         "type": "object",
         "properties": {
@@ -15419,21 +17866,6 @@
         ],
         "additionalProperties": false
       },
-      "ServerAddresses": {
-        "type": "object",
-        "properties": {
-          "lan": {
-            "$ref": "#/components/schemas/Url"
-          },
-          "tailscale": {
-            "$ref": "#/components/schemas/Url"
-          }
-        },
-        "required": [
-          "lan"
-        ],
-        "additionalProperties": false
-      },
       "ServerEvent": {
         "oneOf": [
           {
@@ -15646,6 +18078,27 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "request_changed"
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/TitleRequestId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/RequestStatus"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "copy_progress"
               },
               "fileId": {
@@ -15678,6 +18131,25 @@
         "type": "string",
         "format": "starts_with",
         "pattern": "^\\/api\\/.*"
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "canDownload": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "canDownload"
+        ],
+        "additionalProperties": false
       },
       "SetGameCategories": {
         "type": "object",
@@ -15820,6 +18292,9 @@
                 "$ref": "#/components/schemas/Url"
               },
               "tailscale": {
+                "$ref": "#/components/schemas/Url"
+              },
+              "family": {
                 "$ref": "#/components/schemas/Url"
               }
             },
@@ -16141,6 +18616,74 @@
         ]
       },
       "TitleId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "TitleRequest": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "$ref": "#/components/schemas/MediaType"
+          },
+          "externalIds": {
+            "$ref": "#/components/schemas/ExternalIds"
+          },
+          "title": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1800,
+            "maximum": 9999
+          },
+          "posterUrl": {
+            "$ref": "#/components/schemas/ServerPath"
+          },
+          "id": {
+            "$ref": "#/components/schemas/TitleRequestId"
+          },
+          "member": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              "name": {
+                "$ref": "#/components/schemas/MemberName"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "titleId": {
+            "$ref": "#/components/schemas/TitleId"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "decidedAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "mediaType",
+          "externalIds",
+          "title",
+          "id",
+          "member",
+          "status",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "TitleRequestId": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -16703,6 +19246,16 @@
                 ]
               },
               "tailscale": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Url"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "family": {
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/Url"

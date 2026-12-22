@@ -6,6 +6,7 @@ const screens = [
   ['/music', 'Music'],
   ['/games', 'Games'],
   ['/discover', 'Discover'],
+  ['/requests', 'Requests'],
   ['/search', 'Search'],
   ['/queue', 'Queue'],
   ['/calendar', 'Calendar'],
@@ -47,7 +48,13 @@ test('opens every screen from the navigation', async ({ page }) => {
 });
 
 test('fits the screen, with controls big enough to touch', async ({ page }) => {
-  for (const path of [...screens.map(([path]) => path), '/settings/appearance', '/sign-in']) {
+  for (const path of [
+    ...screens.map(([path]) => path),
+    '/settings/appearance',
+    '/settings/people',
+    '/sign-in',
+    '/join#mock-invite',
+  ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const overflow = await page.evaluate(

@@ -16,6 +16,12 @@ const ConfigSchema = z.strictObject({
   dataDir: z.string().min(1),
   host: z.string().min(1).default('0.0.0.0'),
   port: z.coerce.number<number | string>().int().min(0).max(65_535).default(4848),
+  /**
+   * Opens a second port for people outside the home: only what family may do, and always with
+   * sign-in. Off unless given. An https proxy on this computer passes the internet's requests on.
+   */
+  familyPort: z.coerce.number<number | string>().int().min(0).max(65_535).optional(),
+  familyHost: z.string().min(1).default('127.0.0.1'),
   /** The folders media may be read from and written to. */
   mediaRoots: z.array(z.string().min(1)).default([]),
   /** The built web UI. */
@@ -95,6 +101,8 @@ const readEnv = (env: NodeJS.ProcessEnv): Values => {
     dataDir: env.ARRHUB_DATA_DIR,
     host: env.ARRHUB_HOST,
     port: env.ARRHUB_PORT,
+    familyPort: env.ARRHUB_FAMILY_PORT,
+    familyHost: env.ARRHUB_FAMILY_HOST,
     mediaRoots: env.ARRHUB_MEDIA_ROOTS?.split(delimiter).filter(Boolean),
     webDir: env.ARRHUB_WEB_DIR,
     logLevel: env.ARRHUB_LOG_LEVEL,

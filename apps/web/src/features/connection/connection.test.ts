@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import type { ShallowRef } from 'vue';
 import { api } from '@/api';
+import { setSession } from '@/stores/session';
 
 const live: { paused?: ShallowRef<boolean> } = vi.hoisted(() => ({}));
 vi.mock('@/api/live-events', async () => {
@@ -21,6 +22,7 @@ const tailscale = 'https://media.example.ts.net';
 let stop: (() => void) | undefined;
 beforeEach(() => {
   localStorage.clear();
+  setSession({ role: 'admin', canDownload: true });
   paused.value = false;
   window.history.replaceState(null, '', '/library?sort=title#top');
 });

@@ -13,6 +13,7 @@ it('leads somewhere from every navigation entry and settings section', () => {
     'Music',
     'Games',
     'Discover',
+    'Requests',
     'Search',
     'Queue',
     'Calendar',

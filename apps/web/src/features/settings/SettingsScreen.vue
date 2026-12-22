@@ -4,15 +4,18 @@ import { computed } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { settingsSections } from '@/app/features';
 import ScreenPage from '@/layouts/ScreenPage.vue';
+import { may } from '@/stores/session';
 
 // A wide screen shows the list beside the section. A phone shows the list, then the section.
 const route = useRoute();
 const atList = computed(() => route.path.replace(/\/$/, '') === '/settings');
 const sections = computed(() =>
-  settingsSections.map((section, index) => {
-    const to = `/settings/${section.path}`;
-    return { ...section, to, active: route.path === to, shown: atList.value && index === 0 };
-  }),
+  settingsSections
+    .filter(({ access }) => may(access))
+    .map((section, index) => {
+      const to = `/settings/${section.path}`;
+      return { ...section, to, active: route.path === to, shown: atList.value && index === 0 };
+    }),
 );
 </script>
 

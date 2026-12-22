@@ -18,11 +18,13 @@ settings.keepFresh();
 
 const lan = shallowRef('');
 const tailscale = shallowRef('');
+const family = shallowRef('');
 watch(
   () => settings.data?.addresses,
   (saved) => {
     lan.value = saved?.lan ?? '';
     tailscale.value = saved?.tailscale ?? '';
+    family.value = saved?.family ?? '';
   },
   { immediate: true },
 );
@@ -35,11 +37,20 @@ const lanProblem = computed(() => problemOf(lan.value, 'http://192.168.1.10:4848
 const tailscaleProblem = computed(() =>
   problemOf(tailscale.value, 'https://media.your-tailnet.ts.net'),
 );
+const familyProblem = computed(() => {
+  const value = family.value.trim();
+  // It goes in invites that open on the internet, where only https is safe.
+  return value === '' || (isWebAddress(value) && value.startsWith('https://'))
+    ? undefined
+    : 'Give an https address, such as https://arrhub.example.com.';
+});
 const changed = computed(() => {
   const saved = settings.data?.addresses;
   return (
     saved !== undefined &&
-    (lan.value.trim() !== (saved.lan ?? '') || tailscale.value.trim() !== (saved.tailscale ?? ''))
+    (lan.value.trim() !== (saved.lan ?? '') ||
+      tailscale.value.trim() !== (saved.tailscale ?? '') ||
+      family.value.trim() !== (saved.family ?? ''))
   );
 });
 
@@ -54,12 +65,16 @@ const failure = shallowRef<string>();
 const status = shallowRef('');
 const orNull = (value: string) => (value.trim() === '' ? null : value.trim());
 const save = async () => {
-  if (lanProblem.value || tailscaleProblem.value || !changed.value) return;
+  if (lanProblem.value || tailscaleProblem.value || familyProblem.value || !changed.value) return;
   saving.value = true;
   failure.value = undefined;
   try {
     const saved = await settings.update({
-      addresses: { lan: orNull(lan.value), tailscale: orNull(tailscale.value) },
+      addresses: {
+        lan: orNull(lan.value),
+        tailscale: orNull(tailscale.value),
+        family: orNull(family.value),
+      },
     });
     rememberAddresses(saved.addresses);
     status.value = 'Saved.';
@@ -117,6 +132,24 @@ const save = async () => {
               only https can install it and keep it working offline.
             </FieldDescription>
           </Field>
+          <Field :data-invalid="!!familyProblem || undefined">
+            <FieldLabel for="address-family">Family address</FieldLabel>
+            <Input
+              id="address-family"
+              v-model="family"
+              type="url"
+              inputmode="url"
+              spellcheck="false"
+              placeholder="https://arrhub.example.com"
+              class="h-11 md:h-9"
+              :aria-invalid="!!familyProblem || undefined"
+            />
+            <FieldError v-if="familyProblem">{{ familyProblem }}</FieldError>
+            <FieldDescription v-else>
+              The public address of the family entrance. Invites point here. Leave it empty until
+              the entrance is set up.
+            </FieldDescription>
+          </Field>
           <Alert v-if="failure" variant="destructive" role="alert">
             <AlertDescription>{{ failure }}</AlertDescription>
           </Alert>
@@ -125,7 +158,9 @@ const save = async () => {
               type="submit"
               variant="outline"
               class="h-11 md:h-9"
-              :disabled="saving || !changed || !!lanProblem || !!tailscaleProblem"
+              :disabled="
+                saving || !changed || !!lanProblem || !!tailscaleProblem || !!familyProblem
+              "
             >
               <Spinner v-if="saving" data-icon="inline-start" />
               <SaveIcon v-else data-icon="inline-start" />

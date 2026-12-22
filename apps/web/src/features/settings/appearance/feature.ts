@@ -7,6 +7,7 @@ export default defineFeature({
     label: 'Appearance',
     icon: DropletIcon,
     order: 60,
+    access: 'member',
     component: () => import('./AppearanceSettings.vue'),
   },
 });

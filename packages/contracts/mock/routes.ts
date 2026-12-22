@@ -3,7 +3,7 @@ import {
   AiConfigSchema,
   attentionActions,
   type CalendarEntry,
-  DeviceSchema,
+  MemberSchema,
   type DiscoverSection,
   DownloadClientConfigSchema,
   type ExternalIds,
@@ -29,6 +29,7 @@ import {
   type Route,
   type RouteInput,
   type RouteOutput,
+  type Session,
   type Routes,
   SearchSchema,
   SettingsSchema,
@@ -46,6 +47,7 @@ import { createMockPeople } from './people.js';
 import { createMockMusic } from './music.js';
 import { createMockPlex } from './plex.js';
 import { createMockPush } from './push.js';
+import { createMockRequests } from './requests.js';
 import { createMockGames } from './games.js';
 import { fail, ProblemError } from './problem.js';
 import type { MockState } from './seed.js';
@@ -382,30 +384,143 @@ export const createRouteHandlers = (
   const sidecarName = (file: MediaFile) =>
     `${(file.path.split(/[\\/]/).at(-1) ?? 'Film').replace(/\.[^.]+$/, '')}.en.srt`;
 
-  return {
-    pairing: {
-      createOffer: () => ({
-        code: 'ABC123',
-        qr: { addresses: { lan: 'http://192.168.1.10:4848' }, secret: 'mock-pairing-secret' },
-        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+  const session = (): Session => {
+    const member = state.members.find(({ id: memberId }) => memberId === state.signedInAs);
+    if (!member) return { role: 'admin', canDownload: true };
+    return {
+      member,
+      role: member.role,
+      canDownload: member.role === 'admin' || member.canDownload,
+    };
+  };
+  const invited = (secret: string) =>
+    state.members.find(({ id: memberId }) => memberId === state.invites.get(secret)) ??
+    fail(404, 'This invite has expired or was already used', problemTypes.inviteInvalid);
+  const checkMemberName = (name: string, except?: string) => {
+    const taken = state.members.some(
+      (member) => member.id !== except && member.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (taken) fail(409, `There is already someone called ${name}`, problemTypes.nameTaken);
+  };
+
+  const addTitle = ({ body }: RouteInput<Routes['library']['add']>) => {
+    const { library, ...result } =
+      metadata().find((entry) => sameTitle(body, entry)) ?? fail(404, 'No such title');
+    if (library) {
+      fail(409, `${result.title} is already in the library`, problemTypes.alreadyInLibrary);
+    }
+    const { mediaFolders, defaultQualityProfiles } = state.settings;
+    // Like the server, a game needs its platforms, as the mock can't tell which it is on.
+    if (body.mediaType === 'game' && body.platforms === undefined) {
+      fail(400, 'Choose the platforms to want this game on', problemTypes.validationFailed);
+    }
+    const now = simulation.now();
+    const title = LibraryTitleDetailSchema.parse({
+      ...result,
+      id: simulation.newId('title'),
+      alternativeTitles: [],
+      monitored: body.monitored ?? true,
+      waitForMatch: false,
+      rootFolder:
+        body.rootFolder ?? mediaFolders.find((folder) => folder.mediaType === body.mediaType)?.path,
+      qualityProfileId: body.qualityProfileId ?? defaultQualityProfiles[body.mediaType],
+      folder: body.folder,
+      languagePreference: body.languagePreference,
+      status: 'missing',
+      ...(body.platforms && {
+        platforms: body.platforms.map((platform) => ({
+          platform,
+          monitored: true,
+          status: 'wanted',
+        })),
       }),
-      claim: ({ body }) => {
-        if (body.method === 'code' && body.code === 'EXP1RD') {
-          fail(410, 'This code has expired', problemTypes.pairingCodeExpired);
+      seasons: [],
+      episodes: [],
+      files: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+    state.titles.push(title);
+    // Like the server: the title is added, but there is nowhere to import it yet.
+    return title.rootFolder === undefined
+      ? { ...detail(title.id), warning: 'no_media_folder' as const }
+      : detail(title.id);
+  };
+  const requests = createMockRequests(
+    state,
+    simulation,
+    (params) => people.details(params).item,
+    ({ mediaType, externalIds }) =>
+      addTitle({
+        body: { mediaType, externalIds, searchNow: true },
+        params: undefined,
+        query: undefined,
+      }),
+  );
+
+  return {
+    session: {
+      get: () => session(),
+      signIn: ({ body }) => {
+        const member = state.members.find(({ name }) => name === body.name);
+        if (!member || body.password !== 'mock-password') {
+          return fail(401, 'The name or password is not right');
         }
-        const valid =
-          body.method === 'code' ? body.code === 'ABC123' : body.secret === 'mock-pairing-secret';
-        if (!valid) fail(404, 'This code is not right', problemTypes.pairingCodeInvalid);
-        const device = DeviceSchema.parse({
-          id: simulation.newId('device'),
-          name: body.name,
-          platform: body.platform,
-          revoked: false,
+        state.signedInAs = member.id;
+        return session();
+      },
+      signOut: () => {
+        state.signedInAs = undefined;
+        return undefined;
+      },
+      readInvite: ({ body }) => ({
+        name: invited(body.secret).name,
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+      acceptInvite: ({ body }) => {
+        const member = invited(body.secret);
+        member.joined = true;
+        state.invites.delete(body.secret);
+        state.signedInAs = member.id;
+        return session();
+      },
+    },
+    members: {
+      list: () => ({ items: state.members }),
+      create: ({ body }) => {
+        checkMemberName(body.name);
+        const member = MemberSchema.parse({
+          ...body,
+          id: simulation.newId('member'),
+          joined: false,
           createdAt: simulation.now(),
         });
-        state.devices.push(device);
-        const { lan = 'http://192.168.1.10:4848', tailscale } = state.settings.addresses;
-        return { token: 'mock-device-token', device, addresses: { lan, tailscale } };
+        state.members.push(member);
+        return member;
+      },
+      update: ({ params, body }) => {
+        const member = find(state.members, params.memberId);
+        if (body.name !== undefined) checkMemberName(body.name, member.id);
+        return Object.assign(member, body);
+      },
+      remove: ({ params }) => {
+        const { id: memberId } = find(state.members, params.memberId);
+        state.members = state.members.filter((member) => member.id !== memberId);
+        state.devices = state.devices.filter((device) => device.memberId !== memberId);
+        return undefined;
+      },
+      invite: ({ params, body }) => {
+        const { id: memberId } = find(state.members, params.memberId);
+        const secret = `mock-invite-${memberId}`;
+        state.invites.set(secret, memberId);
+        const { family, tailscale, lan } = state.settings.addresses;
+        const address = family ?? tailscale ?? lan;
+        const minutes = body.lifetime === '1_day' ? 24 * 60 : 10;
+        return {
+          secret,
+          ...(address !== undefined && { address }),
+          expiresAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+        };
       },
     },
     devices: {
@@ -444,50 +559,7 @@ export const createRouteHandlers = (
         return pageOf(titles, query);
       },
       get: ({ params }) => detail(params.titleId),
-      add: ({ body }) => {
-        const { library, ...result } =
-          metadata().find((entry) => sameTitle(body, entry)) ?? fail(404, 'No such title');
-        if (library) {
-          fail(409, `${result.title} is already in the library`, problemTypes.alreadyInLibrary);
-        }
-        const { mediaFolders, defaultQualityProfiles } = state.settings;
-        // Like the server, a game needs its platforms, as the mock can't tell which it is on.
-        if (body.mediaType === 'game' && body.platforms === undefined) {
-          fail(400, 'Choose the platforms to want this game on', problemTypes.validationFailed);
-        }
-        const now = simulation.now();
-        const title = LibraryTitleDetailSchema.parse({
-          ...result,
-          id: simulation.newId('title'),
-          alternativeTitles: [],
-          monitored: body.monitored ?? true,
-          waitForMatch: false,
-          rootFolder:
-            body.rootFolder ??
-            mediaFolders.find((folder) => folder.mediaType === body.mediaType)?.path,
-          qualityProfileId: body.qualityProfileId ?? defaultQualityProfiles[body.mediaType],
-          folder: body.folder,
-          languagePreference: body.languagePreference,
-          status: 'missing',
-          ...(body.platforms && {
-            platforms: body.platforms.map((platform) => ({
-              platform,
-              monitored: true,
-              status: 'wanted',
-            })),
-          }),
-          seasons: [],
-          episodes: [],
-          files: [],
-          createdAt: now,
-          updatedAt: now,
-        });
-        state.titles.push(title);
-        // Like the server: the title is added, but there is nowhere to import it yet.
-        return title.rootFolder === undefined
-          ? { ...detail(title.id), warning: 'no_media_folder' as const }
-          : detail(title.id);
-      },
+      add: addTitle,
       update: ({ params, body }) => {
         const title = find(state.titles, params.titleId);
         const merged = mergePatch(title, { ...body, updatedAt: simulation.now() });
@@ -605,6 +677,7 @@ export const createRouteHandlers = (
         return new HttpResponse(poster(title), { headers: { 'Content-Type': 'image/svg+xml' } });
       },
     },
+    requests,
     discovery: {
       findCandidates: ({ body }) => ({
         candidates: metadata()

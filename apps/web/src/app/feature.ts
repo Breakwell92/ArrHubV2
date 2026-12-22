@@ -1,4 +1,5 @@
 import type { Component, MaybeRefOrGetter } from 'vue';
+import type { RouteAccess } from '@arrhub/contracts';
 import type { RouteRecordRaw } from 'vue-router';
 
 export interface NavEntry {
@@ -8,6 +9,8 @@ export interface NavEntry {
   icon: Component;
   /** The path of the screen. Paths below it also mark the entry as active. */
   to: string;
+  /** Who sees it. Without this, only admins do. Its route says the same in `meta.access`. */
+  access?: RouteAccess;
   /** Position in the navigation, from low to high. */
   order: number;
   /** Where it goes on a phone: the bottom bar has room for four, and the rest are under More. */
@@ -25,6 +28,8 @@ export interface SettingsSection {
   path: string;
   label: string;
   icon: Component;
+  /** Who sees it. Without this, only admins do. */
+  access?: RouteAccess;
   order: number;
   component: () => Promise<Component>;
 }

@@ -1,16 +1,20 @@
 import type {
+  MemberId,
   AttentionEntry,
   AttentionKind,
   ImportResult,
   PushAlert,
   PushMessage,
   Title,
+  TitleRequest,
   TitleId,
 } from '@arrhub/contracts';
 import type { Database } from '@arrhub/db';
 
 export interface Alert {
   kind: PushAlert;
+  /** The one member it is for. Without this, it is for admins. */
+  to?: MemberId;
   message: PushMessage;
 }
 
@@ -102,6 +106,71 @@ export const finishedAlerts = (database: Database, results: readonly ImportResul
       path: screenOf(title),
     },
   }));
+};
+
+/** The same for each member, about only the titles they asked for. */
+export const finishedAlertsForAskers = (
+  database: Database,
+  results: readonly ImportResult[],
+): Alert[] => {
+  const byMember = new Map<MemberId, ImportResult[]>();
+  for (const result of results) {
+    for (const memberId of database.titleRequests.askersOf(result.titleId)) {
+      byMember.set(memberId, [...(byMember.get(memberId) ?? []), result]);
+    }
+  }
+  return [...byMember].flatMap(([to, own]) =>
+    finishedAlerts(database, own).map((alert) => ({ ...alert, to })),
+  );
+};
+
+/** Tells admins what was asked for, and members what the answer was. */
+export const requestAlerts = (requests: readonly TitleRequest[]): Alert[] => {
+  const kind = 'request';
+  const path = '/requests';
+  const waiting = requests.filter(({ status }) => status === 'waiting');
+  const [first] = waiting;
+  const forAdmins: Alert[] = !first
+    ? []
+    : waiting.length === 1
+      ? [
+          {
+            kind,
+            message: {
+              title: `${first.member.name} asks for ${first.title}`,
+              body: 'Say yes or no.',
+              tag: `request:${first.id}`,
+              path,
+            },
+          },
+        ]
+      : [
+          {
+            kind,
+            message: {
+              title: `${String(waiting.length)} new requests`,
+              body: `${first.title}, and more`,
+              tag: 'requests',
+              path,
+            },
+          },
+        ];
+  const answers = requests
+    .filter(({ status }) => status !== 'waiting')
+    .map(({ id, title, status, member }): Alert => ({
+      kind,
+      to: member.id,
+      message: {
+        title,
+        body:
+          status === 'approved'
+            ? "Your request was approved. You'll hear when it is ready."
+            : 'Your request was declined.',
+        tag: `request:${id}`,
+        path,
+      },
+    }));
+  return [...forAdmins, ...answers];
 };
 
 const failedMessage = (database: Database, result: ImportResult): PushMessage | undefined => {

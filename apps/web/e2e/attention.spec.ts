@@ -2,11 +2,16 @@ import { expect, type Page, test } from '@playwright/test';
 
 const isPhone = () => test.info().project.name === 'phone';
 const card = (page: Page, kind: string) => page.locator(`[data-kind="${kind}"]`);
-// On a phone it is under More, which counts it.
+// On a phone it is under More, which counts it and the mock's one waiting request.
 const badge = (page: Page) =>
   isPhone()
     ? page.getByRole('button', { name: 'More' })
     : page.getByRole('link', { name: /attention/i });
+
+const count = (open: number) => {
+  const shown = open + (isPhone() ? 1 : 0);
+  return shown === 0 ? /\D$/ : new RegExp(`\\D${String(shown)}$`);
+};
 
 const openAttention = async (page: Page) => {
   await page.goto('/attention');
@@ -16,10 +21,10 @@ const openAttention = async (page: Page) => {
 
 test('counts what needs a choice on the nav, and follows each answer', async ({ page }) => {
   await openAttention(page);
-  await expect(badge(page)).toHaveText(/11$/);
+  await expect(badge(page)).toHaveText(count(11));
   await card(page, 'disk_space_low').getByRole('button', { name: 'Dismiss' }).click();
   await expect(card(page, 'disk_space_low')).toHaveCount(0);
-  await expect(badge(page)).toHaveText(/10$/);
+  await expect(badge(page)).toHaveText(count(10));
   await expect(page.getByTestId('announcement')).toHaveText('Dismissed: Disk space is low');
 });
 
@@ -46,7 +51,7 @@ test('resolves each kind with one tap on its own action', async ({ page }) => {
     await expect(item, kind).toHaveCount(0);
   }
   await expect(page.getByText('Nothing needs you')).toBeVisible();
-  await expect(badge(page)).not.toHaveText(/\d$/);
+  await expect(badge(page)).toHaveText(count(0));
   expect(problems).toEqual([]);
 });
 
@@ -109,7 +114,7 @@ test('keeps an item and says why when its action fails', async ({ page }) => {
     "It couldn't be done: The download is no longer in qBittorrent, so there is nothing to import",
   );
   await expect(check).toHaveCount(1);
-  await expect(badge(page)).toHaveText(/11$/);
+  await expect(badge(page)).toHaveText(count(11));
   // The other answers still work.
   await check.getByRole('button', { name: 'Search again' }).click();
   await expect(check).toHaveCount(0);

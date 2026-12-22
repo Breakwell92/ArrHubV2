@@ -30,6 +30,7 @@ describe('loadConfig', () => {
     const config = loadConfig({ ARRHUB_DATA_DIR: folder });
     expect(config).toEqual({
       dataDir: folder,
+      familyHost: '127.0.0.1',
       host: '0.0.0.0',
       port: 4848,
       mediaRoots: [],

@@ -13,6 +13,8 @@ import {
   type GamePlatform,
   type LanguageSettings,
   LibraryTitleDetailSchema,
+  MemberSchema,
+  TitleRequestSchema,
   type McpConfig,
   MetadataResultSchema,
   MusicAlbumSchema,
@@ -49,6 +51,8 @@ const kinds = [
   'indexer',
   'file',
   'history',
+  'member',
+  'request',
 ] as const;
 
 /** A stable id, so a page can be reloaded: `id('title', 1)` is always the same. */
@@ -1558,9 +1562,48 @@ export const createSeed = (now: Date) => {
         updatedAt: ago(20),
       },
     ]),
+    members: z.array(MemberSchema).parse([
+      {
+        id: id('member', 1),
+        name: 'Sam',
+        role: 'member',
+        canDownload: true,
+        joined: true,
+        createdAt: ago(700),
+      },
+      {
+        id: id('member', 2),
+        name: 'Alex',
+        role: 'member',
+        canDownload: false,
+        joined: false,
+        createdAt: ago(10),
+      },
+    ]),
+    requests: z.array(TitleRequestSchema).parse(
+      catalogue
+        .filter(({ mediaType, externalIds }) => mediaType === 'film' && externalIds.tmdb)
+        .slice(0, 1)
+        .map(({ mediaType, externalIds, title, year, posterUrl }) => ({
+          id: id('request', 1),
+          member: { id: id('member', 1), name: 'Sam' },
+          mediaType,
+          externalIds,
+          title,
+          year,
+          posterUrl,
+          status: 'waiting',
+          createdAt: ago(2),
+        })),
+    ),
+    /** Who each unused invite is for, by its secret. */
+    invites: new Map<string, string>([['mock-invite', id('member', 2)]]),
+    /** Nobody, as on a server at home that is open. */
+    signedInAs: undefined as string | undefined,
     devices: z.array(DeviceSchema).parse([
       {
         id: id('device', 1),
+        memberId: id('member', 1),
         name: 'iPhone',
         platform: 'iOS',
         lastSeenAt: ago(1),

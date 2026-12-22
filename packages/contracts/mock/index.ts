@@ -20,7 +20,8 @@ export interface MockApi {
 
 /**
  * A pretend ArrHub server for MSW, in a browser (`setupWorker`) or in Node (`setupServer`). What
- * it stores is gone after a reload. The pairing code is ABC123, and EXP1RD has expired.
+ * it stores is gone after a reload. Sam signs in with `mock-password`, and
+ * `mock-invite` is an invite for Alex.
  */
 export const createMockApi = ({
   tickMs = 1000,

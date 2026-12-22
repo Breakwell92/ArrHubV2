@@ -1,9 +1,15 @@
 import { PushAlertSchema, PushSubscriptionSchema } from '@arrhub/contracts';
-import type { DeviceId, PushAlert, PushSubscriptionInput } from '@arrhub/contracts';
+import type {
+  DeviceId,
+  MemberId,
+  MemberRole,
+  PushAlert,
+  PushSubscriptionInput,
+} from '@arrhub/contracts';
 import { eq, getColumns, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Context } from '../context.js';
-import { devices } from '../schema/access.js';
+import { devices, members } from '../schema/access.js';
 import { pushSubscriptions } from '../schema/push.js';
 
 /** A browser that gets notifications, and which. */
@@ -11,6 +17,11 @@ export interface StoredPushSubscription extends PushSubscriptionInput {
   /** The signed-in device it belongs to. */
   deviceId?: DeviceId;
   alerts: PushAlert[];
+}
+
+/** Whose browser it is. Without a person, it is one at home on a server that is open. */
+export interface PushRecipient extends StoredPushSubscription {
+  member?: { id: MemberId; role: MemberRole };
 }
 
 type Row = typeof pushSubscriptions.$inferSelect;
@@ -46,15 +57,19 @@ export class PushSubscriptionRepository {
   }
 
   /** Those that want this alert. A revoked device's are left out. */
-  listFor(alert: PushAlert): StoredPushSubscription[] {
+  listFor(alert: PushAlert): PushRecipient[] {
     return this.context.db
-      .select(getColumns(pushSubscriptions))
+      .select({ ...getColumns(pushSubscriptions), memberId: members.id, role: members.role })
       .from(pushSubscriptions)
       .leftJoin(devices, eq(devices.id, pushSubscriptions.deviceId))
+      .leftJoin(members, eq(members.id, devices.memberId))
       .where(or(isNull(pushSubscriptions.deviceId), eq(devices.revoked, false)))
       .orderBy(pushSubscriptions.createdAt)
       .all()
-      .map(fromStored)
+      .map(({ memberId, role, ...row }) => ({
+        ...fromStored(row),
+        ...(memberId !== null && role !== null && { member: { id: memberId, role } }),
+      }))
       .filter(({ alerts }) => alerts.includes(alert));
   }
 

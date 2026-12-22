@@ -13,6 +13,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
+import { isAdmin } from '@/stores/session';
 import CheckResultAlert from '../_shared/CheckResultAlert.vue';
 import { problemMessage } from '../_shared/problem';
 import SettingsSwitch from '../_shared/SettingsSwitch.vue';
@@ -34,18 +35,34 @@ const unsupportedTexts = {
     'On an iPhone or iPad, add ArrHub to the home screen first: press Share, then Add to Home Screen. Open it from there and come back here.',
   unsupported: "This browser can't get notifications.",
 };
-const choices: { alert: PushAlert; label: string; description: string }[] = [
+const allChoices: {
+  alert: PushAlert;
+  label: string;
+  description: string;
+  adminOnly?: boolean;
+}[] = [
   {
     alert: 'download_finished',
     label: 'Download finished',
-    description: 'Something you wanted is in your library.',
+    description: isAdmin.value
+      ? 'Something you wanted is in your library.'
+      : 'Something you asked for is ready.',
+  },
+  {
+    alert: 'request',
+    label: 'Requests',
+    description: isAdmin.value
+      ? 'A member asks for a title.'
+      : 'A title you asked for was approved or declined.',
   },
   {
     alert: 'needs_attention',
+    adminOnly: true,
     label: 'Needs attention',
     description: "ArrHub needs a choice from you, or a download couldn't be added.",
   },
 ];
+const choices = allChoices.filter(({ adminOnly }) => !adminOnly || isAdmin.value);
 
 /** The alerts that are on. Undefined while notifications are off. */
 const alerts = shallowRef<PushAlert[]>();

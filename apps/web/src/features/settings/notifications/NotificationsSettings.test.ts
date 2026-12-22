@@ -103,12 +103,12 @@ it('is off until turned on, then has a switch for each alert, a test and an off 
   await settled();
   const states = () =>
     wrapper.findAll('[role="switch"]').map((one) => one.attributes('aria-checked'));
-  expect(states()).toEqual(['true', 'true']);
+  expect(states()).toEqual(['true', 'true', 'true']);
 
   await wrapper.get('#alert-download_finished').trigger('click');
   await settled();
-  expect(states()).toEqual(['false', 'true']);
-  expect(await refreshPush()).toEqual(['needs_attention']);
+  expect(states()).toEqual(['false', 'true', 'true']);
+  expect(await refreshPush()).toEqual(['request', 'needs_attention']);
 
   await wrapper.get('[data-action="test"]').trigger('click');
   await settled();

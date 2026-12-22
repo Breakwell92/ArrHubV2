@@ -24,6 +24,7 @@ const signIn = async (next: string) => {
     wrapper.unmount();
   };
   await flushPromises();
+  await wrapper.get('button:not([type=submit])').trigger('click');
   await wrapper.get('input').setValue(' a-token-of-sixteen ');
   await wrapper.get('form').trigger('submit');
   return {

@@ -7,6 +7,7 @@ export default defineFeature({
     label: 'Notifications',
     icon: BellIcon,
     order: 62,
+    access: 'member',
     component: () => import('./NotificationsSettings.vue'),
   },
 });

@@ -1,11 +1,32 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { Device, Hash, RouteAuth } from '@arrhub/contracts';
+import type {
+  Device,
+  DeviceId,
+  Hash,
+  Member,
+  MemberRole,
+  RouteAccess,
+  RouteAuth,
+} from '@arrhub/contracts';
 import type { Database } from '@arrhub/db';
 import type { FastifyRequest } from 'fastify';
 import { fail } from '../app/problem.js';
+import { tokenFromCookie } from './cookie.js';
+import { isFromFamilyEntrance } from './entrance.js';
 
 /** Who sent a request. */
-export type Caller = { kind: 'admin' } | { kind: 'device'; device: Device };
+export type Caller = { kind: 'admin' } | { kind: 'device'; device: Device; member: Member };
+
+/** What a caller may do. Whoever isn't signed in as a person holds the admin's rights. */
+export const roleOf = (caller: Caller | undefined): MemberRole =>
+  caller?.kind === 'device' ? caller.member.role : 'admin';
+
+/** What they may do where they are now: the family entrance has nothing for admins only. */
+export const roleHere = (request: FastifyRequest, caller = request.caller): MemberRole =>
+  isFromFamilyEntrance(request) ? 'member' : roleOf(caller);
+
+export const mayDownload = (member: Member): boolean =>
+  member.role === 'admin' || member.canDownload;
 
 /** Decides whether the signature in a URL is right. Anything but true refuses the request. */
 export type SignedVerifier = (request: FastifyRequest) => boolean | Promise<boolean>;
@@ -27,9 +48,18 @@ export class Authenticator {
   readonly #adminHash: Buffer | undefined;
   readonly #internalHashes: Buffer[] = [];
   readonly #devices: Database['devices'];
+  readonly #members: Database['members'];
+  readonly #open: boolean;
   #verifySigned: SignedVerifier | undefined;
 
-  constructor(adminToken: string | undefined, devices: Database['devices']) {
+  constructor(
+    adminToken: string | undefined,
+    { devices, members }: Pick<Database, 'devices' | 'members'>,
+  ) {
+    // Without an admin token, the main port is open to whoever can reach it, like an app at home or
+    // on Tailscale. Setting one turns sign-in on. The family entrance always asks.
+    this.#open = adminToken === undefined;
+    this.#members = members;
     this.#adminHash = adminToken === undefined ? undefined : Buffer.from(hashToken(adminToken));
     this.#devices = devices;
   }
@@ -61,18 +91,51 @@ export class Authenticator {
     this.#verifySigned = verify;
   }
 
-  /** Lets the request through or throws a 401, and says who sent it when a token does. */
-  async check(request: FastifyRequest, auth: RouteAuth): Promise<Caller | undefined> {
+  /**
+   * Lets the request through or throws, and says who sent it when that is known. On the family
+   * entrance, a route for admins only answers 404 to everyone, admins included.
+   */
+  async check(
+    request: FastifyRequest,
+    declared: RouteAuth,
+    access?: RouteAccess,
+  ): Promise<Caller | undefined> {
+    const outside = isFromFamilyEntrance(request);
+    if (outside && access === undefined) return fail(404, 'Not found');
+    // A route open to anyone at home, such as posters, still needs a person outside.
+    const auth = outside && access !== 'anyone' && declared === 'none' ? 'device' : declared;
     if (auth === 'none') return undefined;
     if (auth === 'signed') {
       if ((await this.#verifySigned?.(request)) === true) return undefined;
       return fail(401, 'The link is not valid or has expired');
     }
-    const [, token] = /^Bearer +(\S+)$/i.exec(request.headers.authorization ?? '') ?? [];
-    return (token && this.#identify(token)) || fail(401, 'Sign in first');
+    const caller = this.identify(request);
+    if (!caller) {
+      if (this.#open && !outside) return { kind: 'admin' };
+      return fail(401, 'Sign in first');
+    }
+    // The admin token and the server's own tokens are for home only.
+    if (outside && caller.kind === 'admin') return fail(401, 'Sign in first');
+    if (access === undefined && roleOf(caller) !== 'admin')
+      return fail(403, "Your account can't do this");
+    return caller;
   }
 
-  #identify(token: string): Caller | undefined {
+  /** The person behind a device, unless either has been removed. */
+  memberOf(deviceId: DeviceId): Member | undefined {
+    const device = this.#devices.get(deviceId);
+    if (!device || device.revoked || device.memberId === undefined) return undefined;
+    return this.#members.get(device.memberId);
+  }
+
+  /** Who sent the request, from its Authorization header or else its cookie. */
+  identify(request: FastifyRequest): Caller | undefined {
+    const [, sent] = /^Bearer +(\S+)$/i.exec(request.headers.authorization ?? '') ?? [];
+    const token = sent ?? tokenFromCookie(request);
+    return token === undefined ? undefined : this.#identifyToken(token);
+  }
+
+  #identifyToken(token: string): Caller | undefined {
     const tokenHash = hashToken(token);
     // Hashes have one length, so comparing them takes the same time whatever was sent.
     const sent = Buffer.from(tokenHash);
@@ -83,10 +146,11 @@ export class Authenticator {
     const now = Date.now();
     if (stored.expiresAt !== undefined && Date.parse(stored.expiresAt) <= now) return undefined;
     const device = this.#devices.get(stored.deviceId);
-    if (!device || device.revoked) return undefined;
+    const member = this.memberOf(stored.deviceId);
+    if (!device || !member) return undefined;
     if (stored.lastUsedAt === undefined || now - Date.parse(stored.lastUsedAt) >= touchEveryMs) {
       this.#devices.touchToken(stored.id);
     }
-    return { kind: 'device', device };
+    return { kind: 'device', device, member };
   }
 }
