@@ -13,7 +13,7 @@ checkSize(release, profile, { mediaType: 'series', minutes: 45, episodes: 10 });
 - **`qualities`** lists every quality a profile can allow, worst to best, with the parser's names.
   WEB-DL and WEBRip of one resolution share an order, as in Radarr.
 - **`defaultProfiles(mediaType)`** gives Radarr's default profiles for films and Sonarr's for series
-  and anime, with their default size limits. The server adds them when it has no profiles.
+  and anime, with their default size limits. The server adds each type's once.
 - **`checkSize(release, profile, runtime)`** checks a release against its quality's size limit. The
   limit is MB per minute, so it is multiplied by the runtime of everything in the release:
   - A film's runtime, or one episode's runtime times the episodes the release holds. The name gives

@@ -1,4 +1,5 @@
 import { openMemoryDatabase } from '@arrhub/db';
+import { defaultProfiles } from '@arrhub/search';
 import { expect, it } from 'vitest';
 import { generalSettingsKey, readSettings } from '../settings/general.js';
 import { addDefaultProfiles } from './defaults.js';
@@ -15,6 +16,50 @@ it("adds Radarr's and Sonarr's profiles, and music's, to an empty server, once",
   expect(names).toContain('Music Lossless');
 });
 
+it("adds only music's profiles to a server from before music, and makes Any its default", () => {
+  const database = openMemoryDatabase();
+  const old = (['film', 'series', 'anime'] as const).flatMap(defaultProfiles);
+  for (const profile of old) database.qualityProfiles.create(profile);
+  addDefaultProfiles(database);
+  addDefaultProfiles(database);
+  const profiles = database.qualityProfiles.list();
+  expect(profiles).toHaveLength(old.length + 3);
+  const music = profiles.filter(({ mediaType }) => mediaType === 'music');
+  expect(music.map(({ name }) => name).toSorted()).toEqual([
+    'Music Any',
+    'Music Lossless',
+    'Music Standard',
+  ]);
+  expect(readSettings(database).defaultQualityProfiles.music).toBe(
+    music.find(({ name }) => name === 'Music Any')?.id,
+  );
+});
+
+it('adds no music profiles to a server that already has one', () => {
+  const database = openMemoryDatabase();
+  database.qualityProfiles.create({
+    name: 'My music',
+    mediaType: 'music',
+    allowedQualities: ['FLAC'],
+    sizeLimits: [],
+    allowUpgrades: false,
+  });
+  addDefaultProfiles(database);
+  expect(database.qualityProfiles.list().map(({ name }) => name)).toEqual(['My music']);
+});
+
+it('does not bring back built-in profiles that were deleted', () => {
+  const database = openMemoryDatabase();
+  addDefaultProfiles(database);
+  for (const { id, mediaType } of database.qualityProfiles.list()) {
+    if (mediaType === 'music') database.qualityProfiles.delete(id);
+  }
+  addDefaultProfiles(database);
+  expect(database.qualityProfiles.list().some(({ mediaType }) => mediaType === 'music')).toBe(
+    false,
+  );
+});
+
 it('leaves profiles that are already there alone', () => {
   const database = openMemoryDatabase();
   database.qualityProfiles.create({
@@ -24,7 +69,12 @@ it('leaves profiles that are already there alone', () => {
     allowUpgrades: false,
   });
   addDefaultProfiles(database);
-  expect(database.qualityProfiles.list().map(({ name }) => name)).toEqual(['Mine']);
+  expect(database.qualityProfiles.list().map(({ name }) => name)).toEqual([
+    'Mine',
+    'Music Any',
+    'Music Lossless',
+    'Music Standard',
+  ]);
 });
 
 it('gives each built-in profile its media type', () => {
@@ -64,7 +114,7 @@ it('makes HD-1080p, or Any for music, the default for each type without one, and
   });
 });
 
-it('picks no default when the built-in HD-1080p profile is gone', () => {
+it('picks no default for a type whose built-in profile is gone', () => {
   const database = openMemoryDatabase();
   database.qualityProfiles.create({
     name: 'Mine',
@@ -73,5 +123,5 @@ it('picks no default when the built-in HD-1080p profile is gone', () => {
     allowUpgrades: false,
   });
   addDefaultProfiles(database);
-  expect(readSettings(database).defaultQualityProfiles).toEqual({});
+  expect(Object.keys(readSettings(database).defaultQualityProfiles)).toEqual(['music']);
 });
