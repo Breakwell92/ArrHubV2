@@ -96,13 +96,14 @@ fi
 install -d -m 0700 -o arrhub -g arrhub "$data_dir"
 
 # The service user must be able to write in each media folder, with the groups the service gets.
+# bash's own test asks the kernel. /usr/bin/test can be uutils, which ignores supplementary groups.
 can_write() {
   local groups
   groups=$(id -g arrhub)${group:+,$(getent group "$group" | cut -d: -f3)}
   if command -v setpriv >/dev/null; then
-    setpriv --reuid=arrhub --regid="$(id -g arrhub)" --groups="$groups" test -w "$1"
+    setpriv --reuid=arrhub --regid="$(id -g arrhub)" --groups="$groups" bash -c '[[ -w $1 ]]' _ "$1"
   else
-    sudo -u arrhub ${group:+-g "$group"} test -w "$1"
+    sudo -u arrhub ${group:+-g "$group"} bash -c '[[ -w $1 ]]' _ "$1"
   fi
 }
 # An empty folder is given to the service user, that folder only. One that holds anything is never
