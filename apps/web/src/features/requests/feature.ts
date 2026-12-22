@@ -1,6 +1,5 @@
 import { InboxIcon } from '@lucide/vue';
 import { defineFeature } from '@/app/feature';
-import { isAdmin } from '@/stores/session';
 import { useRequestsStore } from './requests-store';
 
 export default defineFeature({
@@ -16,12 +15,9 @@ export default defineFeature({
     label: 'Requests',
     icon: InboxIcon,
     to: '/requests',
-    access: 'member',
     order: 25,
     phone: 'more',
-    // Only an admin has something to do about them.
     useBadge: () => {
-      if (!isAdmin.value) return 0;
       const requests = useRequestsStore();
       requests.keepFresh();
       return () => requests.waiting.length;

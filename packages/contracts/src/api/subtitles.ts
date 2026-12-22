@@ -107,6 +107,7 @@ export const subtitleRoutes = {
     path: '/api/subtitles/files/:fileId/find',
     summary: 'Search OpenSubtitles for English subtitles now, and save the best beside the file',
     auth: 'device',
+    access: 'member',
     params: fileParams,
     responses: { 200: FileSubtitlesSchema },
     // 422 for a file outside the media folders. 503 without an OpenSubtitles key and account.

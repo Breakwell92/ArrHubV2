@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useLibraryOptionsStore } from '@/features/library/options-store';
 import ToggleSwitch from '@/features/library/ToggleSwitch.vue';
 import PlatformChooser from './PlatformChooser.vue';
+import { isAdmin } from '@/stores/session';
 
 /** The choices for adding a game: the platforms it is wanted on, its folder, and monitoring. */
 const props = defineProps<{ result: MetadataResult }>();
@@ -76,7 +77,7 @@ const add = async () => {
           Choose at least one platform.
         </FieldError>
       </Field>
-      <Field>
+      <Field v-if="isAdmin">
         <FieldLabel for="add-folder">Folder</FieldLabel>
         <NativeSelect
           id="add-folder"

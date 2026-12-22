@@ -14,6 +14,7 @@ import { defaultPreference } from '@arrhub/language';
 import { fail } from '../../../app/problem.js';
 import type { Registry } from '../../../registry/registry.js';
 import { readLanguageSettings } from '../../language/settings.js';
+import { shownTo } from '../hide-folders.js';
 import { inside, invalid, libraryTitle } from '../kind.js';
 import type { AddTitle, LibraryKindFactory } from '../kind.js';
 import { refreshSeasons } from './refresh.js';
@@ -118,7 +119,7 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
     return title;
   };
 
-  route(libraryRoutes.setSeasonMonitored).handle(({ params, body }) => {
+  route(libraryRoutes.setSeasonMonitored).handle(({ params, body }, request) => {
     const title = titleWithSeasons(params.titleId);
     const season = database.seasons.get(params.seasonId);
     if (season?.titleId !== title.id) return fail(404, 'No such season');
@@ -132,15 +133,15 @@ export const seriesLibrary: LibraryKindFactory = ({ registry, database, config, 
         body.monitored,
       );
     });
-    return detail(title);
+    return shownTo(request, detail(title));
   });
 
-  route(libraryRoutes.setEpisodeMonitored).handle(({ params, body }) => {
+  route(libraryRoutes.setEpisodeMonitored).handle(({ params, body }, request) => {
     const title = titleWithSeasons(params.titleId);
     const episode = database.episodes.get(params.episodeId);
     if (episode?.titleId !== title.id) return fail(404, 'No such episode');
     database.episodes.setMonitored([episode.id], body.monitored);
-    return detail(title);
+    return shownTo(request, detail(title));
   });
 
   jobs.every(refreshEveryMs, {

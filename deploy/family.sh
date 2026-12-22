@@ -20,7 +20,8 @@
 # What comes in on that port can only reach ArrHub's family entrance, 127.0.0.1:4849:
 #   - Caddy has that one address in its settings, which only root can change, and no admin port.
 #   - The kernel stops Caddy's user from connecting to anything else on this computer or at home.
-#   - The entrance always asks who you are, and has no settings, no deleting and no MCP.
+#   - The entrance always asks who you are, takes no admin token and has no MCP. Settings
+#     are there only for a person who signed in as an admin. Members can add and delete titles.
 set -euo pipefail
 
 entrance_port=4849
@@ -123,9 +124,9 @@ https://$domain {
 			disable_http_challenge
 		}
 	}
-	# Nothing people send ArrHub is big.
+	# As much as ArrHub itself takes.
 	request_body {
-		max_size 256KB
+		max_size 1MB
 	}
 	# The only place anything goes. Caddy itself says who is asking, whatever a visitor claims.
 	reverse_proxy 127.0.0.1:$entrance_port

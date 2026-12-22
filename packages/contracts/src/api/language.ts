@@ -47,6 +47,7 @@ export const languageRoutes = {
     path: '/api/language/settings',
     summary: 'Get the default language preferences',
     auth: 'device',
+    access: 'member',
     responses: { 200: LanguageSettingsSchema },
   }),
   updateSettings: defineRoute({
@@ -63,6 +64,7 @@ export const languageRoutes = {
     // Never downloads anything. When the title has files, offer recheckTitle.
     summary: "Set a title's language preference, or null to follow the default",
     auth: 'device',
+    access: 'member',
     params,
     body: z.strictObject({ preference: LanguagePreferenceSchema.nullable() }),
     responses: { 204: null },
@@ -74,6 +76,7 @@ export const languageRoutes = {
     // Each file's outcome arrives as a language_check event.
     summary: "Check a title's files against its language preference in the background",
     auth: 'device',
+    access: 'member',
     params,
     responses: { 202: null },
     errors: [404],

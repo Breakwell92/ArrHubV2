@@ -61,7 +61,7 @@ const factsOf = (request: TitleRequest) =>
           <EmptyTitle>No requests</EmptyTitle>
           <EmptyDescription>
             <template v-if="isAdmin">What members ask for shows up here.</template>
-            <template v-else>Find something in Discover, then ask for it.</template>
+            <template v-else>You can add titles yourself, from Discover.</template>
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent v-if="!isAdmin">

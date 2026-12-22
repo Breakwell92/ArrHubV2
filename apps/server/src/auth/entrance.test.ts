@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { routes } from '@arrhub/contracts';
 import type { Invite, Member, Route, Session } from '@arrhub/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminToken, asAdmin, createTestApp } from '../testing/app.js';
 import { openFamilyEntrance } from './entrance.js';
+
+// These go through every route or hash passwords, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
 
 const closers: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -21,7 +24,7 @@ interface Answer {
 }
 
 /** The whole server, with the family entrance on a real port. Open at home unless told. */
-const start = async (config: { adminToken?: string; mediaRoots?: string[] } = {}) => {
+const start = async (config: { adminToken?: string | undefined; mediaRoots?: string[] } = {}) => {
   const server = await createTestApp({
     config: { adminToken: undefined, defaultIndexers: false, ...config },
   });
@@ -124,19 +127,44 @@ describe('the family entrance', () => {
     }
   });
 
-  it.each(['member', 'admin'] as const)(
-    'has no route for admins, whoever asks: %s',
-    async (role) => {
-      const { outside, join } = await start({ adminToken });
-      const { headers } = await join(role);
+  it.each([undefined, adminToken])(
+    'has no route for admins, for a member or whoever sends a token (admin token: %s)',
+    async (token) => {
+      const { outside, join } = await start({ adminToken: token });
+      const { headers } = await join('member');
+      const both = { ...headers, ...asAdmin };
       for (const route of all.filter(({ access }) => access === undefined)) {
-        const { status } = await outside(route.method, pathOf(route), { headers });
-        expect(`${route.method} ${route.path} ${String(status)}`).toMatch(/ 404$/);
+        for (const sent of [headers, asAdmin, both]) {
+          const { status } = await outside(route.method, pathOf(route), { headers: sent });
+          expect(`${route.method} ${route.path} ${String(status)}`).toMatch(/ 404$/);
+        }
       }
     },
   );
 
-  it('lets members in everywhere else, and shows an admin no more than that', async () => {
+  it('lets a person signed in as an admin do what admins do, until they are not one', async () => {
+    const { app, outside, join } = await start({ adminToken });
+    const { member, headers } = await join('admin');
+    const settings = async (extra = {}) =>
+      (await outside('GET', '/api/settings', { headers: { ...headers, ...extra } })).status;
+    expect(await settings()).toBe(200);
+    const patch = (extra = {}) =>
+      outside('PATCH', '/api/settings', { headers: { ...headers, ...extra }, body: {} });
+    expect((await patch()).status).toBe(200);
+    // Another site can't use their cookie.
+    expect((await patch({ 'sec-fetch-site': 'cross-site' })).status).toBe(404);
+    // Nor does being an admin open MCP.
+    expect((await outside('POST', '/mcp', { headers })).status).toBe(404);
+    const url = `/api/members/${member.id}`;
+    await app.inject({ method: 'PATCH', url, payload: { role: 'member' }, headers: asAdmin });
+    expect(await settings()).toBe(404);
+    await app.inject({ method: 'PATCH', url, payload: { role: 'admin' }, headers: asAdmin });
+    expect(await settings()).toBe(200);
+    await outside('DELETE', '/api/session', { headers });
+    expect(await settings()).toBe(404);
+  });
+
+  it('lets members in everywhere else, and tells the app who is an admin', async () => {
     const { outside, join } = await start();
     const member = await join('member', 'Sam');
     const admin = await join('admin', 'Alex');
@@ -148,7 +176,36 @@ describe('the family entrance', () => {
       expect([401, 403], route.path).not.toContain(status);
     }
     const session = await outside('GET', '/api/session', { headers: admin.headers });
-    expect(JSON.parse(session.body)).toMatchObject({ role: 'member', member: { role: 'admin' } });
+    expect(JSON.parse(session.body)).toMatchObject({ role: 'admin', member: { role: 'admin' } });
+  });
+
+  it('lets a member change and delete titles, without choosing or seeing folders', async () => {
+    const { outside, join, database } = await start();
+    const { headers } = await join('member');
+    const title = database.titles.create({
+      mediaType: 'film',
+      title: 'Alien',
+      alternativeTitles: [],
+      externalIds: { tmdb: '348' },
+      monitored: true,
+      waitForMatch: false,
+      rootFolder: '/mnt/secret-place',
+    });
+    const url = `/api/library/${title.id}`;
+    const changed = await outside('PATCH', url, { headers, body: { monitored: false } });
+    expect(changed.status).toBe(200);
+    expect(JSON.parse(changed.body)).toMatchObject({ title: 'Alien', monitored: false });
+    expect(changed.body).not.toContain('secret-place');
+    const moved = await outside('PATCH', url, { headers, body: { folder: '/mnt/elsewhere' } });
+    expect(moved.status).toBe(400);
+    const chosen = {
+      mediaType: 'film',
+      externalIds: { tmdb: '1' },
+      rootFolder: '/mnt/elsewhere',
+    };
+    expect((await outside('POST', '/api/library', { headers, body: chosen })).status).toBe(400);
+    expect((await outside('DELETE', `${url}?deleteFiles=true`, { headers })).status).toBe(204);
+    expect(database.titles.get(title.id)).toBeUndefined();
   });
 
   it('takes no admin token, and has no MCP or API description', async () => {
@@ -266,7 +323,7 @@ describe('signing in', () => {
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
     expect((await signIn(password, '203.0.113.50')).status).toBe(201);
     // Each try hashes a password, which is slow on purpose.
-  }, 30_000);
+  });
 
   it('plays an album for everyone, but saves it only for those who may download', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'arrhub-entrance-'));
@@ -300,6 +357,21 @@ describe('signing in', () => {
     });
     expect([await status(downloadUrl), await status(streamUrl)]).toEqual([401, 200]);
   });
+
+  it('makes everyone wait who guesses at one admin from many addresses', async () => {
+    const { outside, join } = await start();
+    await join('admin', 'Alex');
+    const statuses: number[] = [];
+    for (let guess = 0; guess < 21; guess += 1) {
+      const { status } = await outside('POST', '/api/session', {
+        from: `198.51.100.${String(guess)}`,
+        body: { name: 'alex', password: 'wrong password', device: { name: 'x' } },
+      });
+      statuses.push(status);
+    }
+    expect(statuses.slice(0, 20)).toEqual(Array.from({ length: 20 }, () => 401));
+    expect(statuses[20]).toBe(429);
+  }, 60_000);
 
   it('acts at once on a new role and a removed person', async () => {
     const { app, outside, join } = await start();

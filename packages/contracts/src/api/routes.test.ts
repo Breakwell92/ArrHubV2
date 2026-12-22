@@ -52,6 +52,12 @@ describe('routes', () => {
           "session.get",
           "library.list",
           "library.get",
+          "library.add",
+          "library.update",
+          "library.remove",
+          "library.setSeasonMonitored",
+          "library.setEpisodeMonitored",
+          "games.setPlatforms",
           "calendar.list",
           "metadata.search",
           "metadata.discover",
@@ -61,6 +67,17 @@ describe('routes', () => {
           "requests.list",
           "requests.create",
           "requests.remove",
+          "search.start",
+          "search.get",
+          "search.automatic",
+          "search.grab",
+          "queue.list",
+          "queue.remove",
+          "queue.retryImport",
+          "quality.listProfiles",
+          "language.getSettings",
+          "language.setTitlePreference",
+          "language.recheckTitle",
           "files.info",
           "files.createLinks",
           "files.createSeasonLinks",
@@ -71,17 +88,25 @@ describe('routes', () => {
           "copies.list",
           "copies.start",
           "copies.get",
+          "copies.cancel",
           "copies.download",
           "subtitles.getTitle",
           "subtitles.getFile",
+          "subtitles.find",
           "subtitles.read",
           "events.stream",
+          "feedback.send",
           "push.getConfig",
           "push.save",
           "push.remove",
           "push.test",
           "music.listArtists",
+          "music.lookupArtists",
+          "music.addArtist",
           "music.getArtist",
+          "music.updateArtist",
+          "music.removeArtist",
+          "music.refreshArtist",
           "music.getAlbum",
         ],
       }
@@ -119,7 +144,7 @@ describe('routes', () => {
 
 describe('errorStatuses', () => {
   it('adds the failures that follow from the route itself', () => {
-    expect(errorStatuses(routes.library.add)).toEqual([400, 401, 403, 404, 409, 500]);
+    expect(errorStatuses(routes.library.add)).toEqual([400, 401, 404, 409, 500]);
     expect(errorStatuses(routes.system.status)).toEqual([401, 403, 500]);
     expect(errorStatuses(routes.system.health)).toEqual([500]);
   });

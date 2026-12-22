@@ -38,6 +38,7 @@ export const qualityRoutes = {
     path: '/api/quality/profiles',
     summary: 'List quality profiles with their size limits',
     auth: 'device',
+    access: 'member',
     query: listQuery(['name'], 'name', {}),
     responses: { 200: pageOf(QualityProfileSchema) },
   }),

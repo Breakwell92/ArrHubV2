@@ -32,7 +32,7 @@ export const entranceHeaders = {
 
 /**
  * Opens the family entrance: a second port onto the same app, whose requests are marked so that
- * `Authenticator.check` only lets a signed-in person reach what family may do. Call it before the
+ * `Authenticator.check` only lets a signed-in person in, to what their role may do. Call it before the
  * app listens. It closes with the app.
  */
 export const openFamilyEntrance = async (

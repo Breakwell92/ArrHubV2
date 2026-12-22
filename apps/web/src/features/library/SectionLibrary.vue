@@ -23,7 +23,6 @@ import RemovedNotice from './RemovedNotice.vue';
 import { sectionById } from './sections';
 import TitleCard from './TitleCard.vue';
 import TitleRow from './TitleRow.vue';
-import { isAdmin } from '@/stores/session';
 
 /** A section's titles, laid out as in v1: a filter box, a sort and a filter button, and posters. */
 const props = defineProps<{ sectionId: LibrarySection }>();
@@ -103,7 +102,7 @@ const gridClass =
   <!-- On a phone, room below the last row for the round button. -->
   <ScreenPage :title="section.label" class="max-md:pb-24">
     <template #actions>
-      <Button v-if="isAdmin" as-child class="max-md:hidden">
+      <Button as-child class="max-md:hidden">
         <RouterLink :to="addPath">
           <PlusIcon data-icon="inline-start" />
           {{ section.addLabel }}
@@ -189,7 +188,7 @@ const gridClass =
       <EmptyHeader>
         <EmptyMedia variant="icon"><component :is="section.icon" /></EmptyMedia>
         <EmptyTitle>No {{ section.nouns.many }} yet</EmptyTitle>
-        <EmptyDescription v-if="isAdmin">{{ section.emptyHint }}</EmptyDescription>
+        <EmptyDescription>{{ section.emptyHint }}</EmptyDescription>
       </EmptyHeader>
     </Empty>
 
@@ -212,7 +211,6 @@ const gridClass =
     </template>
 
     <RouterLink
-      v-if="isAdmin"
       :to="addPath"
       :aria-label="section.addLabel"
       class="fixed right-[calc(env(safe-area-inset-right)+1rem)] bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)+1rem)] z-30 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:hidden"

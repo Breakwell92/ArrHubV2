@@ -81,8 +81,8 @@ export const useDiscoverStore = defineStore('discover', () => {
       const settings = options.data;
       if (settings === undefined) throw new Error("The library's settings didn't load");
       const { mediaType, externalIds } = result;
-      const qualityProfileId =
-        settings.defaultQualityProfiles[mediaType] ?? settings.profiles[0]?.id;
+      const defaults = settings.defaultQualityProfiles;
+      const qualityProfileId = defaults && (defaults[mediaType] ?? settings.profiles[0]?.id);
       const rootFolder = options.foldersFor(mediaType)[0];
       const title = await api.library.add({
         body: {

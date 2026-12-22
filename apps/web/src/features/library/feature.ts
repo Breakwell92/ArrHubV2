@@ -22,7 +22,7 @@ export default defineFeature({
       {
         path: `${path}/add`,
         name: `add-${id}`,
-        meta: { title: addLabel },
+        meta: { title: addLabel, access: 'member' as const },
         component: () => import('./AddTitleScreen.vue'),
         props: { section: id },
       },
@@ -32,7 +32,7 @@ export default defineFeature({
       // Any type of title, for Discover.
       path: '/library/add',
       name: 'add-title',
-      meta: { title: 'Add a title' },
+      meta: { title: 'Add a title', access: 'member' },
       component: () => import('./AddTitleScreen.vue'),
     },
     {

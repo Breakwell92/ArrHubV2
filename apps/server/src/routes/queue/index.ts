@@ -5,7 +5,9 @@ import type { ImporterDeps } from '@arrhub/importer';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
+import { roleHere } from '../../auth/auth.js';
 import { gameDetailsOf } from '../library/games/details.js';
+import { hideDownload } from '../library/hide-folders.js';
 import { createFailedCheckActions } from './failed-check.js';
 import { createImporter } from './importer.js';
 import type { LanguageCheckOptions } from './language-check.js';
@@ -61,7 +63,7 @@ export const createQueueFeature = (
     });
 
     // Games are named by IGDB, which the library doesn't store.
-    route(queueRoutes.list).handle(async ({ query }) => {
+    route(queueRoutes.list).handle(async ({ query }, request) => {
       await gameDetailsOf(context).warmAll();
       const items = database.downloads
         .list({ statuses: query.status ?? unfinished })
@@ -74,7 +76,11 @@ export const createQueueFeature = (
         return left < right ? -direction : left > right ? direction : 0;
       });
       const start = (query.page - 1) * query.pageSize;
-      return { items: sorted.slice(start, start + query.pageSize), total: sorted.length };
+      const shown = sorted.slice(start, start + query.pageSize);
+      return {
+        items: roleHere(request) === 'admin' ? shown : shown.map(hideDownload),
+        total: sorted.length,
+      };
     });
 
     route(queueRoutes.remove).handle(async ({ params, query }) => {
@@ -88,14 +94,15 @@ export const createQueueFeature = (
     });
 
     // Imports now instead of at the next hourly retry. The hourly retry keeps running.
-    route(queueRoutes.retryImport).handle(async ({ params }) => {
+    route(queueRoutes.retryImport).handle(async ({ params }, request) => {
       await answered(() =>
         importer.retry(params.downloadItemId, { signal: AbortSignal.timeout(importTimeoutMs) }),
       );
       const item =
         database.downloads.get(params.downloadItemId) ??
         fail(404, 'The download left the queue while it was imported');
-      return importer.queueItem(item);
+      const shown = importer.queueItem(item);
+      return roleHere(request) === 'admin' ? shown : hideDownload(shown);
     });
   });
 

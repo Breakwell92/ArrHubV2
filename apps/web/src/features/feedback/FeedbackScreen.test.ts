@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '@/api';
 import { createAppRouter } from '@/router';
+import { clearSession, setSession } from '@/stores/session';
 import { cameFrom } from './came-from';
 
 const server = setupServer();
@@ -13,6 +14,7 @@ let mock: MockApi | undefined;
 let unmount: (() => void) | undefined;
 beforeEach(() => {
   localStorage.clear();
+  clearSession();
   vi.spyOn(api, 'subscribe').mockReturnValue(() => undefined);
   mock = createMockApi({ tickMs: 0 });
   server.listen({ onUnhandledFrame: 'error' });
@@ -68,6 +70,19 @@ it('sends a feature request and links to its ticket', async () => {
   const link = wrapper.get('[data-testid="sent"] a');
   expect(link.text()).toBe('MOCK-1');
   expect(link.attributes('href')).toBe('https://linear.app/mock/issue/MOCK-1');
+});
+
+it('lets a member send one, without the settings or a link to Linear', async () => {
+  setSession({ role: 'member', canDownload: true });
+  const getConfig = vi.spyOn(api.feedback, 'getConfig');
+  vi.spyOn(api.feedback, 'send').mockResolvedValue({ identifier: 'DEV-1' });
+  const wrapper = await open('/feedback');
+  await wrapper.get('#feedback-title').setValue('Subtitles are late');
+  await wrapper.get('form').trigger('submit');
+  await flushPromises();
+  expect(wrapper.get('[data-testid="sent"]').text()).toContain('Thank you');
+  expect(wrapper.find('[data-testid="sent"] a').exists()).toBe(false);
+  expect(getConfig).not.toHaveBeenCalled();
 });
 
 it('asks for a title, and keeps what was typed when sending fails', async () => {

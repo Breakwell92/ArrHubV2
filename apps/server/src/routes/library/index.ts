@@ -13,8 +13,7 @@ import { OrchestratorError } from '@arrhub/search';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
-import { roleHere } from '../../auth/auth.js';
-import { hideFolders } from './hide-folders.js';
+import { refuseFolders, shownTo } from './hide-folders.js';
 import { orchestratorOf } from '../search/orchestrator.js';
 import { readSettings } from '../settings/general.js';
 import { animeLibrary } from './anime/index.js';
@@ -156,9 +155,8 @@ export const createLibraryFeature = (
       });
       const { page, pageSize } = query;
       const shown = sorted.slice((page - 1) * pageSize, page * pageSize);
-      const isAdmin = roleHere(request) === 'admin';
       return {
-        items: isAdmin ? shown : shown.map((title) => hideFolders(title)),
+        items: shown.map((title) => shownTo(request, title)),
         total: items.length,
       };
     });
@@ -168,7 +166,7 @@ export const createLibraryFeature = (
       const kind = kindOf(title.mediaType);
       await kind.warm?.([title]);
       const detail = kind.detail(title);
-      return roleHere(request) === 'admin' ? detail : hideFolders(detail);
+      return shownTo(request, detail);
     });
 
     // Without a profile, the media type's default from the settings, if it still exists. With
@@ -176,7 +174,8 @@ export const createLibraryFeature = (
     // start doesn't undo the add: the wanted search tries again later.
     // Without a root folder or a media folder for its type, the title is still added, with a
     // warning, as nothing can be imported for it until a folder is chosen.
-    route(libraryRoutes.add).handle(async ({ body }) => {
+    route(libraryRoutes.add).handle(async ({ body }, request) => {
+      refuseFolders(request, body);
       const settings = readSettings(database);
       const fallback = settings.defaultQualityProfiles[body.mediaType];
       const qualityProfileId =
@@ -204,10 +203,12 @@ export const createLibraryFeature = (
       const noFolder =
         added.rootFolder === undefined &&
         !settings.mediaFolders.some(({ mediaType }) => mediaType === body.mediaType);
-      return noFolder ? { ...added, warning: 'no_media_folder' as const } : added;
+      const shown = shownTo(request, added);
+      return noFolder ? { ...shown, warning: 'no_media_folder' as const } : shown;
     });
 
-    route(libraryRoutes.update).handle(async ({ params, body }) => {
+    route(libraryRoutes.update).handle(async ({ params, body }, request) => {
+      refuseFolders(request, body);
       const current = titleOf(params.titleId);
       const kind = kindOf(current.mediaType);
       await kind.warm?.([current]);
@@ -228,7 +229,7 @@ export const createLibraryFeature = (
           qualityProfileId: next.qualityProfileId ?? null,
           folder: next.folder ?? null,
         }) ?? fail(404, 'No such title');
-      return kind.detail(saved);
+      return shownTo(request, kind.detail(saved));
     });
 
     route(libraryRoutes.remove).handle(async ({ params, query }) => {

@@ -116,21 +116,52 @@ it('shows a member only what members may use', async () => {
   expect(settings).toEqual(['Appearance', 'Account', 'Notifications']);
   await press('More');
   const text = document.body.textContent;
-  for (const label of ['Films', 'Discover', 'Requests', 'Calendar']) expect(text).toContain(label);
-  for (const label of ['Queue', 'Needs attention', 'AI chat', 'Health', 'Feedback']) {
+  for (const label of ['Films', 'Discover', 'Queue', 'Search', 'Calendar', 'Feedback'])
+    expect(text).toContain(label);
+  for (const label of ['Requests', 'Needs attention', 'AI chat', 'Health']) {
     expect(text).not.toContain(label);
   }
   for (const path of [
     '/settings/people',
     '/settings/indexers',
-    '/queue',
+    '/settings/game-categories',
+    '/queue/history',
     '/attention',
-    '/films/add',
   ]) {
     await router.push('/calendar');
     await router.push(path);
     expect(router.currentRoute.value.path, path).toBe('/films');
   }
+});
+
+it('lets a member add a title in one tap, and choose nothing about folders', async () => {
+  await asSam();
+  const settings = vi.spyOn(api.settings, 'get');
+  const add = vi.spyOn(api.library, 'add');
+  const router = await openApp('/discover');
+  const quick = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLButtonElement>('button[aria-label^="Add "]');
+    if (!found) throw new Error('nothing to add');
+    return found;
+  });
+  quick.click();
+  await vi.waitFor(() => {
+    expect(add).toHaveBeenCalledOnce();
+  });
+  // The server's defaults, which a member can't see.
+  expect(Object.keys(add.mock.calls[0]?.[0].body ?? {}).sort()).toEqual([
+    'externalIds',
+    'mediaType',
+    'monitored',
+    'searchNow',
+  ]);
+  const { items } = await api.library.list({ query: { mediaType: ['film'] } });
+  await router.push(`/library/${items[0]?.id ?? ''}`);
+  await shows('Auto search');
+  await vi.waitFor(() => {
+    expect(document.querySelector('#title-quality')?.textContent).toContain('1080p');
+  });
+  expect(settings).not.toHaveBeenCalled();
 });
 
 it('signs out', async () => {

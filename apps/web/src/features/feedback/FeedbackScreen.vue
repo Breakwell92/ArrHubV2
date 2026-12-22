@@ -34,6 +34,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import LoadState from '@/features/settings/_shared/LoadState.vue';
 import { problemMessage } from '@/features/settings/_shared/problem';
 import ScreenPage from '@/layouts/ScreenPage.vue';
+import { isAdmin } from '@/stores/session';
 import { cameFrom } from './came-from';
 
 /** A bug report or feature request, which the server files as a Linear ticket. */
@@ -42,6 +43,8 @@ const page = cameFrom(useRouter());
 const config = shallowRef<FeedbackConfig>();
 const loadError = shallowRef<unknown>();
 const load = async () => {
+  // Only admins may read where reports go. For anyone else, sending says if it isn't set up.
+  if (!isAdmin.value) return;
   loadError.value = undefined;
   try {
     config.value = await api.feedback.getConfig();
@@ -51,9 +54,11 @@ const load = async () => {
 };
 onMounted(load);
 const loadState = computed(() =>
-  config.value ? 'ready' : loadError.value === undefined ? 'loading' : 'error',
+  config.value || !isAdmin.value ? 'ready' : loadError.value === undefined ? 'loading' : 'error',
 );
-const ready = computed(() => config.value?.hasApiKey === true && config.value.project);
+const ready = computed(
+  () => !isAdmin.value || (config.value?.hasApiKey === true && config.value.project),
+);
 
 const kinds = [
   { value: 'bug', label: 'Bug', icon: BugIcon },
@@ -124,7 +129,8 @@ const send = async () => {
         <CardContent class="flex flex-col items-start gap-4">
           <p class="flex items-center gap-2" role="status">
             <CircleCheckIcon class="size-5 shrink-0 text-brand" aria-hidden="true" />
-            <span>
+            <span v-if="!ticket.url">Sent. Thank you!</span>
+            <span v-else>
               Sent as
               <a
                 :href="ticket.url"

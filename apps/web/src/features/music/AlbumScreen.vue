@@ -47,7 +47,7 @@ import { useAlbumsStore, useArtistsStore } from './music-store';
 import { useMusicPlayer } from './player-store';
 import TrackList from './TrackList.vue';
 import { albumLength, discsOf, queueOf } from './tracks';
-import { canDownload, isAdmin } from '@/stores/session';
+import { canDownload } from '@/stores/session';
 
 /** One album: its tracks, its files, and how it is searched for. */
 const props = defineProps<{ titleId: string }>();
@@ -203,7 +203,7 @@ const narrow = useMediaQuery('(max-width: 639px)');
           <span class="truncate">{{ back.label }}</span>
         </RouterLink>
       </Button>
-      <TitleMoreMenu v-if="isAdmin && detail" @remove="removing = true" />
+      <TitleMoreMenu v-if="detail" @remove="removing = true" />
     </div>
 
     <div v-if="title.state.value === 'loading'" class="flex gap-4" aria-busy="true">
@@ -379,7 +379,7 @@ const narrow = useMediaQuery('(max-width: 639px)');
           </Card>
         </div>
 
-        <Card v-if="isAdmin" size="sm">
+        <Card size="sm">
           <CardHeader>
             <CardTitle as="h2">Settings</CardTitle>
           </CardHeader>

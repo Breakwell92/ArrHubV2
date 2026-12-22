@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import ScreenPage from '@/layouts/ScreenPage.vue';
+import { isAdmin } from '@/stores/session';
 import QueueList from './QueueList.vue';
 import { useQueueStore } from './queue-store';
 import RemoveDialog from './RemoveDialog.vue';
@@ -57,7 +58,7 @@ const removed = (item: QueueItem, action: QueueAction) => {
 
 <template>
   <ScreenPage title="Queue">
-    <template #actions>
+    <template v-if="isAdmin" #actions>
       <Button variant="outline" as-child>
         <RouterLink to="/queue/history">
           <HistoryIcon data-icon="inline-start" />
@@ -110,7 +111,7 @@ const removed = (item: QueueItem, action: QueueAction) => {
         <EmptyTitle>Nothing is downloading</EmptyTitle>
         <EmptyDescription>Grabbed releases show here, and move as they download.</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
+      <EmptyContent v-if="isAdmin">
         <Button variant="outline" as-child>
           <RouterLink to="/queue/history">
             <HistoryIcon data-icon="inline-start" />

@@ -23,6 +23,7 @@ import ToggleSwitch from './ToggleSwitch.vue';
 import NewTitleLanguagePreference from '@/features/language-preferences/NewTitleLanguagePreference.vue';
 import { profilesFor } from '@/stores/quality-profiles';
 import { useLibraryOptionsStore } from './options-store';
+import { isAdmin } from '@/stores/session';
 
 /**
  * The choices for adding one title: quality profile, folder, monitoring, searching now and the
@@ -48,9 +49,10 @@ const languagePreference = shallowRef<LanguagePreference | null>(null);
 watchEffect(() => {
   const data = options.data;
   if (!data) return;
-  if (qualityProfileId.value === '') {
+  const defaults = data.defaultQualityProfiles;
+  if (qualityProfileId.value === '' && defaults) {
     // The saved default, unless that profile is gone.
-    const saved = data.defaultQualityProfiles[props.result.mediaType];
+    const saved = defaults[props.result.mediaType];
     const fallback = profiles.value.find(({ id }) => id === saved) ?? profiles.value[0];
     qualityProfileId.value = fallback?.id ?? '';
   }
@@ -96,12 +98,15 @@ const add = async () => {
           class="w-full [&_select]:h-11 md:[&_select]:h-9"
           :disabled="profiles.length === 0"
         >
+          <NativeSelectOption v-if="options.data && !options.data.defaultQualityProfiles" value="">
+            The usual one
+          </NativeSelectOption>
           <NativeSelectOption v-for="profile in profiles" :key="profile.id" :value="profile.id">
             {{ profile.name }}
           </NativeSelectOption>
         </NativeSelect>
       </Field>
-      <Field>
+      <Field v-if="isAdmin">
         <FieldLabel for="add-folder">Folder</FieldLabel>
         <NativeSelect
           id="add-folder"

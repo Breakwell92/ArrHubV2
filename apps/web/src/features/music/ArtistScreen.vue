@@ -37,7 +37,6 @@ import AlbumCard from './AlbumCard.vue';
 import ArtistAvatar from './ArtistAvatar.vue';
 import { albumTypeLabels, artistFacts, countOf } from './format';
 import { useArtistsStore } from './music-store';
-import { isAdmin } from '@/stores/session';
 
 /** One artist: their albums in the library, and what is added for them as it comes out. */
 const props = defineProps<{ artistId: string }>();
@@ -128,7 +127,7 @@ const gridClass =
           Music
         </RouterLink>
       </Button>
-      <TitleMoreMenu v-if="isAdmin && detail" @remove="removeOpen = true" />
+      <TitleMoreMenu v-if="detail" @remove="removeOpen = true" />
     </div>
 
     <div v-if="artist.state.value === 'loading'" class="flex items-center gap-4" aria-busy="true">
@@ -200,7 +199,7 @@ const gridClass =
           </ul>
         </section>
 
-        <Card v-if="isAdmin" size="sm">
+        <Card size="sm">
           <CardHeader>
             <CardTitle as="h2">Settings</CardTitle>
           </CardHeader>

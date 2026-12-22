@@ -4,12 +4,12 @@ import type { MemberRole } from '@arrhub/contracts';
 export const roles: Record<MemberRole, { label: string; explanation: string }> = {
   member: {
     label: 'Member',
-    explanation: 'Browses, watches, and asks for titles. Changes nothing in the library.',
+    explanation: 'Watches, adds, searches for, downloads and deletes titles. No settings.',
   },
   admin: {
     label: 'Admin',
     explanation:
-      'Does everything, including deleting files and changing settings, at home or on Tailscale.',
+      'Does everything, including deleting files and changing settings, from any address.',
   },
 };
 export const roleNames: MemberRole[] = ['member', 'admin'];
