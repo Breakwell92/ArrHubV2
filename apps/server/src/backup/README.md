@@ -18,7 +18,7 @@ The default folder is `backups` in the data folder. Put it on another disk so a 
 
 ## Secrets
 
-The database keeps indexer API keys, the download client password and the AI keys in plain columns, read only through their repositories. In the copy, each is replaced:
+The database keeps indexer API keys, the download client password and the AI keys in plain columns, read only through their repositories. The Plex token and Linear API key are in the settings of their features; `secretSettings` in `secrets.ts` lists those. In the copy, each is replaced:
 
 - **With a passphrase**, by `arrhub-sealed:v1:` and AES-256-GCM of the value. The key comes from the passphrase with scrypt (N = 65536, r = 8, p = 1) and a random salt per backup. The manifest holds the salt and a sealed check value, never the passphrase or the key.
 - **Without one**, by nothing. The manifest lists what was left out.

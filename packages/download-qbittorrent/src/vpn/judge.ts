@@ -26,14 +26,24 @@ export interface VpnCheck {
 
 const anyAddress = ['', '0.0.0.0', '::'];
 
+/** Where qBittorrent runs when ArrHub can't see its interfaces. */
+export type Elsewhere = 'another_machine' | 'container';
+
+const elsewhereNames: Record<Elsewhere, { on: string; that: string }> = {
+  another_machine: { on: 'on another machine', that: "that machine's interfaces" },
+  container: { on: 'in a container', that: "the container's interfaces" },
+};
+
 /**
  * Whether qBittorrent is bound to the required interface and it is up. `here` is this machine's
- * interfaces when qBittorrent runs on it, and is left out when it runs elsewhere.
+ * interfaces when qBittorrent runs on it, and is left out when it runs elsewhere: `elsewhere` says
+ * where, for the messages.
  */
 export function judgeBinding(
   required: string,
   binding: QbittorrentBinding,
   here?: LocalInterfaces,
+  elsewhere: Elsewhere = 'another_machine',
 ): VpnCheck {
   const checkedHere = here !== undefined;
   const fail = (problem: VpnProblem, message: string): VpnCheck => ({
@@ -57,7 +67,7 @@ export function judgeBinding(
     if (!here) {
       return fail(
         'address_only',
-        `qBittorrent is bound only to the address ${address}, and ArrHub can't tell which interface has it on another machine. Bind qBittorrent to ${required}`,
+        `qBittorrent is bound only to the address ${address}, and ArrHub can't tell which interface has it ${elsewhereNames[elsewhere].on}. Bind qBittorrent to ${required}`,
       );
     }
     const owner = Object.entries(here).find(([, infos]) =>
@@ -99,7 +109,7 @@ export function judgeBinding(
   }
   return {
     ok: true,
-    message: `qBittorrent is bound to ${required}, and says it is up. ArrHub can't see that machine's interfaces itself`,
+    message: `qBittorrent is bound to ${required}, and says it is up. ArrHub can't see ${elsewhereNames[elsewhere].that} itself`,
     checkedHere,
   };
 }

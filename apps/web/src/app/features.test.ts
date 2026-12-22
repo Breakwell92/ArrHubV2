@@ -19,6 +19,7 @@ it('leads somewhere from every navigation entry and settings section', () => {
     'Needs attention',
     'AI chat',
     'Health',
+    'Feedback',
     'Settings',
   ]);
   expect(navEntries.filter(({ to }) => !isFound(to))).toEqual([]);

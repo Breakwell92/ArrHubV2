@@ -215,6 +215,8 @@ describe('the mock', () => {
     });
     expect(cleared.hasPassword).toBe(false);
     expect(cleared).not.toHaveProperty('vpnInterface');
+    const contained = await client.downloadClient.update({ body: { inContainer: true } });
+    expect(contained.inContainer).toBe(true);
 
     const local = { apiKey: 'a-key' };
     expect((await client.ai.updateSettings({ body: { local } })).local?.hasApiKey).toBe(true);
@@ -499,6 +501,18 @@ describe('the mock', () => {
     const tested = await client.plex.test({ body: {} });
     expect(tested.ok).toBe(true);
     expect(tested.sections).toHaveLength(2);
+  });
+
+  it('sends feedback once Linear is set up', async () => {
+    const report = { kind: 'bug' as const, title: 'The queue is stuck' };
+    await expect(client.feedback.send({ body: report })).rejects.toMatchObject({
+      problem: { status: 409 },
+    });
+    const { projects } = await client.feedback.test({ body: { apiKey: 'lin_api_mock' } });
+    const [project] = projects;
+    const saved = await client.feedback.updateConfig({ body: { apiKey: 'lin_api_mock', project } });
+    expect(saved).toEqual({ hasApiKey: true, project });
+    expect(await client.feedback.send({ body: report })).toMatchObject({ identifier: 'MOCK-1' });
   });
 
   it('adds an artist found by the lookup, and changes and removes them', async () => {

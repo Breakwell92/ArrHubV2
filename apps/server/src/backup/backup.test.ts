@@ -14,6 +14,7 @@ import { migrateDatabase, openDatabase } from '@arrhub/db';
 import type { Database } from '@arrhub/db';
 import SqliteDatabase from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { backupNameAt, createBackup, listBackups, pruneBackups } from './backup.js';
 import { WrongPassphraseError } from './crypto.js';
 import { readManifest } from './manifest.js';
@@ -374,6 +375,40 @@ describe('keeping the last N', () => {
     expect(listed?.problem).toBe(
       'It was made by ArrHub 1.0.0, which is newer than this server (0.1.0)',
     );
+  });
+});
+
+describe('secrets in settings', () => {
+  const values = { plex: 'plex-token-very-secret', feedback: 'lin_api_very_secret' };
+  const setUpSettings = () => {
+    const setup = setUp();
+    setup.database.settings.set('plex', { url: 'http://127.0.0.1:32400', token: values.plex });
+    setup.database.settings.set('feedback', { apiKey: values.feedback, project: { id: 'p1' } });
+    return setup;
+  };
+
+  it('seals them in the copy and opens them on restore', async () => {
+    const setup = setUpSettings();
+    const { name } = await backUp(setup, 'a long passphrase');
+    for (const value of Object.values(values)) {
+      expect(fileHas(join(setup.folder, name, 'arrhub.db'), value)).toBe(false);
+    }
+    const { database } = await restoreFresh(join(setup.folder, name), 'a long passphrase');
+    expect(database.settings.get('plex', z.unknown())).toMatchObject({ token: values.plex });
+    expect(database.settings.get('feedback', z.unknown())).toMatchObject({
+      apiKey: values.feedback,
+    });
+  });
+
+  it('leaves them out without a passphrase, and keeps the rest', async () => {
+    const setup = setUpSettings();
+    const { name } = await backUp(setup);
+    for (const value of Object.values(values)) {
+      expect(fileHas(join(setup.folder, name, 'arrhub.db'), value)).toBe(false);
+    }
+    const { database } = await restoreFresh(join(setup.folder, name));
+    expect(database.settings.get('plex', z.unknown())).toEqual({ url: 'http://127.0.0.1:32400' });
+    expect(database.settings.get('feedback', z.unknown())).toEqual({ project: { id: 'p1' } });
   });
 });
 

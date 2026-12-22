@@ -1,12 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "4c8c7fb1-d9fb-4340-9977-8c92b917a993",
-  "prevIds": [
-    "8b737459-85fe-4c08-9110-34439ba15a2d",
-    "c7ee8722-0808-4d22-a270-8059e12011bd",
-    "c8295904-2f10-4001-8497-4bd60ceda959"
-  ],
+  "id": "574c11fe-84ac-4ad2-9d43-a05a3dc8fe48",
+  "prevIds": ["1bf586ae-5932-4b9a-82d0-d41e4af07dc7"],
   "ddl": [
     {
       "name": "device_tokens",
@@ -2642,6 +2638,16 @@
       "table": "download_client",
       "name": "vpn_interface",
       "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "download_client",
+      "name": "in_container",
+      "type": "integer",
       "notNull": false,
       "autoincrement": false,
       "default": null,

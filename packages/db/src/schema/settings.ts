@@ -20,6 +20,8 @@ export const downloadClient = sqliteTable(
     // Secret: read only by DownloadClientRepository.getPassword.
     password: text('password'),
     vpnInterface: text('vpn_interface'),
+    // Null, as for a client saved before this column, means false.
+    inContainer: integer('in_container', { mode: 'boolean' }),
     categories: text('categories', { mode: 'json' })
       .$type<DownloadClientSettings['categories']>()
       .notNull()

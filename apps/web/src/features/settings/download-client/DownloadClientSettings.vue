@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
@@ -22,6 +23,7 @@ import LoadState from '../_shared/LoadState.vue';
 import { mediaTypeNames, settingsMediaTypes } from '../_shared/media-types';
 import { fieldErrors, problemMessage } from '../_shared/problem';
 import SecretField from '../_shared/SecretField.vue';
+import ToggleSwitch from '../_shared/SettingsSwitch.vue';
 import { useDownloadClientStore } from './download-client-store';
 import { categoryPrefix, type DownloadClientForm, formProblems, toChanges, toForm } from './form';
 import SeedingCard from './SeedingCard.vue';
@@ -164,6 +166,17 @@ const inputClass = 'h-11 md:h-9';
                   When set, nothing is grabbed unless qBittorrent is bound to this interface and it
                   is up. Leave it empty to grab without a VPN.
                 </FieldDescription>
+              </Field>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel for="qbit-container">qBittorrent runs in a container</FieldLabel>
+                  <FieldDescription>
+                    Turn on when qBittorrent runs behind a VPN container, such as gluetun. Its VPN
+                    interface isn't on this machine, so ArrHub trusts qBittorrent's own list of
+                    interfaces instead of looking for it here.
+                  </FieldDescription>
+                </FieldContent>
+                <ToggleSwitch id="qbit-container" v-model="form.inContainer" />
               </Field>
             </FieldGroup>
 

@@ -15,6 +15,8 @@ export interface DownloadClientForm {
   /** `undefined` keeps the saved password, a string replaces it and `null` removes it. */
   password: string | null | undefined;
   vpnInterface: string;
+  /** qBittorrent runs in a container, so the VPN check trusts its own list of interfaces. */
+  inContainer: boolean;
   categories: Record<SettingsMediaType, string>;
 }
 
@@ -23,6 +25,7 @@ export const toForm = (config: DownloadClientConfig): DownloadClientForm => ({
   username: config.username ?? '',
   password: undefined,
   vpnInterface: config.vpnInterface ?? '',
+  inContainer: config.inContainer ?? false,
   categories: {
     film: config.categories.film ?? '',
     series: config.categories.series ?? '',
@@ -71,6 +74,7 @@ export const toChanges = (
   if (form.vpnInterface.trim() !== (saved.vpnInterface ?? '')) {
     changes.vpnInterface = orNull(form.vpnInterface);
   }
+  if (form.inContainer !== (saved.inContainer ?? false)) changes.inContainer = form.inContainer;
   const categories: NonNullable<DownloadClientChanges['categories']> = {};
   for (const mediaType of settingsMediaTypes) {
     const category = form.categories[mediaType].trim();
