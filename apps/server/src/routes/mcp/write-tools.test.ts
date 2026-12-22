@@ -241,9 +241,11 @@ describe('the MCP write tools through /mcp', () => {
       for (const reply of [refused, grabbed, capped, asked]) {
         expect(findTmdbData(reply)).toBeUndefined();
         const json = JSON.stringify(reply);
-        for (const leak of ['A heist story', 'Heat Wave Alt', 'magnet:', '949']) {
+        for (const leak of ['A heist story', 'Heat Wave Alt', 'magnet:']) {
           expect(json).not.toContain(leak);
         }
+        // The TMDB ID as a whole value, since a random ID can have the same digits in it.
+        expect(json).not.toMatch(/(?<![\w.-])949(?![\w-])/);
       }
     },
   );
