@@ -1,6 +1,7 @@
 import { type Component, computed, toValue } from 'vue';
 import { useRoute } from 'vue-router';
 import { navEntries } from '@/app/features';
+import { may } from '@/stores/session';
 
 export interface NavItem {
   label: string;
@@ -19,11 +20,13 @@ export interface NavItem {
  */
 export const useNavigation = () => {
   const route = useRoute();
-  const entries = navEntries.map((entry) => ({
-    entry,
-    badge: entry.useBadge?.() ?? 0,
-    active: entry.useActive?.() ?? false,
-  }));
+  const entries = navEntries
+    .filter(({ access }) => may(access))
+    .map((entry) => ({
+      entry,
+      badge: entry.useBadge?.() ?? 0,
+      active: entry.useActive?.() ?? false,
+    }));
   return computed(() =>
     entries.map(
       ({

@@ -11,7 +11,7 @@ beforeEach(() => {
 
 const hashOf = (text: string) => HashSchema.parse(createHash('sha256').update(text).digest('hex'));
 const later = () => new Date(Date.now() + 60_000).toISOString();
-const sam = { name: 'Sam', role: 'family', canDownload: true } as const;
+const sam = { name: 'Sam', role: 'member', canDownload: true } as const;
 
 describe('MemberRepository', () => {
   it('keeps names unique whatever their case', () => {

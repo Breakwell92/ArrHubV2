@@ -16,6 +16,7 @@ import { Spinner } from '@/components/ui/spinner';
 import AddTitleForm from '@/features/library/AddTitleForm.vue';
 import { statusDetails } from '@/features/library/format';
 import { keyOf, useDiscoverStore } from './discover-store';
+import { isAdmin } from '@/stores/session';
 
 /**
  * Adds a title as Discover's cards do: in one tap with the defaults, or with the add sheet's
@@ -52,7 +53,7 @@ const onAdded = (title: LibraryTitleDetail) => {
         </RouterLink>
       </Button>
     </div>
-    <div v-else class="flex flex-wrap gap-2">
+    <div v-else-if="isAdmin" class="flex flex-wrap gap-2">
       <Button
         :disabled="outcome?.state === 'adding'"
         :aria-label="`Add ${result.title}`"

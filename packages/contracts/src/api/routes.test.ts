@@ -32,13 +32,12 @@ describe('routes', () => {
     ]);
   });
 
-  it('lets people who are not owners reach only these routes', () => {
+  it('lets members and strangers reach only these routes', () => {
     const listed = (access: Route['access']) =>
       all.filter(({ route }) => route.access === access).map(({ name }) => name);
     expect({
       anyone: listed('anyone'),
-      requester: listed('requester'),
-      family: listed('family'),
+      member: listed('member'),
     }).toMatchInlineSnapshot(`
       {
         "anyone": [
@@ -48,7 +47,16 @@ describe('routes', () => {
           "session.acceptInvite",
           "system.health",
         ],
-        "family": [
+        "member": [
+          "session.get",
+          "library.list",
+          "library.get",
+          "calendar.list",
+          "metadata.search",
+          "metadata.discover",
+          "metadata.details",
+          "metadata.person",
+          "metadata.image",
           "files.info",
           "files.createLinks",
           "files.createSeasonLinks",
@@ -61,17 +69,6 @@ describe('routes', () => {
           "subtitles.getTitle",
           "subtitles.getFile",
           "subtitles.read",
-        ],
-        "requester": [
-          "session.get",
-          "library.list",
-          "library.get",
-          "calendar.list",
-          "metadata.search",
-          "metadata.discover",
-          "metadata.details",
-          "metadata.person",
-          "metadata.image",
           "events.stream",
           "music.listArtists",
           "music.getArtist",

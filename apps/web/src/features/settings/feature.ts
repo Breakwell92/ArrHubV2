@@ -7,6 +7,7 @@ export default defineFeature({
     label: 'Settings',
     icon: SettingsIcon,
     to: '/settings',
+    access: 'member',
     order: 80,
     phone: 'more',
     atFoot: true,

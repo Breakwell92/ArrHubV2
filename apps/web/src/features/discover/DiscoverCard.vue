@@ -9,6 +9,7 @@ import { mediaTypeLabels } from '@/features/library/format';
 import PosterImage from '@/features/library/PosterImage.vue';
 import { keyOf, useDiscoverStore } from './discover-store';
 import { detailPath } from './links';
+import { isAdmin } from '@/stores/session';
 
 /**
  * A poster in a row. Tapping it opens the title's detail view, or the library title when there is
@@ -98,7 +99,7 @@ const detail = computed(() =>
     </component>
 
     <Button
-      v-if="!library"
+      v-if="!library && isAdmin"
       size="icon"
       variant="secondary"
       class="absolute top-1.5 right-1.5 rounded-full bg-background/85 shadow-sm backdrop-blur-sm hover:bg-background"

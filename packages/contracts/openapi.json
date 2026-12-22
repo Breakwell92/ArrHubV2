@@ -15556,9 +15556,8 @@
       "MemberRole": {
         "type": "string",
         "enum": [
-          "requester",
-          "family",
-          "owner"
+          "member",
+          "admin"
         ]
       },
       "MetadataResult": {

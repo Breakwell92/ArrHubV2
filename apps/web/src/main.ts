@@ -12,6 +12,7 @@ import App from './app/App.vue';
 import { startUpdates } from './app/updates';
 import { startConnection } from './features/connection/connection';
 import { createAppRouter } from './router';
+import { clearSession } from './stores/session';
 import { startTheme } from './theme/theme';
 
 // `pnpm --filter web dev:mock`. Vite drops this from every other build.
@@ -25,8 +26,11 @@ startTheme();
 const router = createAppRouter(createWebHistory());
 
 onSignedOut(() => {
+  clearSession();
   const { name, fullPath } = router.currentRoute.value;
-  if (name !== 'sign-in') void router.push({ name: 'sign-in', query: { next: fullPath } });
+  // Someone with an invite isn't signed in yet.
+  if (name !== 'sign-in' && name !== 'join')
+    void router.push({ name: 'sign-in', query: { next: fullPath } });
 });
 
 startUpdates(router);

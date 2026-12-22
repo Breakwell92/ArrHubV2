@@ -20,7 +20,7 @@ interface Answer {
 /** The whole server, with the family entrance on a real port. Open at home unless told. */
 const start = async (config: { adminToken?: string } = {}) => {
   const server = await createTestApp({
-    config: { adminToken: undefined, defaultIndexers: false, ...config } as never,
+    config: { adminToken: undefined, defaultIndexers: false, ...config },
   });
   const { port } = await openFamilyEntrance(server.app, { host: '127.0.0.1', port: 0 });
   closers.push(() => server.app.close());
@@ -121,8 +121,8 @@ describe('the family entrance', () => {
     }
   });
 
-  it.each(['requester', 'family', 'owner'] as const)(
-    'has no route for owners, whoever asks: %s',
+  it.each(['member', 'admin'] as const)(
+    'has no route for admins, whoever asks: %s',
     async (role) => {
       const { outside, join } = await start({ adminToken });
       const { headers } = await join(role);
@@ -133,20 +133,19 @@ describe('the family entrance', () => {
     },
   );
 
-  it('keeps a requester from watching, and lets family', async () => {
+  it('lets members in everywhere else, and shows an admin no more than that', async () => {
     const { outside, join } = await start();
-    const requester = await join('requester', 'Alex');
-    const family = await join('family', 'Sam');
+    const member = await join('member', 'Sam');
+    const admin = await join('admin', 'Alex');
     for (const route of all.filter(
-      ({ access, auth }) => access === 'family' && auth === 'device',
+      ({ access, auth }) => access === 'member' && auth === 'device',
     )) {
-      const asked = await outside(route.method, pathOf(route), { headers: requester.headers });
-      expect(`${route.path} ${String(asked.status)}`).toMatch(/ 403$/);
-      const allowed = await outside(route.method, pathOf(route), { headers: family.headers });
-      expect([400, 404], route.path).toContain(allowed.status);
+      if (route.path === '/api/events') continue;
+      const { status } = await outside(route.method, pathOf(route), { headers: member.headers });
+      expect([401, 403], route.path).not.toContain(status);
     }
-    const library = await outside('GET', '/api/library', { headers: requester.headers });
-    expect(library.status).toBe(200);
+    const session = await outside('GET', '/api/session', { headers: admin.headers });
+    expect(JSON.parse(session.body)).toMatchObject({ role: 'member', member: { role: 'admin' } });
   });
 
   it('takes no admin token, and has no MCP or API description', async () => {
@@ -191,7 +190,7 @@ describe('the family entrance', () => {
 describe('signing in', () => {
   it('lets an invite work once, with a cookie scripts and other sites cannot use', async () => {
     const { outside, add, accept, cookieOf } = await start();
-    const { secret, member } = await add('family');
+    const { secret, member } = await add('member');
     const read = await outside('POST', '/api/invites/read', { body: { secret } });
     expect(JSON.parse(read.body)).toMatchObject({ name: 'Sam' });
     const [first, second] = await Promise.all([accept(secret), accept(secret)]);
@@ -201,7 +200,7 @@ describe('signing in', () => {
       /^arrhub_session=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=15552000; Secure$/,
     );
     const session = JSON.parse(accepted.body) as Session;
-    expect(session).toMatchObject({ role: 'family', canDownload: true, member: { id: member.id } });
+    expect(session).toMatchObject({ role: 'member', canDownload: true, member: { id: member.id } });
     expect(accepted.body).not.toContain(cookieOf(accepted).split('=')[1]);
 
     const cookie = cookieOf(accepted);
@@ -214,7 +213,7 @@ describe('signing in', () => {
 
   it('refuses an expired or replaced invite, and never stores a secret or password', async () => {
     const { app, add, accept, database, lines, password } = await start();
-    const { secret, member } = await add('family');
+    const { secret, member } = await add('member');
     const again = await app.inject({
       method: 'POST',
       url: `/api/members/${member.id}/invites`,
@@ -230,7 +229,7 @@ describe('signing in', () => {
 
   it('signs in by name in any case, and out again', async () => {
     const { outside, join, cookieOf, password } = await start();
-    await join('family');
+    await join('member');
     const signIn = (name: string, tried: string) =>
       outside('POST', '/api/session', { body: { name, password: tried, device: { name: 'TV' } } });
     expect((await signIn('Sam', 'wrong password')).body).toBe(
@@ -246,7 +245,7 @@ describe('signing in', () => {
 
   it('makes a guesser wait, whatever addresses they claim, and nobody else', async () => {
     const { outside, join, password } = await start();
-    await join('family');
+    await join('member');
     const signIn = (tried: string, from: string) =>
       outside('POST', '/api/session', {
         from,
@@ -265,15 +264,17 @@ describe('signing in', () => {
     expect((await signIn(password, '203.0.113.50')).status).toBe(201);
   });
 
-  it('acts at once on a new role, a revoked device and a removed person', async () => {
+  it('acts at once on a new role and a removed person', async () => {
     const { app, outside, join } = await start();
-    const { member, headers } = await join('family');
+    const { member, headers } = await join('member');
     const info = '/api/files/00000000-0000-4000-8000-000000000001/info';
     const status = async (path = info) => (await outside('GET', path, { headers })).status;
     expect(await status()).toBe(404);
     const url = `/api/members/${member.id}`;
-    await app.inject({ method: 'PATCH', url, payload: { role: 'requester' } });
-    expect(await status()).toBe(403);
+    const settings = async () => (await app.inject({ url: '/api/settings', headers })).statusCode;
+    expect(await settings()).toBe(403);
+    await app.inject({ method: 'PATCH', url, payload: { role: 'admin' } });
+    expect(await settings()).toBe(200);
     await app.inject({ method: 'DELETE', url });
     expect(await status('/api/session')).toBe(401);
   });
@@ -282,8 +283,8 @@ describe('signing in', () => {
 describe('at home', () => {
   it('stays open without an admin token, but keeps a signed-in person to their role', async () => {
     const { app, join } = await start();
-    expect((await app.inject('/api/session')).json()).toEqual({ role: 'owner', canDownload: true });
-    const { headers } = await join('family');
+    expect((await app.inject('/api/session')).json()).toEqual({ role: 'admin', canDownload: true });
+    const { headers } = await join('member');
     expect((await app.inject({ url: '/api/library', headers })).statusCode).toBe(200);
     expect((await app.inject({ url: '/api/settings', headers })).statusCode).toBe(403);
   });

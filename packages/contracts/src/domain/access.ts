@@ -3,10 +3,9 @@ import { HashSchema, IsoDateTimeSchema, NonEmptyStringSchema } from './common.js
 import { DeviceIdSchema, DeviceTokenIdSchema, MemberIdSchema } from './ids.js';
 
 /**
- * What a person may do. A `requester` browses and asks for titles, `family` also watches, and an
- * `owner` does everything.
+ * What a person may do. A `member` browses and watches, and an `admin` does everything.
  */
-export const MemberRoleSchema = z.enum(['requester', 'family', 'owner']);
+export const MemberRoleSchema = z.enum(['member', 'admin']);
 export type MemberRole = z.infer<typeof MemberRoleSchema>;
 
 /** People sign in with it, so it is unique whatever its case. */
@@ -17,7 +16,7 @@ export const MemberSchema = z.strictObject({
   id: MemberIdSchema,
   name: MemberNameSchema,
   role: MemberRoleSchema,
-  // Whether they may save files to their own device. A requester never can.
+  // Whether they may save files to their own device. An admin always may.
   canDownload: z.boolean(),
   // False until they use their first invite.
   joined: z.boolean(),

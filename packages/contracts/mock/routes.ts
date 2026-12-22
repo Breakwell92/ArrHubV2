@@ -384,11 +384,11 @@ export const createRouteHandlers = (
 
   const session = (): Session => {
     const member = state.members.find(({ id: memberId }) => memberId === state.signedInAs);
-    if (!member) return { role: 'owner', canDownload: true };
+    if (!member) return { role: 'admin', canDownload: true };
     return {
       member,
       role: member.role,
-      canDownload: member.role !== 'requester' && member.canDownload,
+      canDownload: member.role === 'admin' || member.canDownload,
     };
   };
   const invited = (secret: string) =>

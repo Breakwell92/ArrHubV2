@@ -17,11 +17,11 @@ export interface RawBody {
 export type RouteAuth = 'device' | 'signed' | 'none';
 
 /**
- * The least a caller must be, when they are signed in as a person: `anyone` needs no sign-in.
- * A route that doesn't say is for owners only, and the family entrance answers as if it weren't
+ * Who may use a route, besides admins: a `member`, or `anyone` at all, without signing in.
+ * A route that doesn't say is for admins only, and the family entrance answers as if it weren't
  * there.
  */
-export type RouteAccess = 'anyone' | 'requester' | 'family';
+export type RouteAccess = 'anyone' | 'member';
 
 /**
  * One API route. The server, client, mock and OpenAPI document all derive from it.

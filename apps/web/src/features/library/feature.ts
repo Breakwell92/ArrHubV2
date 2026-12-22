@@ -15,7 +15,7 @@ export default defineFeature({
       {
         path,
         name: `library-${id}`,
-        meta: { title: label },
+        meta: { title: label, access: 'member' as const },
         component: () => import('./LibraryScreen.vue'),
         props: { section: id },
       },
@@ -40,7 +40,7 @@ export default defineFeature({
       // the tab's title to the title's name once it has it.
       path: '/library/:titleId',
       name: 'title',
-      meta: { title: 'Library' },
+      meta: { title: 'Library', access: 'member' },
       component: () => import('./TitleScreen.vue'),
       props: true,
     },
@@ -49,6 +49,7 @@ export default defineFeature({
     label,
     icon,
     to: path,
+    access: 'member' as const,
     order: 10 + index,
     phone: 'bar' as const,
     useActive: () => () => openTitleSection.value === id,

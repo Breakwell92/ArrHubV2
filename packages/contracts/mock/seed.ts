@@ -1564,7 +1564,7 @@ export const createSeed = (now: Date) => {
       {
         id: id('member', 1),
         name: 'Sam',
-        role: 'family',
+        role: 'member',
         canDownload: true,
         joined: true,
         createdAt: ago(700),
@@ -1572,7 +1572,7 @@ export const createSeed = (now: Date) => {
       {
         id: id('member', 2),
         name: 'Alex',
-        role: 'requester',
+        role: 'member',
         canDownload: false,
         joined: false,
         createdAt: ago(10),

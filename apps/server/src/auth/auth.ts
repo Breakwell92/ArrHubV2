@@ -19,12 +19,14 @@ export type Caller = { kind: 'admin' } | { kind: 'device'; device: Device; membe
 
 /** What a caller may do. Whoever isn't signed in as a person holds the admin's rights. */
 export const roleOf = (caller: Caller | undefined): MemberRole =>
-  caller?.kind === 'device' ? caller.member.role : 'owner';
+  caller?.kind === 'device' ? caller.member.role : 'admin';
+
+/** What they may do where they are now: the family entrance has nothing for admins only. */
+export const roleHere = (request: FastifyRequest, caller = request.caller): MemberRole =>
+  isFromFamilyEntrance(request) ? 'member' : roleOf(caller);
 
 export const mayDownload = (member: Member): boolean =>
-  member.role === 'owner' || (member.role === 'family' && member.canDownload);
-
-const ranks = { requester: 0, family: 1, owner: 2 } as const;
+  member.role === 'admin' || member.canDownload;
 
 /** Decides whether the signature in a URL is right. Anything but true refuses the request. */
 export type SignedVerifier = (request: FastifyRequest) => boolean | Promise<boolean>;
@@ -91,7 +93,7 @@ export class Authenticator {
 
   /**
    * Lets the request through or throws, and says who sent it when that is known. On the family
-   * entrance, a route for owners answers 404 to everyone, owners included.
+   * entrance, a route for admins only answers 404 to everyone, admins included.
    */
   async check(
     request: FastifyRequest,
@@ -114,8 +116,8 @@ export class Authenticator {
     }
     // The admin token and the server's own tokens are for home only.
     if (outside && caller.kind === 'admin') return fail(401, 'Sign in first');
-    const needed = access === undefined ? 'owner' : access === 'anyone' ? 'requester' : access;
-    if (ranks[roleOf(caller)] < ranks[needed]) return fail(403, "Your account can't do this");
+    if (access === undefined && roleOf(caller) !== 'admin')
+      return fail(403, "Your account can't do this");
     return caller;
   }
 

@@ -8,7 +8,7 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** Who may call the route. Left out means `device`. */
     auth?: RouteAuth;
-    /** The least a person must be. Left out means owners only, and never from outside. */
+    /** Who may use it besides admins. Left out means nobody else, and never from outside. */
     access?: RouteAccess | undefined;
   }
 }

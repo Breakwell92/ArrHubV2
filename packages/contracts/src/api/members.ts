@@ -112,7 +112,7 @@ export const sessionRoutes = {
     path: '/api/session',
     summary: 'Get who is signed in, and what they may do',
     auth: 'device',
-    access: 'requester',
+    access: 'member',
     responses: { 200: SessionSchema },
   }),
   signIn: defineRoute({

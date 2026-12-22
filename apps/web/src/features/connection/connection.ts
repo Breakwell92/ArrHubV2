@@ -1,6 +1,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import { api } from '@/api';
 import { livePaused } from '@/api/live-events';
+import { isAdmin, loadSession } from '@/stores/session';
 import { chooseOrigin, healthAnswers, whichAddress } from './addresses';
 import type { Addresses } from './addresses';
 
@@ -20,8 +21,9 @@ export const addresses = shallowRef<Addresses>(remembered());
 
 /** Keeps the addresses, so the other one is known while this one is down. */
 export const rememberAddresses = (next: Addresses) => {
-  addresses.value = next;
-  localStorage.setItem(storageKey, JSON.stringify(next));
+  const { lan, tailscale } = next;
+  addresses.value = { lan, tailscale };
+  localStorage.setItem(storageKey, JSON.stringify({ lan, tailscale }));
 };
 
 /** Which address this page is open at. Undefined for any other address, where nothing switches. */
@@ -56,13 +58,14 @@ export const startConnection = ({
     return running;
   };
 
-  const loaded = api.settings
-    .get()
-    .then((settings) => {
-      rememberAddresses(settings.addresses);
-    })
-    .catch(() => undefined);
-  void loaded.then(check);
+  // Only admins may read the settings. For anyone else, this page stays where it is.
+  const load = async () => {
+    await loadSession();
+    if (isAdmin.value) rememberAddresses((await api.settings.get()).addresses);
+  };
+  void load()
+    .catch(() => undefined)
+    .then(check);
 
   const onVisible = () => {
     if (document.visibilityState === 'visible') void check();

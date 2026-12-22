@@ -8,6 +8,7 @@ import { episodeCode, fileName, formatBytes, formatDate } from './format';
 import { screenLinks } from './links';
 import ScreenLinkButton from './ScreenLinkButton.vue';
 import { useTitleSubtitles } from './subtitles';
+import { canDownload, isAdmin } from '@/stores/session';
 
 /** The files of a title, newest first, each with play, download and a search for subtitles. */
 const props = defineProps<{ titleId: TitleId; files: MediaFile[]; episodes: Episode[] }>();
@@ -35,7 +36,7 @@ const covers = (file: MediaFile) =>
 
 <template>
   <p
-    v-if="subtitles.data.value && !subtitles.data.value.enabled"
+    v-if="isAdmin && subtitles.data.value && !subtitles.data.value.enabled"
     class="mb-3 text-xs text-muted-foreground"
     data-testid="subtitles-off"
   >
@@ -59,7 +60,7 @@ const covers = (file: MediaFile) =>
             <span>Added {{ formatDate(file.addedAt) }}</span>
           </span>
           <FindSubtitlesButton
-            v-if="subtitles.data.value"
+            v-if="isAdmin && subtitles.data.value"
             class="mt-1"
             :file-id="file.id"
             :subtitles="subtitlesById.get(file.id)"
@@ -78,6 +79,7 @@ const covers = (file: MediaFile) =>
           size="sm"
         />
         <ScreenLinkButton
+          v-if="canDownload"
           :to="screenLinks.download(file.id)"
           label="Download"
           :icon="DownloadIcon"

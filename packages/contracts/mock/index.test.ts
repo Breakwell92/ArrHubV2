@@ -383,19 +383,19 @@ describe('the mock', () => {
 
   it('signs people in, and lets an invite work once', async () => {
     const device = { name: 'Phone' };
-    expect(await client.session.get()).toEqual({ role: 'owner', canDownload: true });
+    expect(await client.session.get()).toEqual({ role: 'admin', canDownload: true });
     const signIn = (password: string) =>
       client.session.signIn({ body: { name: 'Sam', password, device } });
     expect((await problemOf(signIn('wrong'))).status).toBe(401);
     expect(await signIn('mock-password')).toMatchObject({
-      role: 'family',
+      role: 'member',
       member: { name: 'Sam' },
     });
     const accept = () =>
       client.session.acceptInvite({
         body: { secret: 'mock-invite', password: 'long enough', device },
       });
-    expect(await accept()).toMatchObject({ role: 'requester', member: { joined: true } });
+    expect(await accept()).toMatchObject({ role: 'member', member: { joined: true } });
     expect((await problemOf(accept())).status).toBe(404);
   });
 

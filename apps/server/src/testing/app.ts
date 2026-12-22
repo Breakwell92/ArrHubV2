@@ -43,10 +43,10 @@ export const createTestApp = async ({ config, features }: TestAppOptions = {}) =
   };
   const app = await createApp(options);
 
-  /** Signs a person's device in, an owner's unless told, and returns what it would send. */
+  /** Signs a person's device in, an admin's unless told, and returns what it would send. */
   const pairDevice = (
     expiresAt?: string,
-    member: Pick<Member, 'role' | 'canDownload'> = { role: 'owner', canDownload: true },
+    member: Pick<Member, 'role' | 'canDownload'> = { role: 'admin', canDownload: true },
   ) => {
     const token = randomUUID();
     const { id: memberId } = database.members.create({ name: randomUUID(), ...member });

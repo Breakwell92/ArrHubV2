@@ -4,6 +4,7 @@ import { onScopeDispose } from 'vue';
 import { RouterView } from 'vue-router';
 import { livePaused, startLiveEvents } from '@/api/live-events';
 import ChatDock from '@/features/chat/ChatDock.vue';
+import { isAdmin } from '@/stores/session';
 import AppSidebar from './AppSidebar.vue';
 import BottomNav from './BottomNav.vue';
 import { useNavigation } from './useNavigation';
@@ -28,7 +29,7 @@ onScopeDispose(startLiveEvents());
     <main class="flex min-w-0 flex-1 flex-col">
       <RouterView />
     </main>
-    <ChatDock v-if="wide" />
+    <ChatDock v-if="wide && isAdmin" />
     <template v-if="!wide">
       <p
         v-if="livePaused"

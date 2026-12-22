@@ -6,7 +6,7 @@ import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail } from '../../app/problem.js';
 import { Attempts } from '../../auth/attempts.js';
-import { hashToken, mayDownload } from '../../auth/auth.js';
+import { hashToken, mayDownload, roleHere } from '../../auth/auth.js';
 import type { Caller } from '../../auth/auth.js';
 import { addressKey, clientAddress } from '../../auth/client-address.js';
 import { clearSessionCookie, sessionLifetimeMs, setSessionCookie } from '../../auth/cookie.js';
@@ -49,14 +49,14 @@ export const createSessionFeature = ({ now }: SessionOptions = {}): Feature =>
       }
     };
 
-    const sessionOf = (caller: Caller | undefined): Session =>
+    const sessionOf = (request: FastifyRequest, caller: Caller | undefined): Session =>
       caller?.kind === 'device'
         ? {
             member: caller.member,
-            role: caller.member.role,
+            role: roleHere(request, caller),
             canDownload: mayDownload(caller.member),
           }
-        : { role: 'owner', canDownload: true };
+        : { role: 'admin', canDownload: true };
 
     /** Gives this browser a token of its own, in place of any it had. */
     const start = (
@@ -76,10 +76,10 @@ export const createSessionFeature = ({ now }: SessionOptions = {}): Feature =>
       });
       setSessionCookie(request, reply, token);
       log.info({ memberId: member.id, deviceId: created.id }, 'a device signed in');
-      return sessionOf({ kind: 'device', device: created, member });
+      return sessionOf(request, { kind: 'device', device: created, member });
     };
 
-    route(sessionRoutes.get).handle((_input, { caller }) => sessionOf(caller));
+    route(sessionRoutes.get).handle((_input, request) => sessionOf(request, request.caller));
 
     route(sessionRoutes.signIn).handle(async ({ body }, request, reply) => {
       const address = addressKey(clientAddress(request));

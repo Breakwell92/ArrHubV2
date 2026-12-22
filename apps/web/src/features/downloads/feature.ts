@@ -6,14 +6,14 @@ export default defineFeature({
     {
       path: '/download/:fileId',
       name: 'download',
-      meta: { title: 'Save to this device' },
+      meta: { title: 'Save to this device', access: 'member' },
       component: () => import('./DownloadScreen.vue'),
       props: true,
     },
     {
       path: '/download/seasons/:seasonId',
       name: 'download-season',
-      meta: { title: 'Save a season' },
+      meta: { title: 'Save a season', access: 'member' },
       component: () => import('./SeasonDownloadScreen.vue'),
       props: true,
     },

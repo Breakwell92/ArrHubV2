@@ -6,7 +6,7 @@ export default defineFeature({
     {
       path: '/music',
       name: 'music',
-      meta: { title: 'Music' },
+      meta: { title: 'Music', access: 'member' },
       component: () => import('./MusicScreen.vue'),
     },
     {
@@ -19,17 +19,24 @@ export default defineFeature({
       // The screen sets the tab's title to the artist's name once it has it.
       path: '/music/artists/:artistId',
       name: 'music-artist',
-      meta: { title: 'Artist' },
+      meta: { title: 'Artist', access: 'member' },
       component: () => import('./ArtistScreen.vue'),
       props: true,
     },
     {
       path: '/music/albums/:titleId',
       name: 'music-album',
-      meta: { title: 'Album' },
+      meta: { title: 'Album', access: 'member' },
       component: () => import('./AlbumScreen.vue'),
       props: true,
     },
   ],
-  nav: { label: 'Music', icon: MusicIcon, to: '/music', order: 12, phone: 'more' },
+  nav: {
+    label: 'Music',
+    icon: MusicIcon,
+    to: '/music',
+    access: 'member',
+    order: 12,
+    phone: 'more',
+  },
 });

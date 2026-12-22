@@ -6,7 +6,7 @@ export default defineFeature({
     {
       path: '/games',
       name: 'games',
-      meta: { title: 'Games' },
+      meta: { title: 'Games', access: 'member' },
       component: () => import('./GamesScreen.vue'),
     },
     {
@@ -19,7 +19,7 @@ export default defineFeature({
       // The screen sets the tab's title to the game's name once it has it.
       path: '/games/:titleId',
       name: 'game',
-      meta: { title: 'Game' },
+      meta: { title: 'Game', access: 'member' },
       component: () => import('./GameScreen.vue'),
       props: true,
     },
@@ -31,7 +31,14 @@ export default defineFeature({
       props: true,
     },
   ],
-  nav: { label: 'Games', icon: Gamepad2Icon, to: '/games', order: 13, phone: 'more' },
+  nav: {
+    label: 'Games',
+    icon: Gamepad2Icon,
+    to: '/games',
+    access: 'member',
+    order: 13,
+    phone: 'more',
+  },
   settings: {
     path: 'game-categories',
     label: 'Game categories',

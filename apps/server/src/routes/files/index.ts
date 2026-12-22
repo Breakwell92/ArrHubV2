@@ -58,7 +58,7 @@ export const createFilesFeature = ({
       // The admin's links are for home only, like the admin's rights.
       if (owner === 'admin') return !outside;
       const member = auth.memberOf(owner);
-      if (!member || member.role === 'requester') return false;
+      if (!member) return false;
       return !request.routeOptions.url?.endsWith('/download') || mayDownload(member);
     });
 
