@@ -52,7 +52,7 @@ it('adds a folder and a mapping, checking the paths first', async () => {
   const update = vi.spyOn(api.settings, 'update');
   const { wrapper } = await openApp('/settings/media-folders');
   await waitFor(() => wrapper.find('[data-folder]').exists());
-  expect(wrapper.findAll('[data-folder]')).toHaveLength(3);
+  expect(wrapper.findAll('[data-folder]')).toHaveLength(5);
   expect(wrapper.findAll('[data-mapping]')).toHaveLength(1);
 
   const add = wrapper.findAll('button').find((button) => button.text() === 'Add a film folder');
@@ -84,4 +84,35 @@ it('removes a mapping', async () => {
   await wrapper.get('form').trigger('submit');
   await waitFor(() => update.mock.calls.length > 0);
   expect(update.mock.calls[0]?.[0]?.body?.pathMappings).toEqual([]);
+});
+
+it('lists music and games folders, and adds to them', async () => {
+  const update = vi.spyOn(api.settings, 'update');
+  const { wrapper } = await openApp('/settings/media-folders');
+  await waitFor(() => wrapper.find('[data-folder]').exists());
+  expect(wrapper.get('#folders-music').text()).toBe('Music');
+  expect(wrapper.get('#folders-game').text()).toBe('Games');
+  expect(wrapper.get<HTMLInputElement>('[aria-label="Music folder 1"]').element.value).toBe(
+    '/media/music',
+  );
+  expect(wrapper.get<HTMLInputElement>('[aria-label="Games folder 1"]').element.value).toBe(
+    '/media/games',
+  );
+
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label);
+  await button('Add a music folder')?.trigger('click');
+  await wrapper.get('[aria-label="Music folder 2"]').setValue('/media/music-lossless');
+  await button('Add a games folder')?.trigger('click');
+  await wrapper.get('[aria-label="Games folder 2"]').setValue('/media/games-retro');
+  await wrapper.get('form').trigger('submit');
+  await waitFor(() => update.mock.calls.length > 0);
+  const saved = update.mock.calls[0]?.[0]?.body?.mediaFolders ?? [];
+  expect(saved.filter(({ mediaType }) => mediaType === 'music')).toEqual([
+    { mediaType: 'music', path: '/media/music' },
+    { mediaType: 'music', path: '/media/music-lossless' },
+  ]);
+  expect(saved.filter(({ mediaType }) => mediaType === 'game')).toEqual([
+    { mediaType: 'game', path: '/media/games' },
+    { mediaType: 'game', path: '/media/games-retro' },
+  ]);
 });

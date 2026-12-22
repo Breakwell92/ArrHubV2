@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useGeneralSettingsStore } from '../_shared/general-settings-store';
 import LoadState from '../_shared/LoadState.vue';
-import { mediaTypeNames, settingsMediaTypes, type SettingsMediaType } from '../_shared/media-types';
+import { folderMediaTypes, type FolderMediaType, mediaTypeNames } from '../_shared/media-types';
 import { problemMessage } from '../_shared/problem';
 import {
   changedFrom,
@@ -37,10 +37,10 @@ watch(
   { immediate: true },
 );
 
-const foldersOf = (mediaType: SettingsMediaType) =>
+const foldersOf = (mediaType: FolderMediaType) =>
   folders.value.filter((folder) => folder.mediaType === mediaType);
 
-const addFolder = (mediaType: SettingsMediaType) => {
+const addFolder = (mediaType: FolderMediaType) => {
   folders.value.push({ mediaType, path: '' });
 };
 const removeFolder = (folder: MediaFolder) => {
@@ -93,10 +93,12 @@ const save = async () => {
   }
 };
 
-const addLabels: Record<SettingsMediaType, string> = {
+const addLabels: Record<FolderMediaType, string> = {
   film: 'Add a film folder',
   series: 'Add a series folder',
   anime: 'Add an anime folder',
+  music: 'Add a music folder',
+  game: 'Add a games folder',
 };
 const inputClass = 'h-11 md:h-9';
 </script>
@@ -114,7 +116,7 @@ const inputClass = 'h-11 md:h-9';
         </CardHeader>
         <CardContent class="flex flex-col gap-5">
           <section
-            v-for="mediaType in settingsMediaTypes"
+            v-for="mediaType in folderMediaTypes"
             :key="mediaType"
             :aria-labelledby="`folders-${mediaType}`"
             class="flex flex-col gap-2"
