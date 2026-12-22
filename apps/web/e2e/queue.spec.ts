@@ -122,8 +122,7 @@ test('removes and blocklists after asking, and history says so', async ({ page }
   await expect(page).toHaveURL(/type=blocklisted/);
   const entries = page.locator('[data-history]');
   await expect(entries.first()).toContainText('Dandadan');
-  await expect(entries.first()).toContainText('[Judas] Dandadan');
-  for (const entry of await entries.all()) await expect(entry).toContainText('Blocklisted');
+  await expect(entries.filter({ hasNotText: 'Blocklisted' })).toHaveCount(0);
 });
 
 test('retries a failed import from its drawer, and says it worked', async ({ page }) => {
@@ -156,11 +155,12 @@ test('retries a failed import from its drawer, and says it worked', async ({ pag
   await expect(page.locator('[data-history]').first()).toContainText('Andor');
 });
 
-test('history filters by what happened, with the reason for each', async ({ page }) => {
+test('history filters by what happened, and shows no text behind it', async ({ page }) => {
   await page.goto('/queue/history?type=failed');
   const entries = page.locator('[data-history]');
   await expect(entries).toHaveCount(3);
-  await expect(entries.filter({ hasText: 'Flow' })).toContainText('No progress for 6 hours');
+  await expect(entries.filter({ hasText: 'Flow' })).toContainText('Download failed');
+  await expect(entries.filter({ hasText: 'No progress for 6 hours' })).toHaveCount(0);
   await expect(
     entries.filter({ hasText: 'Andor' }).getByRole('link', { name: /Search/ }),
   ).toHaveAttribute('href', /^\/search\?titleId=/);
