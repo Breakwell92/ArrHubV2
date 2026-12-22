@@ -53,6 +53,15 @@ describe('DownloadClientRepository', () => {
     expect(database.downloadClient.getPassword()).toBe('secret');
   });
 
+  it('keeps whether qBittorrent runs in a container', () => {
+    expect(database.downloadClient.save({ ...input, inContainer: true }).inContainer).toBe(true);
+    expect(database.downloadClient.get()?.inContainer).toBe(true);
+    database.downloadClient.save({ ...input, inContainer: false });
+    expect(database.downloadClient.get()?.inContainer).toBe(false);
+    database.downloadClient.save(input);
+    expect(database.downloadClient.get()).not.toHaveProperty('inContainer');
+  });
+
   it('keeps the password unless given another, and clears it on null', () => {
     database.downloadClient.save({ ...input, password: 'secret' });
     const changed = database.downloadClient.save({

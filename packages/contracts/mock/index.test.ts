@@ -215,6 +215,8 @@ describe('the mock', () => {
     });
     expect(cleared.hasPassword).toBe(false);
     expect(cleared).not.toHaveProperty('vpnInterface');
+    const contained = await client.downloadClient.update({ body: { inContainer: true } });
+    expect(contained.inContainer).toBe(true);
 
     const local = { apiKey: 'a-key' };
     expect((await client.ai.updateSettings({ body: { local } })).local?.hasApiKey).toBe(true);

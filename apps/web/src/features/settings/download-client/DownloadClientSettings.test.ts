@@ -110,6 +110,22 @@ it('tests the connection and VPN without saving', async () => {
   expect(update).not.toHaveBeenCalled();
 });
 
+it('tests the container setting before it is saved', async () => {
+  const test = vi.spyOn(api.downloadClient, 'test');
+  const { wrapper } = await openApp('/settings/download-client');
+  await waitFor(() => wrapper.find('#qbit-container').exists());
+  expect(wrapper.text()).toContain('qBittorrent runs in a container');
+  const toggle = wrapper.get('#qbit-container');
+  expect(toggle.attributes('aria-checked')).toBe('false');
+  await toggle.trigger('click');
+  expect(toggle.attributes('aria-checked')).toBe('true');
+  expect(wrapper.get('[data-testid="save-status"]').text()).toBe('Not saved yet');
+  const button = wrapper.findAll('button').find((found) => found.text().includes('Test'));
+  await button?.trigger('click');
+  await waitFor(() => test.mock.calls.length > 0);
+  expect(test.mock.calls[0]?.[0]?.body).toEqual({ inContainer: true });
+});
+
 it('stops seeding at the limits given', async () => {
   const update = vi.spyOn(api.settings, 'update');
   const { wrapper } = await openApp('/settings/download-client');

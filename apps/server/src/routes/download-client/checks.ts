@@ -31,6 +31,8 @@ export type Connect = (settings: {
   baseUrl: string;
   username?: string | undefined;
   password?: string | undefined;
+  /** qBittorrent runs in a container, so the VPN check can't look at its interfaces here. */
+  inContainer: boolean;
 }) => Connection;
 
 /** Names a failure without anything that could hold a secret. */
@@ -71,11 +73,12 @@ export class DownloadClientChecks {
       registry.downloadClient = undefined;
       return;
     }
-    const { baseUrl, username } = this.#settings;
+    const { baseUrl, username, inContainer = false } = this.#settings;
     this.#connection = connect({
       baseUrl,
       username,
       password: database.downloadClient.getPassword(),
+      inContainer,
     });
     registry.downloadClient = new GuardedDownloadClient(this.#connection.client, (options) =>
       this.beforeGrab(options),

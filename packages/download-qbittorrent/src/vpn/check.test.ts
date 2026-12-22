@@ -90,6 +90,49 @@ describe('the VPN check against qBittorrent', () => {
     expect((await vpn.check('wg0')).message).toContain("can't see that machine's interfaces");
   });
 
+  it('looks for the interface here when qBittorrent is reached here and not in a container', async () => {
+    // throwawayUrl is on 127.0.0.1, so qBittorrent counts as on this machine.
+    const { vpn } = await setUp('wg0', { inContainer: false, localInterfaces: () => withoutWg0 });
+    expect(await vpn.check('wg0')).toEqual({
+      ok: false,
+      problem: 'down',
+      message: 'wg0 is down on this machine',
+      checkedHere: true,
+    });
+  });
+
+  it("trusts qBittorrent's own interface list when it runs in a container", async () => {
+    const { server, vpn } = await setUp('wg0', {
+      inContainer: true,
+      localInterfaces: () => withoutWg0,
+    });
+    expect(await vpn.check('wg0')).toEqual({
+      ok: true,
+      message:
+        "qBittorrent is bound to wg0, and says it is up. ArrHub can't see the container's interfaces itself",
+      checkedHere: false,
+    });
+    server.interfaces = ['lo', 'eth0'];
+    expect(await vpn.check('wg0')).toMatchObject({ ok: false, problem: 'down' });
+  });
+
+  it('ignores sameMachine when qBittorrent runs in a container', async () => {
+    const { vpn } = await setUp('wg0', {
+      inContainer: true,
+      sameMachine: true,
+      localInterfaces: () => withoutWg0,
+    });
+    expect(await vpn.check('wg0')).toMatchObject({ ok: true, checkedHere: false });
+  });
+
+  it('refuses an address-only binding in a container, saying where', async () => {
+    const { server, vpn } = await setUp('', { inContainer: true });
+    Object.assign(server.preferences, { current_network_address: '10.2.0.2' });
+    const result = await vpn.check('wg0');
+    expect(result).toMatchObject({ ok: false, problem: 'address_only' });
+    expect(result.message).toContain('in a container');
+  });
+
   it('checks an address-only binding here, and refuses it elsewhere', async () => {
     const { server, vpn } = await setUp('');
     Object.assign(server.preferences, { current_network_address: '10.2.0.2' });

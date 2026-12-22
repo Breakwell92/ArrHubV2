@@ -45,8 +45,14 @@ const start = async () => {
     connected.push(settings);
     return {
       client,
+      // Like QbittorrentVpnCheck: in a container, this machine's interfaces aren't looked at.
       vpn: {
-        check: (required) => Promise.resolve(judgeBinding(required, world.binding, world.here)),
+        check: (required) =>
+          Promise.resolve(
+            settings.inContainer
+              ? judgeBinding(required, world.binding, undefined, 'container')
+              : judgeBinding(required, world.binding, world.here),
+          ),
       },
     };
   };
@@ -171,6 +177,18 @@ describe('the test button', () => {
     expect(database.downloadClient.get()?.vpnInterface).toBe('wg0');
   });
 
+  it('tests the container setting without saving it', async () => {
+    const { send, database, world, connected } = await setUp();
+    world.here = {};
+    expect((await send('POST', '/api/download-client/test', {})).body).toMatchObject({
+      ok: false,
+    });
+    const contained = await send('POST', '/api/download-client/test', { inContainer: true });
+    expect(contained.body).toMatchObject({ ok: true });
+    expect(connected.at(-1)?.inContainer).toBe(true);
+    expect(database.downloadClient.get()).not.toHaveProperty('inContainer');
+  });
+
   it('says why the connection failed', async () => {
     const { send, client } = await setUp();
     client.fail('test', new PluginError('auth', 'qBittorrent refused the username or password'));
@@ -229,6 +247,36 @@ describe('the VPN check before grabbing', () => {
       downloadClient: { ok: true },
       vpn: { ok: true, message: 'qBittorrent is bound to wg0, and it is up' },
     });
+  });
+
+  it('looks for the interface on this machine unless qBittorrent runs in a container', async () => {
+    const { app, registry, client, world, send, connected } = await setUp();
+    expect(connected.at(-1)?.inContainer).toBe(false);
+    // Behind a VPN container, wg0 is in the container, not on this machine.
+    world.here = {};
+    await expect(registry.downloadClient?.add(grab)).rejects.toThrow('wg0 is down on this machine');
+
+    const saved = await send('PATCH', '/api/download-client', { inContainer: true });
+    expect(saved.body).toMatchObject({ inContainer: true });
+    expect(connected.at(-1)?.inContainer).toBe(true);
+    await app.downloadClientChecks.refresh();
+    expect(app.downloadClientChecks.status().vpn).toEqual({
+      ok: true,
+      message:
+        "qBittorrent is bound to wg0, and says it is up. ArrHub can't see the container's interfaces itself",
+    });
+    await registry.downloadClient?.add(grab);
+    expect(client.calls.map(({ method }) => method)).toEqual(['test', 'add']);
+
+    // It still trusts qBittorrent's own list, which says when the interface is down.
+    world.binding = { ...world.binding, up: [] };
+    expect(await app.downloadClientChecks.beforeGrab()).toEqual({
+      ok: false,
+      message: 'wg0 is down where qBittorrent runs',
+    });
+
+    await send('PATCH', '/api/download-client', { inContainer: false });
+    expect(connected.at(-1)?.inContainer).toBe(false);
   });
 
   it('refuses when bound to another interface', async () => {

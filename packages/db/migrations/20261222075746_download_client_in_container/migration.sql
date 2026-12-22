@@ -1,0 +1,1 @@
+ALTER TABLE `download_client` ADD `in_container` integer;
