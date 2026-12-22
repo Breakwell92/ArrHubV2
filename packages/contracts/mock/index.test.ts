@@ -381,15 +381,25 @@ describe('the mock', () => {
     expect(again.resolvedAt).toBeDefined();
   });
 
-  it('pairs with the right code only', async () => {
-    const claim = (code: string) =>
-      client.pairing.claim({ body: { method: 'code', code, name: 'Phone' } });
-    expect((await claim('ABC123')).token).toBe('mock-device-token');
-    expect((await problemOf(claim('EXP1RD'))).status).toBe(410);
-    expect((await problemOf(claim('ZZZZZZ'))).status).toBe(404);
+  it('signs people in, and lets an invite work once', async () => {
+    const device = { name: 'Phone' };
+    expect(await client.session.get()).toEqual({ role: 'owner', canDownload: true });
+    const signIn = (password: string) =>
+      client.session.signIn({ body: { name: 'Sam', password, device } });
+    expect((await problemOf(signIn('wrong'))).status).toBe(401);
+    expect(await signIn('mock-password')).toMatchObject({
+      role: 'family',
+      member: { name: 'Sam' },
+    });
+    const accept = () =>
+      client.session.acceptInvite({
+        body: { secret: 'mock-invite', password: 'long enough', device },
+      });
+    expect(await accept()).toMatchObject({ role: 'requester', member: { joined: true } });
+    expect((await problemOf(accept())).status).toBe(404);
   });
 
-  it('asks for a token when told to, but not for pairing', async () => {
+  it('asks for a token when told to, but not for its health', async () => {
     use(createMockApi({ tickMs: 0, requireAuth: true }));
     const stranger = createClient({ baseUrl });
     expect((await problemOf(stranger.library.list())).status).toBe(401);

@@ -8,6 +8,7 @@ import type {
   MetadataResult,
   UnmappedFolder,
 } from '@arrhub/contracts';
+import { signInHeaders } from '../../auth/cookie.js';
 import type { FastifyRequest } from 'fastify';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature, FeatureContext } from '../../app/feature.js';
@@ -60,8 +61,7 @@ export const createLibraryImportFeature = ({
 
     /** Calls the server's own routes as the caller, so titles are added exactly as by hand. */
     const caller = (request: FastifyRequest) => {
-      const { authorization } = request.headers;
-      const headers = authorization === undefined ? {} : { authorization };
+      const headers = signInHeaders(request);
       return {
         get: async <T>(url: string): Promise<T | undefined> => {
           const response = await app.inject({ method: 'GET', url, headers });

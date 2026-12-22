@@ -4,6 +4,7 @@ import { migrateDatabase, openDatabase, seedDatabase } from '@arrhub/db';
 import { applyPendingRestore } from '../backup/restore.js';
 import type { Config } from '../config/config.js';
 import { createApp } from './app.js';
+import { openFamilyEntrance } from '../auth/entrance.js';
 import { logAccess } from './exposure.js';
 import { openLog } from './log.js';
 
@@ -68,6 +69,13 @@ export const runServer = async (
       });
     }
 
+    if (config.familyPort !== undefined) {
+      const { address, port } = await openFamilyEntrance(app, {
+        host: config.familyHost,
+        port: config.familyPort,
+      });
+      log.info({ address, port }, 'the family entrance is open, and always asks for sign-in');
+    }
     await app.listen({ host: config.host, port: config.port });
     // A string is a pipe or socket, which only this computer can reach.
     const listening = app

@@ -10,11 +10,18 @@ export interface RawBody {
 
 /**
  * How a request proves who it is:
- * - `device`: `Authorization: Bearer <device token>`.
+ * - `device`: the cookie from signing in, or `Authorization: Bearer <token>`.
  * - `signed`: the URL carries its own short-lived signature, for `<video>` and download links.
  * - `none`: open to anyone who can reach the server.
  */
 export type RouteAuth = 'device' | 'signed' | 'none';
+
+/**
+ * The least a caller must be, when they are signed in as a person: `anyone` needs no sign-in.
+ * A route that doesn't say is for owners only, and the family entrance answers as if it weren't
+ * there.
+ */
+export type RouteAccess = 'anyone' | 'requester' | 'family';
 
 /**
  * One API route. The server, client, mock and OpenAPI document all derive from it.
@@ -27,6 +34,7 @@ export interface Route {
   readonly path: `/api/${string}`;
   readonly summary: string;
   readonly auth: RouteAuth;
+  readonly access?: RouteAccess;
   readonly params?: ObjectSchema;
   readonly query?: ObjectSchema;
   readonly body?: z.ZodType;
@@ -41,6 +49,7 @@ export const errorStatuses = (route: Route): number[] => {
   const statuses = new Set(route.errors);
   if (route.params ?? route.query ?? route.body) statuses.add(400);
   if (route.auth !== 'none') statuses.add(401);
+  if (route.auth === 'device' && route.access === undefined) statuses.add(403);
   statuses.add(500);
   return [...statuses].sort((left, right) => left - right);
 };

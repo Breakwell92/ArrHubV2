@@ -5,7 +5,7 @@ import type { Context } from '../context.js';
 import { devices, deviceTokens } from '../schema/access.js';
 import { fromRow, toRow } from './rows.js';
 
-export type NewDevice = Pick<Device, 'name' | 'platform'>;
+export type NewDevice = Pick<Device, 'memberId' | 'name' | 'platform'>;
 export type NewDeviceToken = Pick<DeviceToken, 'deviceId' | 'tokenHash' | 'expiresAt'>;
 
 /** Paired devices and their tokens. Only token hashes are ever stored. */

@@ -7,7 +7,7 @@ type Json = Record<string, unknown>;
 
 const description = `Every screen, the desktop app and the MCP server use this API.
 
-**Signing in.** Send \`Authorization: Bearer <device token>\`, from \`POST /api/pairing/claims\`. The token never goes in a URL, where logs and browser history would keep it. A \`<video>\` tag and a download link can't send a header, so ask for links with \`POST /api/files/{fileId}/links\`. Each link carries a signature for one file and one device that soon expires.
+**Signing in.** \`POST /api/session\` and \`POST /api/invites/accept\` set a cookie that scripts can't read, and every later request carries it. A program can send \`Authorization: Bearer <admin token>\` instead. Neither goes in a URL, where logs and browser history would keep it. A \`<video>\` tag and a download link can't send a header, or may be opened in another app, so ask for links with \`POST /api/files/{fileId}/links\`. Each link carries a signature for one file and one device that soon expires.
 
 **Events.** \`GET /api/events\` is a server-sent event stream. Read it with \`fetch\`, because the browser's \`EventSource\` can't send the Authorization header. Each event is JSON with a \`type\`. The server first sends its current event id, then events with ids of their own, and a comment at least every 15 seconds. Reconnect with the last id in \`Last-Event-ID\` to get what was missed. If the server can't replay it, it sends a \`resync\` event: fetch again whatever is on screen. Ids have no other meaning.
 
@@ -19,7 +19,7 @@ const description = `Every screen, the desktop app and the MCP server use this A
 
 **Errors.** Every error is a problem details object (RFC 9457). \`type\` is \`about:blank\` when the status says it all.`;
 
-const security = { device: [{ deviceToken: [] }], signed: [], none: [] };
+const security = { device: [{ session: [] }, { adminToken: [] }], signed: [], none: [] };
 
 /** Turns a schema map into one JSON Schema each. References point at the shared components. */
 const toJsonSchemas = (schemas: ReadonlyMap<string, z.ZodType>, io: 'input' | 'output') => {
@@ -166,7 +166,10 @@ export const buildOpenApi = () => {
     info: { title: 'ArrHub', version: '2', description },
     paths,
     components: {
-      securitySchemes: { deviceToken: { type: 'http', scheme: 'bearer' } },
+      securitySchemes: {
+        session: { type: 'apiKey', in: 'cookie', name: 'arrhub_session' },
+        adminToken: { type: 'http', scheme: 'bearer' },
+      },
       schemas: Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
     },
   };

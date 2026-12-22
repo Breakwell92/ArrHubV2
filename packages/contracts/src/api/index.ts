@@ -16,7 +16,7 @@ export * from './metadata.js';
 export * from './migrate.js';
 export * from './music.js';
 export * from './library-import.js';
-export * from './pairing.js';
+export * from './members.js';
 export * from './plex.js';
 export * from './problem.js';
 export * from './quality.js';

@@ -109,6 +109,7 @@ export const libraryRoutes = {
     path: '/api/library',
     summary: 'List the library across media types',
     auth: 'device',
+    access: 'requester',
     query: listQuery(['title', 'year', 'createdAt'], 'title', {
       search: NonEmptyStringSchema.optional(),
       mediaType: manyOf(MediaTypeSchema),
@@ -124,6 +125,7 @@ export const libraryRoutes = {
     path: '/api/library/:titleId',
     summary: 'Get a title with its seasons, episodes and files',
     auth: 'device',
+    access: 'requester',
     params: titleParams,
     responses: { 200: LibraryTitleDetailSchema },
     errors: [404],
@@ -202,6 +204,7 @@ export const calendarRoutes = {
     path: '/api/calendar',
     summary: 'List episodes and film releases between two dates, both included',
     auth: 'device',
+    access: 'requester',
     query: listQuery(['date'], 'date', {
       from: IsoDateSchema,
       to: IsoDateSchema,

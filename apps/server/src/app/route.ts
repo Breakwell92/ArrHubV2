@@ -1,5 +1,5 @@
 import { problemTypes } from '@arrhub/contracts';
-import type { Route, RouteAuth, RouteInput, RouteOutput } from '@arrhub/contracts';
+import type { Route, RouteAccess, RouteAuth, RouteInput, RouteOutput } from '@arrhub/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ProblemError } from './problem.js';
@@ -8,6 +8,8 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** Who may call the route. Left out means `device`. */
     auth?: RouteAuth;
+    /** The least a person must be. Left out means owners only, and never from outside. */
+    access?: RouteAccess | undefined;
   }
 }
 
@@ -59,7 +61,7 @@ export const addRoute = <const R extends Route>(
   app.route({
     method: route.method,
     url: route.path,
-    config: { auth: route.auth },
+    config: { auth: route.auth, access: route.access },
     // A HEAD request would otherwise open an event stream.
     exposeHeadRoute: !(
       response &&

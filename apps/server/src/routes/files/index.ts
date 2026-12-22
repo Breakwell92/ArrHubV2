@@ -17,6 +17,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail, sendProblem } from '../../app/problem.js';
+import { mayDownload } from '../../auth/auth.js';
+import { isFromFamilyEntrance } from '../../auth/entrance.js';
 import { LinkSigner } from './links.js';
 import type { LinkOwner } from './links.js';
 import { registerCopies } from './transcode/index.js';
@@ -42,19 +44,22 @@ export const createFilesFeature = ({
   defineFeature((context) => {
     const { route, database, config, auth, log } = context;
     const signer = new LinkSigner(config.adminToken, now);
-    // Without an admin token every route is open, so a link needs no signature that is right.
+    // Without an admin token the main port is open, so a link there needs no right signature.
     const open = config.adminToken === undefined;
 
     auth.setSignedVerifier((request) => {
-      if (open) return true;
+      const outside = isFromFamilyEntrance(request);
+      if (open && !outside) return true;
       const { fileId } = request.params as { fileId?: string };
       const { signature } = request.query as { signature?: unknown };
       if (fileId === undefined || typeof signature !== 'string') return false;
       const owner = signer.verify(fileId, signature);
       if (owner === undefined) return false;
-      if (owner === 'admin') return true;
-      const device = database.devices.get(owner);
-      return device !== undefined && !device.revoked;
+      // The admin's links are for home only, like the admin's rights.
+      if (owner === 'admin') return !outside;
+      const member = auth.memberOf(owner);
+      if (!member || member.role === 'requester') return false;
+      return !request.routeOptions.url?.endsWith('/download') || mayDownload(member);
     });
 
     const ownerOf = ({ caller }: FastifyRequest): LinkOwner =>

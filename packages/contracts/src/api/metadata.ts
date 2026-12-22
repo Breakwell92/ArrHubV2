@@ -128,6 +128,7 @@ export const metadataRoutes = {
     path: '/api/metadata/search',
     summary: 'Look up titles to add, best match first',
     auth: 'device',
+    access: 'requester',
     query: z.strictObject({ query: NonEmptyStringSchema, mediaType: MediaTypeSchema.optional() }),
     responses: { 200: z.strictObject({ results: z.array(MetadataResultSchema) }) },
     errors: [502],
@@ -137,6 +138,7 @@ export const metadataRoutes = {
     path: '/api/discover',
     summary: 'Rows of titles to browse',
     auth: 'device',
+    access: 'requester',
     responses: {
       200: z.strictObject({
         rows: z.array(DiscoverSectionSchema),
@@ -151,6 +153,7 @@ export const metadataRoutes = {
     path: '/api/discover/details/:provider/:mediaType/:id',
     summary: 'A title with its cast and titles like it. For people only, never a model',
     auth: 'device',
+    access: 'requester',
     params: z.strictObject({
       provider: DiscoverProviderSchema,
       mediaType: z.enum(['film', 'series', 'anime']),
@@ -164,6 +167,7 @@ export const metadataRoutes = {
     path: '/api/discover/people/:provider/:id',
     summary: 'A person with their titles. For people only, never a model',
     auth: 'device',
+    access: 'requester',
     params: z.strictObject({ provider: DiscoverProviderSchema, id: providerId }),
     responses: { 200: PersonSchema },
     errors: [403, 404, 502, 503],
@@ -175,6 +179,7 @@ export const metadataRoutes = {
     // for ids it handed out in a posterUrl, never fetch an address the caller chose.
     summary: 'Get a proxied poster',
     auth: 'none',
+    access: 'requester',
     params: z.strictObject({ imageId: z.string().regex(/^[\w-]+$/) }),
     responses: { 200: { contentType: 'image/*' } },
     errors: [404],

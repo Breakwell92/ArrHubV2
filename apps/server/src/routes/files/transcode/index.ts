@@ -24,6 +24,7 @@ import type { CopyState, FfmpegRunner, LibraryFile, ProbeOptions } from '@arrhub
 import type { FastifyRequest } from 'fastify';
 import type { FeatureContext } from '../../../app/feature.js';
 import { fail, sendProblem } from '../../../app/problem.js';
+import { mayDownload } from '../../../auth/auth.js';
 
 export interface CopiesOptions {
   /** ffmpeg is ARRHUB_FFMPEG, or the one on the PATH. */
@@ -158,6 +159,10 @@ export const registerCopies = (
   });
 
   route(copyRoutes.start).handle(async ({ params, body }, request) => {
+    const { caller } = request;
+    if (caller?.kind === 'device' && !mayDownload(caller.member)) {
+      fail(403, "Your account can't download");
+    }
     const { file, opened, info } = await inspect(params.fileId);
     try {
       const copy = await copies.start(

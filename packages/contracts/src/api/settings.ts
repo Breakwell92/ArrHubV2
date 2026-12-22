@@ -9,7 +9,7 @@ import {
 } from '../domain/index.js';
 import { CheckResultSchema, SecretSchema } from './common.js';
 import { LibraryScanStatusSchema } from './language.js';
-import { ServerAddressesSchema } from './pairing.js';
+import { ServerAddressesSchema } from './members.js';
 import { defineRoute } from './route.js';
 
 /** `baseUrl` is absent until the download client is set up. */
@@ -68,7 +68,7 @@ export const SettingsSchema = z.strictObject({
   // Warn when a media, download or data folder's disk has less free than this. Absent means 20 GB,
   // and 0 turns the warning off.
   diskSpaceWarningGb: z.number().min(0).optional(),
-  // Sent to devices when they pair.
+  // Where the app and invites find the server.
   addresses: ServerAddressesSchema.partial(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
@@ -80,7 +80,11 @@ export const UpdateSettingsSchema = SettingsSchema.extend({
   seedMinutes: SettingsSchema.shape.seedMinutes.nullable(),
   diskSpaceWarningGb: SettingsSchema.shape.diskSpaceWarningGb.nullable(),
   addresses: z
-    .strictObject({ lan: UrlSchema.nullable(), tailscale: UrlSchema.nullable() })
+    .strictObject({
+      lan: UrlSchema.nullable(),
+      tailscale: UrlSchema.nullable(),
+      family: UrlSchema.nullable(),
+    })
     .partial(),
 }).partial();
 
@@ -139,6 +143,7 @@ export const systemRoutes = {
     path: '/api/health',
     summary: 'Check that the server answers',
     auth: 'none',
+    access: 'anyone',
     responses: { 200: z.strictObject({ status: z.literal('ok') }) },
   }),
   status: defineRoute({

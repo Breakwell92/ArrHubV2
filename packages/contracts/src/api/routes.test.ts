@@ -20,13 +20,65 @@ describe('routes', () => {
   it('leaves only these routes open to anyone', () => {
     const open = all.filter(({ route }) => route.auth !== 'device');
     expect(open.map(({ name, route }) => `${name} ${route.auth}`)).toEqual([
-      'pairing.claim none',
+      'session.signIn none',
+      'session.signOut none',
+      'session.readInvite none',
+      'session.acceptInvite none',
       'metadata.image none',
       'files.stream signed',
       'files.download signed',
       'copies.download signed',
       'system.health none',
     ]);
+  });
+
+  it('lets people who are not owners reach only these routes', () => {
+    const listed = (access: Route['access']) =>
+      all.filter(({ route }) => route.access === access).map(({ name }) => name);
+    expect({
+      anyone: listed('anyone'),
+      requester: listed('requester'),
+      family: listed('family'),
+    }).toMatchInlineSnapshot(`
+      {
+        "anyone": [
+          "session.signIn",
+          "session.signOut",
+          "session.readInvite",
+          "session.acceptInvite",
+          "system.health",
+        ],
+        "family": [
+          "files.info",
+          "files.createLinks",
+          "files.createSeasonLinks",
+          "files.stream",
+          "files.download",
+          "copies.list",
+          "copies.start",
+          "copies.get",
+          "copies.download",
+          "subtitles.getTitle",
+          "subtitles.getFile",
+          "subtitles.read",
+        ],
+        "requester": [
+          "session.get",
+          "library.list",
+          "library.get",
+          "calendar.list",
+          "metadata.search",
+          "metadata.discover",
+          "metadata.details",
+          "metadata.person",
+          "metadata.image",
+          "events.stream",
+          "music.listArtists",
+          "music.getArtist",
+          "music.getAlbum",
+        ],
+      }
+    `);
   });
 
   it('gives every list the same paging, sorting and answer', () => {
@@ -60,8 +112,8 @@ describe('routes', () => {
 
 describe('errorStatuses', () => {
   it('adds the failures that follow from the route itself', () => {
-    expect(errorStatuses(routes.library.add)).toEqual([400, 401, 404, 409, 500]);
-    expect(errorStatuses(routes.system.status)).toEqual([401, 500]);
+    expect(errorStatuses(routes.library.add)).toEqual([400, 401, 403, 404, 409, 500]);
+    expect(errorStatuses(routes.system.status)).toEqual([401, 403, 500]);
     expect(errorStatuses(routes.system.health)).toEqual([500]);
   });
 });

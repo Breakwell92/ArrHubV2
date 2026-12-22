@@ -5,7 +5,7 @@ import { setDeviceToken } from '@/api/device-token';
 import { Button } from '@/components/ui/button';
 import AppLogo from '@/layouts/AppLogo.vue';
 
-// Only a server with an admin token sends anyone here. Pairing replaces the token (DEV-336).
+// Only a server with an admin token sends anyone here. Signing in by name comes with DEV-389.
 const route = useRoute();
 const router = useRouter();
 const token = shallowRef('');

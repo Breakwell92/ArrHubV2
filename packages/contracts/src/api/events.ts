@@ -82,6 +82,7 @@ export const eventRoutes = {
     path: '/api/events',
     summary: 'Server-sent events. Resumes after the Last-Event-ID header',
     auth: 'device',
+    access: 'requester',
     responses: { 200: { contentType: 'text/event-stream', schema: ServerEventSchema } },
   }),
 };

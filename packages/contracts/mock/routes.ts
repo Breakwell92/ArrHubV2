@@ -3,7 +3,7 @@ import {
   AiConfigSchema,
   attentionActions,
   type CalendarEntry,
-  DeviceSchema,
+  MemberSchema,
   type DiscoverSection,
   DownloadClientConfigSchema,
   type ExternalIds,
@@ -29,6 +29,7 @@ import {
   type Route,
   type RouteInput,
   type RouteOutput,
+  type Session,
   type Routes,
   SearchSchema,
   SettingsSchema,
@@ -381,30 +382,88 @@ export const createRouteHandlers = (
   const sidecarName = (file: MediaFile) =>
     `${(file.path.split(/[\\/]/).at(-1) ?? 'Film').replace(/\.[^.]+$/, '')}.en.srt`;
 
+  const session = (): Session => {
+    const member = state.members.find(({ id: memberId }) => memberId === state.signedInAs);
+    if (!member) return { role: 'owner', canDownload: true };
+    return {
+      member,
+      role: member.role,
+      canDownload: member.role !== 'requester' && member.canDownload,
+    };
+  };
+  const invited = (secret: string) =>
+    state.members.find(({ id: memberId }) => memberId === state.invites.get(secret)) ??
+    fail(404, 'This invite has expired or was already used', problemTypes.inviteInvalid);
+  const checkMemberName = (name: string, except?: string) => {
+    const taken = state.members.some(
+      (member) => member.id !== except && member.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (taken) fail(409, `There is already someone called ${name}`, problemTypes.nameTaken);
+  };
+
   return {
-    pairing: {
-      createOffer: () => ({
-        code: 'ABC123',
-        qr: { addresses: { lan: 'http://192.168.1.10:4848' }, secret: 'mock-pairing-secret' },
-        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
-      }),
-      claim: ({ body }) => {
-        if (body.method === 'code' && body.code === 'EXP1RD') {
-          fail(410, 'This code has expired', problemTypes.pairingCodeExpired);
+    session: {
+      get: () => session(),
+      signIn: ({ body }) => {
+        const member = state.members.find(({ name }) => name === body.name);
+        if (!member || body.password !== 'mock-password') {
+          return fail(401, 'The name or password is not right');
         }
-        const valid =
-          body.method === 'code' ? body.code === 'ABC123' : body.secret === 'mock-pairing-secret';
-        if (!valid) fail(404, 'This code is not right', problemTypes.pairingCodeInvalid);
-        const device = DeviceSchema.parse({
-          id: simulation.newId('device'),
-          name: body.name,
-          platform: body.platform,
-          revoked: false,
+        state.signedInAs = member.id;
+        return session();
+      },
+      signOut: () => {
+        state.signedInAs = undefined;
+        return undefined;
+      },
+      readInvite: ({ body }) => ({
+        name: invited(body.secret).name,
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+      acceptInvite: ({ body }) => {
+        const member = invited(body.secret);
+        member.joined = true;
+        state.invites.delete(body.secret);
+        state.signedInAs = member.id;
+        return session();
+      },
+    },
+    members: {
+      list: () => ({ items: state.members }),
+      create: ({ body }) => {
+        checkMemberName(body.name);
+        const member = MemberSchema.parse({
+          ...body,
+          id: simulation.newId('member'),
+          joined: false,
           createdAt: simulation.now(),
         });
-        state.devices.push(device);
-        const { lan = 'http://192.168.1.10:4848', tailscale } = state.settings.addresses;
-        return { token: 'mock-device-token', device, addresses: { lan, tailscale } };
+        state.members.push(member);
+        return member;
+      },
+      update: ({ params, body }) => {
+        const member = find(state.members, params.memberId);
+        if (body.name !== undefined) checkMemberName(body.name, member.id);
+        return Object.assign(member, body);
+      },
+      remove: ({ params }) => {
+        const { id: memberId } = find(state.members, params.memberId);
+        state.members = state.members.filter((member) => member.id !== memberId);
+        state.devices = state.devices.filter((device) => device.memberId !== memberId);
+        return undefined;
+      },
+      invite: ({ params, body }) => {
+        const { id: memberId } = find(state.members, params.memberId);
+        const secret = `mock-invite-${memberId}`;
+        state.invites.set(secret, memberId);
+        const { family, tailscale, lan } = state.settings.addresses;
+        const address = family ?? tailscale ?? lan;
+        const minutes = body.lifetime === '1_day' ? 24 * 60 : 10;
+        return {
+          secret,
+          ...(address !== undefined && { address }),
+          expiresAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+        };
       },
     },
     devices: {
