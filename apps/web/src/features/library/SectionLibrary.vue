@@ -2,7 +2,7 @@
 import type { LibrarySection } from '@arrhub/contracts';
 import { ListFilterIcon, PlusIcon, RotateCwIcon, SearchXIcon, XIcon } from '@lucide/vue';
 import { useDebounceFn, useLocalStorage } from '@vueuse/core';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { type LocationQuery, RouterLink, useRoute, useRouter } from 'vue-router';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ import RemovedNotice from './RemovedNotice.vue';
 import { sectionById } from './sections';
 import TitleCard from './TitleCard.vue';
 import TitleRow from './TitleRow.vue';
+import { usePosterSize } from './use-poster-size';
 
 /** A section's titles, laid out as in v1: a filter box, a sort and a filter button, and posters. */
 const props = defineProps<{ sectionId: LibrarySection }>();
@@ -96,6 +97,7 @@ const nothing = computed(() => {
 
 const gridClass =
   'grid grid-cols-4 gap-x-2.5 gap-y-3 sm:grid-cols-5 md:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] md:gap-x-4 md:gap-y-4';
+const { gridStyle, pinch } = usePosterSize(useTemplateRef('grid'));
 </script>
 
 <template>
@@ -150,6 +152,7 @@ const gridClass =
     <div
       v-if="store.state === 'loading'"
       :class="gridClass"
+      :style="gridStyle"
       aria-busy="true"
       aria-label="Loading the library"
     >
@@ -193,11 +196,19 @@ const gridClass =
     </Empty>
 
     <template v-else>
-      <ul v-if="view !== 'list'" :class="gridClass" aria-label="Titles">
-        <li v-for="(title, index) in items" :key="title.id" class="min-w-0">
-          <TitleCard :title :eager="index < 16" />
-        </li>
-      </ul>
+      <!-- Fills the screen, so a pinch below a short library counts too. -->
+      <div v-if="view !== 'list'" class="flex-1 touch-pan-y" data-testid="posters" v-on="pinch">
+        <ul
+          ref="grid"
+          :class="[gridClass, '[overflow-anchor:none]']"
+          :style="gridStyle"
+          aria-label="Titles"
+        >
+          <li v-for="(title, index) in items" :key="title.id" class="min-w-0">
+            <TitleCard :title :eager="index < 16" />
+          </li>
+        </ul>
+      </div>
       <ul v-else class="-mx-2 flex flex-col" aria-label="Titles">
         <li v-for="title in items" :key="title.id">
           <TitleRow :title />

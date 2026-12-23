@@ -55,6 +55,52 @@ test('shows posters or a list, and clears a filter that matches nothing', async 
   await expect(titles(page)).toHaveCount(5);
 });
 
+/** Two fingers on the posters, moved from one distance apart to another. */
+const pinch = async (page: Page, from: number, to: number) => {
+  const cdp = await page.context().newCDPSession(page);
+  const fingers = (apart: number) => [
+    { x: 180, y: 300 - apart / 2, id: 0 },
+    { x: 180, y: 300 + apart / 2, id: 1 },
+  ];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(from) });
+  for (let step = 1; step <= 10; step += 1) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: fingers(from + ((to - from) * step) / 10),
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+};
+
+const perRow = (page: Page) =>
+  page
+    .getByRole('list', { name: 'Titles' })
+    .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+
+test('pinching changes how many posters fit in a row, and remembers it', async ({ page }) => {
+  test.skip(!isPhone(), 'Needs a touch screen');
+  await page.goto('/films');
+  await expect(titles(page)).toHaveCount(5);
+  expect(await perRow(page)).toBe(4);
+
+  await pinch(page, 100, 135);
+  await expect.poll(() => perRow(page)).toBe(3);
+  await pinch(page, 100, 300);
+  await expect.poll(() => perRow(page)).toBe(2);
+  // The page itself isn't zoomed, and the pinch didn't open a title.
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+  await expect(page).toHaveURL('/films');
+  await noSideScroll(page);
+
+  await pinch(page, 300, 60);
+  await expect.poll(() => perRow(page)).toBe(5);
+  await noSideScroll(page);
+
+  await page.goto('/tv');
+  await expect(titles(page)).toHaveCount(5);
+  expect(await perRow(page)).toBe(5);
+});
+
 test('keeps the round button on a phone clear of the last row and the bar', async ({ page }) => {
   test.skip(!isPhone(), 'A desktop has the button beside the heading');
   await page.setViewportSize({ width: 360, height: 420 });
