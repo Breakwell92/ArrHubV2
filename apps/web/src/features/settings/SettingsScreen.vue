@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, toValue } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { settingsSections } from '@/app/features';
+import NavBadge from '@/layouts/NavBadge.vue';
 import ScreenPage from '@/layouts/ScreenPage.vue';
 import { may } from '@/stores/session';
 
 // A wide screen shows the list beside the section. A phone shows the list, then the section.
 const route = useRoute();
 const atList = computed(() => route.path.replace(/\/$/, '') === '/settings');
+const visible = settingsSections
+  .filter(({ access }) => may(access))
+  .map((section) => ({ section, badge: section.useBadge?.() ?? 0 }));
 const sections = computed(() =>
-  settingsSections
-    .filter(({ access }) => may(access))
-    .map((section, index) => {
-      const to = `/settings/${section.path}`;
-      return { ...section, to, active: route.path === to, shown: atList.value && index === 0 };
-    }),
+  visible.map(({ section, badge }, index) => {
+    const to = `/settings/${section.path}`;
+    const shown = atList.value && index === 0;
+    return { ...section, to, active: route.path === to, shown, badge: toValue(badge) };
+  }),
 );
 </script>
 
@@ -44,6 +47,7 @@ const sections = computed(() =>
         >
           <component :is="section.icon" class="size-4.5 shrink-0" />
           <span class="flex-1">{{ section.label }}</span>
+          <NavBadge :count="section.badge" />
           <ChevronRightIcon class="size-4.5 text-faint-foreground md:hidden" />
         </RouterLink>
       </nav>

@@ -21,6 +21,7 @@ const pages = [
   ['/settings/backup', 'Backup and restore'],
   ['/settings/feedback', 'Feedback'],
   ['/settings/system', 'System status'],
+  ['/settings/updates', 'Updates'],
 ] as const;
 
 const watchProblems = (page: Page) => {
@@ -55,6 +56,7 @@ test('lists the pages, as a list on a phone and beside the page on a desktop', a
     'Backup and restore',
     'Feedback',
     'System status',
+    'Updates',
   ]);
   const firstPage = page.getByRole('heading', { level: 2, name: 'Indexers' });
   if (isPhone()) await expect(firstPage).toBeHidden();

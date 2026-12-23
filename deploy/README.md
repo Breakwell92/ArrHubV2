@@ -87,6 +87,7 @@ To go back, stop ArrHub and start the old apps. ArrHub never moves or renames fi
 | `/var/lib/arrhub`                    | The database, `logs`, `backups` and an optional `config.json` |
 | `/etc/arrhub/arrhub.env`             | The admin token and keys for outside services. Root only      |
 | `/etc/systemd/system/arrhub.service` | The service                                                   |
+| `/var/lib/arrhub-update`             | How the last update from the app went, if that is turned on   |
 
 Without a token, anyone who can reach the port can use ArrHub. That suits a server reached at home or over Tailscale. To turn sign-in on, set `ARRHUB_ADMIN_TOKEN` in `/etc/arrhub/arrhub.env` and restart. The other settings are listed in `apps/server/README.md` in the repository. Among them, `ARRHUB_DEFAULT_INDEXERS=false` starts a new install with no indexers, and `ARRHUB_TMDB_URL`, `ARRHUB_TMDB_IMAGE_URL` and `ARRHUB_ANILIST_URL` point ArrHub at fakes for testing. Leave those unset on a real install.
 
@@ -100,7 +101,21 @@ sudo systemctl restart arrhub                   # or stop, start, status
 
 The same log is also in `/var/lib/arrhub/logs`.
 
-## Update
+## Update from the app
+
+An admin can update ArrHub in **Settings > Updates**. Turn it on once, on the server:
+
+```sh
+sudo /opt/arrhub/updates.sh
+```
+
+ArrHub looks for a new release on GitHub every 6 hours, and tells admins when there is one. Only a published release counts, so commits on `main` don't show up until a `v*` tag is pushed.
+
+ArrHub still runs without root and can't replace itself. The button touches a file that systemd watches, which starts `arrhub-update.service`. That runs `/opt/arrhub/update-latest.js` as root, which takes no instructions from ArrHub. It downloads the latest release of this repository, checks it against the release's `SHA256SUMS`, refuses anything that isn't newer than what is installed, and runs that release's `update.sh`. The checksum comes from the same release, so it shows a broken download, not a stolen GitHub account: whoever can publish a release here can update your server.
+
+`journalctl -u arrhub-update` shows how it went. `sudo /opt/arrhub/updates.sh --remove` turns it off. A release whose notes say to run `install.sh` still needs that by hand.
+
+## Update by hand
 
 Unpack the new release and run its update script:
 
@@ -110,11 +125,12 @@ cd arrhub-<new version>-linux-x64
 sudo ./update.sh
 ```
 
-It stops the service, copies the database to `/var/lib/arrhub/backups/<time>`, replaces `/opt/arrhub` and starts it again. The data, the token and the service's options are kept. Delete old backups when you no longer need them. If the new release's notes change the service file, run its `install.sh` instead, with your options.
+It stops the service, copies the database to `/var/lib/arrhub/backups/<time>`, replaces `/opt/arrhub` and starts it again. If the new version doesn't answer within two minutes, it puts the old program and that copy of the database back. The data, the token and the service's options are kept. Delete old backups when you no longer need them. If the new release's notes change the service file, run its `install.sh` instead, with your options.
 
 ## Remove
 
 ```sh
+sudo /opt/arrhub/updates.sh --remove   # if you turned on updating from the app
 sudo systemctl disable --now arrhub
 sudo rm /etc/systemd/system/arrhub.service
 sudo systemctl daemon-reload

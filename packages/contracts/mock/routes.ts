@@ -46,6 +46,7 @@ import { createMockLibraryImport } from './library-import.js';
 import { createMockPeople } from './people.js';
 import { createMockMusic } from './music.js';
 import { createMockPlex } from './plex.js';
+import { createMockUpdate } from './update.js';
 import { createMockPush } from './push.js';
 import { createMockRequests } from './requests.js';
 import { createMockGames } from './games.js';
@@ -1220,6 +1221,7 @@ export const createRouteHandlers = (
         tools: { ffmpeg: { ok: true }, ffprobe: { ok: true } },
         libraryScan: libraryScanStatus(),
       }),
+      ...createMockUpdate(),
     },
     health: {
       summary: () => {

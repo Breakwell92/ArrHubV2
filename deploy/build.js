@@ -107,6 +107,8 @@ for (const file of [
   'check.js',
   'install.sh',
   'update.sh',
+  'updates.sh',
+  'update-latest.js',
   'qbittorrent.sh',
   'family.sh',
   'duckdns.sh',

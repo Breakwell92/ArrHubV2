@@ -106,5 +106,7 @@ buttons grow to 44px by themselves; give anything else you can tap `min-h-11`.
 
 `pwa/service-worker.js` stores only the app's own files. It never touches `/api`. The page itself
 always comes from the server if it answers, so a reload gives the latest version. An app left open
-switches at its next change of screen. There is no service worker in `pnpm dev`, and mock mode uses
+switches at its next change of screen. `app/new-version.ts` also notices a new version when the
+server comes back from a restart and when the app is opened again, and offers a refresh. It works
+without the service worker, which plain http on the home network doesn't have. There is no service worker in `pnpm dev`, and mock mode uses
 MSW's.

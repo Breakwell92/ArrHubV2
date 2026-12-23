@@ -137,6 +137,43 @@ export const SystemStatusSchema = z.strictObject({
 });
 export type SystemStatus = z.infer<typeof SystemStatusSchema>;
 
+/** A published release of ArrHub. */
+export const ServerReleaseSchema = z.strictObject({
+  version: NonEmptyStringSchema,
+  notesUrl: UrlSchema,
+  publishedAt: IsoDateTimeSchema,
+});
+export type ServerRelease = z.infer<typeof ServerReleaseSchema>;
+
+/** How far the last update started from the app got. `waiting` is asked for, but not begun. */
+export const UpdateInstallSchema = z.strictObject({
+  state: z.enum(['waiting', 'downloading', 'installing', 'done', 'failed']),
+  // When it got there.
+  at: IsoDateTimeSchema,
+  // The version it installs. Absent until that is known.
+  version: NonEmptyStringSchema.optional(),
+  // Why it failed.
+  message: NonEmptyStringSchema.optional(),
+});
+export type UpdateInstall = z.infer<typeof UpdateInstallSchema>;
+
+export const ServerUpdateSchema = z.strictObject({
+  // The version that is running.
+  version: NonEmptyStringSchema,
+  // The newest release, as of `checkedAt`. Absent until a check has found one.
+  latest: ServerReleaseSchema.optional(),
+  // Whether `latest` is newer than what is running.
+  available: z.boolean(),
+  checkedAt: IsoDateTimeSchema.optional(),
+  // Why the last check failed. What an earlier one found is kept.
+  checkError: NonEmptyStringSchema.optional(),
+  // Whether this server can install a release when asked, and what to do if it can't.
+  installer: CheckResultSchema,
+  // Absent when none was ever started from the app.
+  install: UpdateInstallSchema.optional(),
+});
+export type ServerUpdate = z.infer<typeof ServerUpdateSchema>;
+
 export const systemRoutes = {
   health: defineRoute({
     method: 'GET',
@@ -152,5 +189,27 @@ export const systemRoutes = {
     summary: 'Get the state of the server and what it depends on',
     auth: 'device',
     responses: { 200: SystemStatusSchema },
+  }),
+  update: defineRoute({
+    method: 'GET',
+    path: '/api/system/update',
+    summary: 'Get whether a newer release is out, and how an update is going',
+    auth: 'device',
+    responses: { 200: ServerUpdateSchema },
+  }),
+  checkUpdate: defineRoute({
+    method: 'POST',
+    path: '/api/system/update/check',
+    summary: 'Look for a newer release now',
+    auth: 'device',
+    responses: { 200: ServerUpdateSchema },
+  }),
+  installUpdate: defineRoute({
+    method: 'POST',
+    path: '/api/system/update/install',
+    summary: 'Install the latest release. The server restarts, so follow it with the update route',
+    auth: 'device',
+    responses: { 200: ServerUpdateSchema },
+    errors: [409],
   }),
 };

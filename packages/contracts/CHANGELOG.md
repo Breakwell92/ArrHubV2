@@ -4,6 +4,8 @@ All notable changes to `@arrhub/contracts` are documented here.
 
 ## [Unreleased]
 
+- Updating the server from the app: `system.update`, `system.checkUpdate` and `system.installUpdate`
+  (`ServerUpdate`), and the `update_available` event. All are for admins only.
 - Android is a `GamePlatform`, in the new family `mobile` of `GamePlatformInfo`.
 - Saving a game to a device: `files.createGameDownload` and `files.downloadGame` save a game's files
   for one platform, a lone file as it is and more as one ZIP (`GameDownload`).

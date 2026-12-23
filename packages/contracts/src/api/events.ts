@@ -6,6 +6,7 @@ import {
   IndexerHealthSchema,
   LanguageVerdictSchema,
   MediaFileIdSchema,
+  NonEmptyStringSchema,
   ReleaseIdSchema,
   ShortlistIdSchema,
   TitleIdSchema,
@@ -53,6 +54,8 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('indexer_health'), health: IndexerHealthSchema }),
   z.strictObject({ type: z.literal('disk_space'), disks: z.array(DiskSpaceSchema) }),
+  // A newer release of ArrHub is out.
+  z.strictObject({ type: z.literal('update_available'), version: NonEmptyStringSchema }),
   // An interactive search has more to get.
   z.strictObject({ type: z.literal('search_progress'), searchId: ShortlistIdSchema }),
   // Someone asked for a title, or got their answer. Get the list for the rest.

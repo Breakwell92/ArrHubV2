@@ -9750,6 +9750,196 @@
         }
       }
     },
+    "/api/system/update": {
+      "get": {
+        "operationId": "system.update",
+        "tags": [
+          "system"
+        ],
+        "summary": "Get whether a newer release is out, and how an update is going",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/update/check": {
+      "post": {
+        "operationId": "system.checkUpdate",
+        "tags": [
+          "system"
+        ],
+        "summary": "Look for a newer release now",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/update/install": {
+      "post": {
+        "operationId": "system.installUpdate",
+        "tags": [
+          "system"
+        ],
+        "summary": "Install the latest release. The server restarts, so follow it with the update route",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health/summary": {
       "get": {
         "operationId": "health.summary",
@@ -18226,6 +18416,23 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "update_available"
+              },
+              "version": {
+                "$ref": "#/components/schemas/NonEmptyString"
+              }
+            },
+            "required": [
+              "type",
+              "version"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "search_progress"
               },
               "searchId": {
@@ -18296,6 +18503,58 @@
         "type": "string",
         "format": "starts_with",
         "pattern": "^\\/api\\/.*"
+      },
+      "ServerRelease": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "notesUrl": {
+            "$ref": "#/components/schemas/Url"
+          },
+          "publishedAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          }
+        },
+        "required": [
+          "version",
+          "notesUrl",
+          "publishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "ServerUpdate": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/ServerRelease"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "checkError": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "installer": {
+            "$ref": "#/components/schemas/CheckResult"
+          },
+          "install": {
+            "$ref": "#/components/schemas/UpdateInstall"
+          }
+        },
+        "required": [
+          "version",
+          "available",
+          "installer"
+        ],
+        "additionalProperties": false
       },
       "Session": {
         "type": "object",
@@ -19187,6 +19446,35 @@
             ]
           }
         },
+        "additionalProperties": false
+      },
+      "UpdateInstall": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "downloading",
+              "installing",
+              "done",
+              "failed"
+            ]
+          },
+          "at": {
+            "$ref": "#/components/schemas/IsoDateTime"
+          },
+          "version": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "message": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          }
+        },
+        "required": [
+          "state",
+          "at"
+        ],
         "additionalProperties": false
       },
       "UpdateMusicArtist": {

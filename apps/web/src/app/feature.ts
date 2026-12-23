@@ -31,6 +31,8 @@ export interface SettingsSection {
   /** Who sees it. Without this, only admins do. */
   access?: RouteAccess;
   order: number;
+  /** Runs once in the setup of the list. Returns a count, which is hidden while it is 0. */
+  useBadge?: () => MaybeRefOrGetter<number>;
   component: () => Promise<Component>;
 }
 
