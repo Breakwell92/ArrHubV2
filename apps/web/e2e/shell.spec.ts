@@ -71,6 +71,21 @@ test('fits the screen, with controls big enough to touch', async ({ page }) => {
   }
 });
 
+test('shows every label in the bottom bar in full', async ({ page }) => {
+  test.skip(!isPhone(), 'only phones have a bottom bar');
+  await page.goto('/music');
+  const links = page.getByRole('navigation', { name: 'Main' }).getByRole('link');
+  await expect(links).toHaveText([/^Films/, /^TV shows/, /^Music/, /^Discover/, /^Queue/]);
+  const cutOff = await links
+    .locator('span.truncate')
+    .evaluateAll((labels) =>
+      labels
+        .filter((label) => label.scrollWidth > label.clientWidth)
+        .map((label) => label.textContent),
+    );
+  expect(cutOff).toEqual([]);
+});
+
 test('updates the attention count from live events', async ({ page }) => {
   await page.goto('/films');
   // On a phone, More counts what waits under it.

@@ -41,9 +41,9 @@ export default defineFeature({
 ```
 
 - **Page.** Wrap the screen in `ScreenPage` for the heading and margins.
-- **Navigation.** `phone` is `bar` or `more`. The bar is full with four: Films, TV shows, Discover
-  and Queue. `useBadge` gives an entry a live count, as in `features/attention`, and More shows the
-  counts of what is under it.
+- **Navigation.** `phone` is `bar` or `more`. The bar is full with five: Films, TV shows, Music,
+  Discover and Queue. `useBadge` gives an entry a live count, as in `features/attention`, and More
+  shows the counts of what is under it.
 - **Library sections.** Films and TV shows are entries in `features/library/sections.ts`, which makes
   their routes, navigation and texts.
 - **Settings.** A section is a `feature.ts` with `settings`, such as
