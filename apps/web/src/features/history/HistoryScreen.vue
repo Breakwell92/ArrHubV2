@@ -22,9 +22,9 @@ import HistoryCards from './HistoryCards.vue';
 import { type HistoryFilter, historyFilterKeys, historyFilters } from './history-filters';
 import { useHistoryStore } from './history-store';
 import HistoryTable from './HistoryTable.vue';
-import { toHistoryRow } from './rows';
+import { toHistoryRows } from './rows';
 
-/** What happened to downloads lately, and why. The filter lives in the address as `?type=`. */
+/** What happened to downloads lately, one card for each. The filter lives in the address as `?type=`. */
 const route = useRoute();
 const router = useRouter();
 const store = useHistoryStore();
@@ -68,9 +68,7 @@ watch(
   },
   { immediate: true },
 );
-const rows = computed(() =>
-  items.value.map((entry) => toHistoryRow(entry, posters.posters.get(entry.titleId))),
-);
+const rows = computed(() => toHistoryRows(items.value));
 
 const chipClass =
   'h-9 rounded-full px-3.5 text-muted-foreground data-[state=on]:border-brand/50 data-[state=on]:bg-primary/14 data-[state=on]:text-brand';
@@ -148,15 +146,15 @@ const chipClass =
       <EmptyHeader>
         <EmptyMedia variant="icon"><HistoryIcon /></EmptyMedia>
         <EmptyTitle>Nothing has happened yet</EmptyTitle>
-        <EmptyDescription>Grabs, imports and failures show here, with the reason.</EmptyDescription>
+        <EmptyDescription>Grabs, imports and failures show here.</EmptyDescription>
       </EmptyHeader>
     </Empty>
 
     <template v-else>
       <div v-if="wide" class="rounded-xl bg-card px-2 ring-1 ring-foreground/10">
-        <HistoryTable :rows :now="nowMs" />
+        <HistoryTable :rows :posters="posters.posters" :now="nowMs" />
       </div>
-      <HistoryCards v-else :rows :now="nowMs" />
+      <HistoryCards v-else :rows :posters="posters.posters" :now="nowMs" />
       <div v-if="items.length < total" class="flex justify-center">
         <Button variant="outline" :disabled="store.loading" @click="store.showMore()">
           Show more

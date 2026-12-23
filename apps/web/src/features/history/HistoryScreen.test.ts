@@ -4,7 +4,13 @@ import { createPinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '@/api';
-import { downloadId, grabSummary, historyEntry, titleId } from '@/features/queue/fixtures';
+import {
+  downloadId,
+  grabSummary,
+  historyEntry,
+  releaseId,
+  titleId,
+} from '@/features/queue/fixtures';
 import { createAppRouter } from '@/router';
 
 let send: (event: ServerEvent) => void;
@@ -61,17 +67,16 @@ const chip = (label: string) => {
   return button as HTMLElement;
 };
 
-it('shows what happened and the reason for each', async () => {
+it('shows the name and what happened, without the text behind it', async () => {
   await open();
   expect(api.history.list).toHaveBeenCalledWith(
     expect.objectContaining({ query: { page: 1, pageSize: 50 } }),
   );
   expect(entry(1).textContent).toContain('Grabbed');
-  expect(entry(1).textContent).toContain('Release.1.1080p-GRP');
+  expect(entry(1).textContent).toContain('Title 1');
+  expect(entry(1).textContent).not.toContain('Release.1.1080p-GRP');
   expect(entry(2).textContent).toContain('Import failed');
-  expect(entry(2).querySelector('[data-testid="reason"]')?.textContent).toContain(
-    'Not enough disk space',
-  );
+  expect(entry(2).textContent).not.toContain('Not enough disk space');
   expect(entry(3).textContent).toContain('Blocklisted');
   expect(entry(1).querySelector('a')?.getAttribute('href')).toBe(`/library/${titleId(1)}`);
   // Only after something went wrong is searching again the next step.
@@ -79,6 +84,24 @@ it('shows what happened and the reason for each', async () => {
   expect(entry(2).querySelector('a[href^="/search"]')?.getAttribute('href')).toBe(
     `/search?titleId=${titleId(2)}`,
   );
+});
+
+it('puts everything that happened to one release on one card', async () => {
+  const release = { titleId: titleId(1), titleName: 'Title 1', releaseId: releaseId(1) };
+  vi.spyOn(api.history, 'list').mockResolvedValue({
+    items: [
+      { ...historyEntry(1, 'imported', 'Imported 1 file'), ...release },
+      { ...historyEntry(2, 'language_check_passed', 'Audio en'), ...release },
+    ],
+    total: 2,
+  });
+  await open();
+  const cards = document.querySelectorAll('[data-history]');
+  expect(cards).toHaveLength(1);
+  const steps = [...(cards[0]?.querySelectorAll('li') ?? [])].map((step) =>
+    step.textContent.trim(),
+  );
+  expect(steps).toEqual(['Language check passed', 'Imported']);
 });
 
 it('filters by what happened, and keeps the filter in the address', async () => {
