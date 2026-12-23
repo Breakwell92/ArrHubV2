@@ -657,15 +657,12 @@ export class SearchOrchestrator {
     let provider: IndexerProvider;
     try {
       client = downloads.client() ?? fail('conflict', 'No download client is set up');
-      const active = store.grabs
-        .list({ titleId: title.id })
-        .some((g) => g.releaseId === release.id && (g.status === 'pending' || g.status === 'sent'));
-      if (active) fail('conflict', 'This release has already been grabbed');
       provider =
         indexers.list().find(({ indexerId }) => indexerId === release.indexerId) ??
         fail('conflict', 'The indexer that found this release is no longer set up');
       const check = await downloads.beforeGrab(options);
       if (!check.ok) fail('vpn', check.message ?? 'The VPN check failed');
+      await this.#clearLostGrabs(title.id, release.id, client, options);
     } catch (error) {
       // A torrent the language check held for this grab would otherwise wait out its hold.
       await downloads.dropHeld?.(release.id).catch(() => undefined);
@@ -698,6 +695,11 @@ export class SearchOrchestrator {
           options,
         );
         ({ infoHash } = added);
+        // The client leaves a torrent it already had as it was, without this grab's tag, and the
+        // download monitor only sees tagged ones.
+        if (added.alreadyPresent) {
+          await adoptPresent(client, infoHash, { tags, ...(category && { category }) }, options);
+        }
       }
       grab = store.grabs.update(grab.id, { status: 'sent', infoHash }) ?? grab;
     } catch (error) {
@@ -709,6 +711,43 @@ export class SearchOrchestrator {
     const summary = summaryOf(grab);
     events.publish({ type: 'grab', grab: summary });
     return summary;
+  }
+
+  /**
+   * Refuses a release whose grab is still on its way. A sent grab with no torrent in the client is
+   * lost: its torrent was removed there, or never got the grab's tag. It is failed, so the release
+   * can be grabbed again.
+   */
+  async #clearLostGrabs(
+    titleId: TitleId,
+    releaseId: ReleaseId,
+    client: DownloadClient,
+    options: { signal?: AbortSignal },
+  ): Promise<void> {
+    const { store } = this.#deps;
+    const active = () =>
+      store.grabs
+        .list({ titleId })
+        .filter((g) => g.releaseId === releaseId)
+        .filter(({ status }) => status === 'pending' || status === 'sent');
+    const lost: GrabId[] = [];
+    for (const { id, status } of active()) {
+      if (status !== 'sent') continue;
+      try {
+        if ((await client.listByTag(grabTag(id), options)).length === 0) lost.push(id);
+      } catch (error) {
+        if (error instanceof PluginError) fail('unreachable', error.message);
+        throw error;
+      }
+    }
+    // Read again, as another request may have grabbed it while the client answered.
+    const now = active();
+    if (now.some(({ id }) => !lost.includes(id))) {
+      fail('conflict', 'This release has already been grabbed');
+    }
+    for (const { id } of now) {
+      store.grabs.update(id, { status: 'failed', error: 'Its torrent is not in qBittorrent' });
+    }
   }
 
   async #search(
@@ -929,6 +968,25 @@ async function adopt(
   if (category) await client.setCategory(infoHash, category, options);
   await client.addTags(infoHash, tags, options);
   await client.start(infoHash, options);
+}
+
+/**
+ * Takes on a torrent the client had before the grab, such as one left by a title removed from the
+ * library. One outside ArrHub's categories belongs to another app: it only gets the tag, so its
+ * files can be imported, and nothing else about it changes.
+ */
+async function adoptPresent(
+  client: DownloadClient,
+  infoHash: InfoHash,
+  { category, tags }: { category?: string; tags: string[] },
+  options: { signal?: AbortSignal },
+): Promise<void> {
+  await client.addTags(infoHash, tags, options);
+  const [tag = ''] = tags;
+  const [torrent] = await client.listByTag(tag, options);
+  if (torrent?.category?.startsWith('arrhub-')) {
+    await adopt(client, infoHash, { tags, ...(category && { category }) }, options);
+  }
 }
 
 function fail(kind: OrchestratorError['kind'], message: string): never {
