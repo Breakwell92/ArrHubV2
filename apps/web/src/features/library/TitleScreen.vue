@@ -11,9 +11,11 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   FolderIcon,
+  ReplaceIcon,
   RotateCwIcon,
   SearchXIcon,
   SparklesIcon,
+  StarIcon,
 } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, onScopeDispose, shallowRef, watch, watchEffect } from 'vue';
@@ -37,20 +39,29 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import ToggleSwitch from './ToggleSwitch.vue';
+import CharacterCard from '@/features/discover/CharacterCard.vue';
+import DiscoverRow from '@/features/discover/DiscoverRow.vue';
+import { personPath } from '@/features/discover/links';
+import PersonCard from '@/features/discover/PersonCard.vue';
+import ScrollRow from '@/features/discover/ScrollRow.vue';
 import TitleLanguagePreference from '@/features/language-preferences/TitleLanguagePreference.vue';
 import { useResource } from '@/stores/_base/resource';
 import { profilesFor } from '@/stores/quality-profiles';
+import { isAdmin } from '@/stores/session';
 import FileList from './FileList.vue';
 import { formatBytes, formatDate, mediaTypeLabels } from './format';
+import { screenLinks } from './links';
 import { openTitleSection } from './open-title';
 import { useLibraryOptionsStore } from './options-store';
 import PosterImage from './PosterImage.vue';
 import RemoveTitleDialog from './RemoveTitleDialog.vue';
+import ScreenLinkButton from './ScreenLinkButton.vue';
 import SeasonList from './SeasonList.vue';
 import { sectionAt, sectionById } from './sections';
 import StatusBadge from './StatusBadge.vue';
 import TitleActions from './TitleActions.vue';
 import TitleMoreMenu from './TitleMoreMenu.vue';
+import { useTitleAbout } from './use-title-about';
 
 const props = defineProps<{ titleId: string }>();
 const id = computed(() => props.titleId as TitleId);
@@ -69,6 +80,9 @@ const notFound = computed(
   () => title.error.value instanceof ApiError && title.error.value.status === 404,
 );
 const detail = computed(() => title.data.value);
+// Nothing is left to search for. A wrong file is replaced from the end of the page.
+const complete = computed(() => detail.value?.status === 'downloaded');
+const about = useTitleAbout(detail);
 const episodic = computed(() => detail.value !== undefined && detail.value.mediaType !== 'film');
 const wide = useMediaQuery('(min-width: 768px)');
 
@@ -138,6 +152,9 @@ const profiles = computed(() => {
   const current = all.find(({ id }) => id === value.qualityProfileId);
   return current && !own.includes(current) ? [...own, current] : own;
 });
+const profileName = computed(
+  () => profiles.value.find(({ id }) => id === detail.value?.qualityProfileId)?.name,
+);
 const facts = computed(() => {
   const value = detail.value;
   if (!value) return [];
@@ -239,11 +256,26 @@ const removing = shallowRef(false);
             <h1 id="title-name" class="text-[22px] leading-tight font-bold md:text-3xl">
               {{ detail.title }}
             </h1>
-            <p class="text-sm text-muted-foreground">{{ facts.join(' · ') }}</p>
+            <p class="text-sm text-muted-foreground">
+              {{ facts.join(' · ') }}
+              <span
+                v-if="about?.rating"
+                class="ml-1 inline-flex items-center gap-0.5 whitespace-nowrap"
+                :aria-label="`Rated ${about.rating.toFixed(1)} out of 10`"
+              >
+                <StarIcon class="size-3.5 fill-current text-warning" aria-hidden="true" />
+                {{ about.rating.toFixed(1) }}
+              </span>
+            </p>
             <div class="flex flex-wrap gap-1.5">
               <StatusBadge :status="detail.status" />
               <Badge v-if="!detail.monitored" variant="outline">Not monitored</Badge>
             </div>
+            <ul v-if="about?.genres.length" class="flex flex-wrap gap-1.5" aria-label="Genres">
+              <li v-for="genre in about.genres" :key="genre">
+                <Badge variant="secondary">{{ genre }}</Badge>
+              </li>
+            </ul>
           </div>
           <p
             v-if="wide && detail.overview"
@@ -255,6 +287,7 @@ const removing = shallowRef(false);
             v-if="wide"
             :title="detail"
             :searching
+            :hide-search="complete"
             @search-automatically="searchAutomatically"
           />
         </div>
@@ -265,6 +298,7 @@ const removing = shallowRef(false);
         <TitleActions
           :title="detail"
           :searching
+          :hide-search="complete"
           stacked
           @search-automatically="searchAutomatically"
         />
@@ -341,7 +375,12 @@ const removing = shallowRef(false);
               </CardHeader>
               <CollapsibleContent>
                 <CardContent v-if="detail.files.length > 0" class="pt-4">
-                  <FileList :title-id="id" :files="detail.files" :episodes="detail.episodes" />
+                  <FileList
+                    :title-id="id"
+                    :files="detail.files"
+                    :episodes="detail.episodes"
+                    :hide-actions="!episodic && detail.files.length === 1"
+                  />
                 </CardContent>
               </CollapsibleContent>
             </Collapsible>
@@ -349,80 +388,146 @@ const removing = shallowRef(false);
         </div>
 
         <Card size="sm">
-          <CardHeader>
-            <CardTitle as="h2">Settings</CardTitle>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-4">
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel for="title-monitored">Monitored</FieldLabel>
-                <FieldDescription>Look for what is missing, and for upgrades.</FieldDescription>
-              </FieldContent>
-              <ToggleSwitch
-                id="title-monitored"
-                :model-value="detail.monitored"
-                :disabled="saving"
-                @update:model-value="update({ monitored: $event })"
-              />
-            </Field>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel for="title-wait">Wait for a match</FieldLabel>
-                <FieldDescription>
-                  Keep searching until a release meets the rules, without asking.
-                </FieldDescription>
-              </FieldContent>
-              <ToggleSwitch
-                id="title-wait"
-                :model-value="detail.waitForMatch"
-                :disabled="saving"
-                @update:model-value="update({ waitForMatch: $event })"
-              />
-            </Field>
-            <Separator />
-            <Field>
-              <FieldLabel for="title-quality">Quality profile</FieldLabel>
-              <NativeSelect
-                id="title-quality"
-                class="w-full [&_select]:h-11 md:[&_select]:h-9"
-                :model-value="detail.qualityProfileId ?? ''"
-                :disabled="saving || profiles.length === 0"
-                @update:model-value="update({ qualityProfileId: $event as QualityProfileId })"
-              >
-                <NativeSelectOption v-if="!detail.qualityProfileId" value="" disabled>
-                  Default for {{ mediaTypeLabels[detail.mediaType].toLowerCase() }}
-                </NativeSelectOption>
-                <NativeSelectOption
-                  v-for="profile in profiles"
-                  :key="profile.id"
-                  :value="profile.id"
+          <Collapsible v-slot="{ open }">
+            <CardHeader>
+              <CardTitle as="h2">
+                <CollapsibleTrigger
+                  class="-my-2 flex min-h-11 w-full items-center gap-2 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  data-testid="title-settings"
                 >
-                  {{ profile.name }}
-                </NativeSelectOption>
-              </NativeSelect>
-            </Field>
-            <div
-              v-if="detail.folder ?? detail.rootFolder"
-              class="flex min-h-11 items-center gap-3"
-              data-testid="title-folder"
-            >
-              <FolderIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div class="flex min-w-0 flex-col gap-0.5">
-                <span class="font-medium">Folder</span>
-                <span class="text-xs break-all text-muted-foreground">{{
-                  detail.folder ?? detail.rootFolder
-                }}</span>
-                <span v-if="detail.folder" class="text-xs text-faint-foreground">
-                  Its own folder: new downloads go here
-                </span>
-              </div>
-            </div>
-            <Separator />
-            <TitleLanguagePreference :title="detail" @saved="keepLanguagePreference" />
-            <p class="text-xs text-faint-foreground">Added {{ formatDate(detail.createdAt) }}</p>
-          </CardContent>
+                  <ChevronDownIcon
+                    class="size-4 shrink-0 text-muted-foreground transition-transform"
+                    :class="open ? '' : '-rotate-90'"
+                    aria-hidden="true"
+                  />
+                  Settings
+                  <span
+                    v-if="profileName"
+                    class="min-w-0 truncate text-xs font-normal text-muted-foreground"
+                    >{{ profileName }}</span
+                  >
+                </CollapsibleTrigger>
+              </CardTitle>
+            </CardHeader>
+            <CollapsibleContent>
+              <CardContent class="flex flex-col gap-4 pt-4">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel for="title-monitored">Monitored</FieldLabel>
+                    <FieldDescription>Look for what is missing, and for upgrades.</FieldDescription>
+                  </FieldContent>
+                  <ToggleSwitch
+                    id="title-monitored"
+                    :model-value="detail.monitored"
+                    :disabled="saving"
+                    @update:model-value="update({ monitored: $event })"
+                  />
+                </Field>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel for="title-wait">Wait for a match</FieldLabel>
+                    <FieldDescription>
+                      Keep searching until a release meets the rules, without asking.
+                    </FieldDescription>
+                  </FieldContent>
+                  <ToggleSwitch
+                    id="title-wait"
+                    :model-value="detail.waitForMatch"
+                    :disabled="saving"
+                    @update:model-value="update({ waitForMatch: $event })"
+                  />
+                </Field>
+                <Separator />
+                <Field>
+                  <FieldLabel for="title-quality">Quality profile</FieldLabel>
+                  <NativeSelect
+                    id="title-quality"
+                    class="w-full [&_select]:h-11 md:[&_select]:h-9"
+                    :model-value="detail.qualityProfileId ?? ''"
+                    :disabled="saving || profiles.length === 0"
+                    @update:model-value="update({ qualityProfileId: $event as QualityProfileId })"
+                  >
+                    <NativeSelectOption v-if="!detail.qualityProfileId" value="" disabled>
+                      Default for {{ mediaTypeLabels[detail.mediaType].toLowerCase() }}
+                    </NativeSelectOption>
+                    <NativeSelectOption
+                      v-for="profile in profiles"
+                      :key="profile.id"
+                      :value="profile.id"
+                    >
+                      {{ profile.name }}
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+                <div
+                  v-if="detail.folder ?? detail.rootFolder"
+                  class="flex min-h-11 items-center gap-3"
+                  data-testid="title-folder"
+                >
+                  <FolderIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <div class="flex min-w-0 flex-col gap-0.5">
+                    <span class="font-medium">Folder</span>
+                    <span class="text-xs break-all text-muted-foreground">{{
+                      detail.folder ?? detail.rootFolder
+                    }}</span>
+                    <span v-if="detail.folder" class="text-xs text-faint-foreground">
+                      Its own folder: new downloads go here
+                    </span>
+                  </div>
+                </div>
+                <Separator />
+                <TitleLanguagePreference :title="detail" @saved="keepLanguagePreference" />
+                <p class="text-xs text-faint-foreground">
+                  Added {{ formatDate(detail.createdAt) }}
+                </p>
+              </CardContent>
+            </CollapsibleContent>
+          </Collapsible>
         </Card>
       </div>
+
+      <ScrollRow v-if="about?.cast.length" heading="Cast">
+        <PersonCard
+          v-for="member in about.cast"
+          :key="member.personId"
+          :to="personPath(about.provider, member.personId)"
+          :name="member.name"
+          :photo-url="member.photoUrl"
+          :detail="member.character"
+        />
+      </ScrollRow>
+      <ScrollRow v-if="about?.characters.length" heading="Characters">
+        <CharacterCard
+          v-for="(character, index) in about.characters"
+          :key="`${index}:${character.name}`"
+          :character
+        />
+      </ScrollRow>
+      <DiscoverRow
+        v-if="about?.recommendations.length"
+        heading="More like this"
+        :items="about.recommendations"
+      />
+
+      <!-- An episode is replaced with its own search button, in the list of seasons. -->
+      <section
+        v-if="isAdmin && complete && !episodic"
+        class="flex flex-col gap-3 border-t pt-5 sm:flex-row sm:items-center sm:justify-between"
+        aria-labelledby="replace-heading"
+      >
+        <div class="flex flex-col gap-0.5">
+          <h2 id="replace-heading" class="font-medium">Wrong file?</h2>
+          <p class="text-sm text-muted-foreground">
+            Pick another release. It replaces this file once it has downloaded.
+          </p>
+        </div>
+        <ScreenLinkButton
+          :to="screenLinks.search({ titleId: detail.id })"
+          label="Find a replacement"
+          :icon="ReplaceIcon"
+          variant="outline"
+        />
+      </section>
       <RemoveTitleDialog v-model:open="removing" :title="detail" @removed="goBack(true)" />
     </template>
   </div>

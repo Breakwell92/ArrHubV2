@@ -175,3 +175,23 @@ test('adds a title and opens it', async ({ page }) => {
   await page.getByRole('searchbox', { name: 'Filter shows by name' }).fill('bear');
   await expect(titles(page)).toHaveCount(1);
 });
+
+test('a downloaded film has no search but a replacement, and folds its settings', async ({
+  page,
+}) => {
+  await page.goto('/films');
+  await page.getByRole('link', { name: /Dune: Part Two/ }).click();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Play', exact: true }).first()).toBeVisible();
+  await expect(main.getByRole('link', { name: /^(Interactive search|Search)$/ })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /^(Auto search|Search auto)/ })).toHaveCount(0);
+
+  await expect(page.getByRole('switch', { name: 'Monitored' })).toHaveCount(0);
+  await main.getByRole('button', { name: /^Settings/ }).click();
+  await expect(page.getByRole('switch', { name: 'Monitored' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Cast' }).getByRole('listitem')).not.toHaveCount(0);
+  await noSideScroll(page);
+
+  await main.getByRole('link', { name: 'Find a replacement' }).click();
+  await expect(page).toHaveURL(/\/search\?titleId=/);
+});

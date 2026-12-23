@@ -1,11 +1,14 @@
 import { createMockApi, type MockApi } from '@arrhub/contracts/mock';
 import { flushPromises, mount } from '@vue/test-utils';
+import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '@/api';
+import { dualAudio } from '@/features/language-verdict/fixtures';
 import { createAppRouter } from '@/router';
+import { clearSession, setSession } from '@/stores/session';
 
 /** Answers the app's API from the contract's mock server for each test, with fresh data. */
 const useMockServer = () => {
@@ -29,6 +32,7 @@ let unmount: (() => void) | undefined;
 afterEach(() => {
   unmount?.();
   unmount = undefined;
+  clearSession();
 });
 
 /** Opens a path in the whole app, as on a phone unless `wide`. */
@@ -54,7 +58,7 @@ const waitFor = <T>(check: () => T) =>
     return value;
   });
 
-useMockServer();
+const server = useMockServer();
 
 const idOf = async (name: string) => {
   const { items } = await api.library.list({ query: { search: name } });
@@ -69,18 +73,28 @@ const openTitle = async (name: string) => {
   return opened;
 };
 
+type Wrapper = Awaited<ReturnType<typeof openTitle>>['wrapper'];
+const openSettings = (wrapper: Wrapper) =>
+  wrapper.get('[data-testid="title-settings"]').trigger('click');
+const buttonNamed = (wrapper: Wrapper, name: string) =>
+  wrapper.findAll('button, a').find((item) => item.text() === name);
+
 it('shows a series with its seasons, episodes and files', async () => {
   const { wrapper } = await openTitle('Severance');
   expect(wrapper.text()).toContain('Seasons');
   expect(wrapper.text()).toContain('Season 2');
   expect(wrapper.text()).toMatch(/S02E01/);
   expect(wrapper.text()).toMatch(/Files\s*\d+ files/);
+  // Settings stay folded away until asked for.
+  expect(wrapper.find('[data-testid="title-language-preference"]').exists()).toBe(false);
+  await openSettings(wrapper);
   expect(wrapper.find('[data-testid="title-language-preference"]').exists()).toBe(true);
   expect(document.title).toBe('Severance · ArrHub');
 });
 
 it("shows the title's own folder, or else its root folder", async () => {
   const own = await openTitle('Andor');
+  await openSettings(own.wrapper);
   const folder = own.wrapper.find('[data-testid="title-folder"]');
   expect(folder.text()).toContain('/media/series/Andor');
   expect(folder.text()).toContain('new downloads go here');
@@ -88,6 +102,7 @@ it("shows the title's own folder, or else its root folder", async () => {
   unmount = undefined;
 
   const root = await openTitle('Severance');
+  await openSettings(root.wrapper);
   const rootFolder = root.wrapper.find('[data-testid="title-folder"]');
   expect(rootFolder.text()).toContain('/media/series');
   expect(rootFolder.text()).not.toContain('new downloads go here');
@@ -110,6 +125,7 @@ it('monitors and stops monitoring an episode', async () => {
 
 it('changes the quality profile and monitoring of the title', async () => {
   const { wrapper } = await openTitle('Dune: Part Two');
+  await openSettings(wrapper);
   const select = wrapper.get<HTMLSelectElement>('#title-quality');
   await waitFor(() => select.element.options.length > 1);
   const other = [...select.element.options].find((option) => !option.selected && !option.disabled);
@@ -124,13 +140,64 @@ it('changes the quality profile and monitoring of the title', async () => {
   expect(wrapper.text()).toContain('Not monitored');
 });
 
-it('links to search, and to play and download the film', async () => {
+it('plays and downloads a film it has, with search only as a way to replace it', async () => {
   const { wrapper } = await openTitle('Dune: Part Two');
-  const search = wrapper.get('a[href^="/search"]');
-  expect(search.attributes('href')).toMatch(/titleId=/);
-  expect(wrapper.find('a[href^="/play/"]').exists()).toBe(true);
-  expect(wrapper.find('a[href^="/download/"]').exists()).toBe(true);
+  expect(buttonNamed(wrapper, 'Search')).toBeUndefined();
+  expect(buttonNamed(wrapper, 'Auto search')).toBeUndefined();
+  const search = wrapper.findAll('main a[href^="/search?"]');
+  expect(search.map((link) => link.text())).toEqual(['Find a replacement']);
+  expect(search[0]?.attributes('href')).toMatch(/titleId=/);
+  // Once each, not again beside its only file.
+  expect(wrapper.findAll('a[href^="/play/"]')).toHaveLength(1);
+  expect(wrapper.findAll('a[href^="/download/"]')).toHaveLength(1);
   expect(wrapper.find('[aria-label$="(coming soon)"]').exists()).toBe(false);
+});
+
+it('offers a replacement to admins only', async () => {
+  setSession({ ...(await api.session.get()), role: 'member' });
+  const { wrapper } = await openTitle('Dune: Part Two');
+  expect(wrapper.find('a[href^="/play/"]').exists()).toBe(true);
+  expect(buttonNamed(wrapper, 'Find a replacement')).toBeUndefined();
+});
+
+it("shows a file's audio language, which opens the reasons for it", async () => {
+  const titleId = await idOf('Dune: Part Two');
+  const found = await api.library.get({ params: { titleId } });
+  vi.spyOn(api.library, 'get').mockResolvedValue({
+    ...found,
+    files: found.files.map((file) => ({ ...file, verdict: dualAudio })),
+  });
+  const { wrapper } = await openTitle('Dune: Part Two');
+  expect(wrapper.get('[data-testid="language-badge"]').text()).toContain('Dual audio');
+  await wrapper.get('button[aria-label^="Language:"]').trigger('click');
+  await waitFor(() => document.querySelector('[data-testid="verdict-drawer"]'));
+});
+
+it('keeps search for a film it does not have yet', async () => {
+  const { wrapper } = await openTitle('Flow');
+  expect(buttonNamed(wrapper, 'Search')).toBeDefined();
+  expect(buttonNamed(wrapper, 'Find a replacement')).toBeUndefined();
+});
+
+it('shows the genres, rating, cast and titles like it', async () => {
+  const { wrapper } = await openTitle('Dune: Part Two');
+  await waitFor(() => wrapper.find('ul[aria-label="Cast"] [data-person]').exists());
+  expect(wrapper.find('[aria-label^="Rated"]').exists()).toBe(true);
+  expect(wrapper.findAll('[aria-label="Genres"] li').length).toBeGreaterThan(0);
+  expect(wrapper.find('ul[aria-label="More like this"]').exists()).toBe(true);
+});
+
+it('is whole without them when the provider fails', async () => {
+  server.use(
+    http.get('/api/discover/details/:provider/:mediaType/:id', () =>
+      HttpResponse.json({}, { status: 502 }),
+    ),
+  );
+  const { wrapper } = await openTitle('Dune: Part Two');
+  await flushPromises();
+  expect(wrapper.find('ul[aria-label="Cast"]').exists()).toBe(false);
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(buttonNamed(wrapper, 'Play')).toBeDefined();
 });
 
 it('starts an automatic search', async () => {
