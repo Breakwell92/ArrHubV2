@@ -75,6 +75,17 @@ test('asks for the platform before searching for a game', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('saves a game to the device', async ({ page }) => {
+  const problems = watchProblems(page);
+  await page.goto('/games');
+  await page.getByRole('link', { name: /Starfall Drift/ }).click();
+  const started = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  expect((await started).suggestedFilename()).toBe('Starfall Drift.iso');
+  await noSideScroll(page);
+  expect(problems).toEqual([]);
+});
+
 test('adds a game on the platforms chosen', async ({ page }) => {
   const problems = watchProblems(page);
   await page.goto('/games/add?q=comet');

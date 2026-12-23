@@ -28,6 +28,7 @@ describe('routes', () => {
       'files.stream signed',
       'files.download signed',
       'files.downloadAlbum signed',
+      'files.downloadGame signed',
       'copies.download signed',
       'system.health none',
     ]);
@@ -85,6 +86,8 @@ describe('routes', () => {
           "files.download",
           "files.createAlbumDownload",
           "files.downloadAlbum",
+          "files.createGameDownload",
+          "files.downloadGame",
           "copies.list",
           "copies.start",
           "copies.get",
