@@ -20,7 +20,7 @@ The repo pins Node 22 and pnpm. With any pnpm on your PATH, pnpm downloads the p
 | `pnpm typecheck`, `pnpm lint`, `pnpm build` | The other checks CI runs                      |
 | `pnpm format`                               | Fix formatting, which `pnpm lint` also checks |
 
-`test`, `typecheck` and `dev` read other packages from source, so they need no build first. CI runs build, typecheck, lint and test on Linux and Windows for every pull request.
+`test`, `typecheck` and `dev` read other packages from source, so they need no build first. For every pull request, CI runs build, typecheck and test on Linux and Windows, and lint on Linux.
 
 ## Package map
 

@@ -31,11 +31,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -w build
       - run: pnpm -w typecheck
+      - run: pnpm -w test
+
+  # The slowest step, so it runs beside the others. The result is the same on Windows, so only here.
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm -w lint
         env:
           # Typed linting of the whole repo needs more than Node's default heap.
           NODE_OPTIONS: --max-old-space-size=6144
-      - run: pnpm -w test
 
   e2e:
     name: web UI in a browser
