@@ -50,6 +50,8 @@ export const PLATFORM_WORDS: readonly WordRule<GamePlatform>[] = [
   { pattern: word('mac ?os ?x?|osx'), value: 'macos' },
   { pattern: word('mac'), value: 'macos', weak: true },
   { pattern: word('linux'), value: 'linux' },
+  { pattern: word('x?apk'), value: 'android' },
+  { pattern: word('android'), value: 'android', weak: true },
 ];
 
 /** Regions as scene and No-Intro names write them. Words in a title are weak. */
@@ -106,11 +108,13 @@ export const EXTENSION_PLATFORMS: Readonly<Record<string, GamePlatform>> = {
   cdi: 'dreamcast',
   vpk: 'ps_vita',
   cso: 'psp',
+  apk: 'android',
+  xapk: 'android',
 };
 
 /** How a game is packed, as written in names and extensions. */
 export const FORMAT =
-  /(?<![\p{L}\d])(nsp|nsz|xci|xcz|iso|chd|rvz|wbfs|wua|pkg|cso|vpk|cia|bin|cue|gdi|cdi)(?![\p{L}\d])/giu;
+  /(?<![\p{L}\d])(nsp|nsz|xci|xcz|iso|chd|rvz|wbfs|wua|pkg|cso|vpk|cia|bin|cue|gdi|cdi|x?apk)(?![\p{L}\d])/giu;
 
 // Groups whose name says the platform, for a name that says none. Scene groups for PC games and
 // repackers put no platform in their names.

@@ -13,6 +13,7 @@ const info: Readonly<Record<GamePlatform, Info>> = {
   windows: pc('Windows'),
   macos: pc('macOS'),
   linux: pc('Linux'),
+  android: { name: 'Android', folder: 'Android', family: 'mobile' },
   switch: nintendo('Nintendo Switch'),
   switch_2: nintendo('Nintendo Switch 2'),
   wii: nintendo('Wii'),

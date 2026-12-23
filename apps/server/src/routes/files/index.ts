@@ -30,6 +30,10 @@ import type { CopiesOptions } from './transcode/index.js';
 // Long enough to watch a long film. Each seek is a new request, so it checks the link again.
 export const linkLifetimeMs = 6 * 60 * 60_000;
 
+// So that a phone saves it rather than plays it. Android installs an APK only by its own type.
+const savedType = (path: string) =>
+  /\.apk$/i.test(path) ? 'application/vnd.android.package-archive' : 'application/octet-stream';
+
 export interface FilesOptions {
   /** ffprobe is ARRHUB_FFPROBE, or the one on the PATH. */
   probe?: ProbeOptions;
@@ -122,8 +126,7 @@ export const createFilesFeature = ({
           ifRange: header('if-range'),
           headOnly: request.method === 'HEAD',
         },
-        // So that a phone saves it rather than plays it.
-        download ? 'application/octet-stream' : mediaType(opened.path),
+        download ? savedType(opened.path) : mediaType(opened.path),
       );
       reply.headers({ ...response.headers, 'cache-control': 'private' });
       if (response.status === 416) {

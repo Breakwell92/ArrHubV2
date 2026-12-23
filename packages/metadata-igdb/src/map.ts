@@ -22,6 +22,7 @@ const platformIds: Readonly<Record<number, GamePlatform>> = {
   6: 'windows',
   14: 'macos',
   3: 'linux',
+  34: 'android',
   130: 'switch',
   508: 'switch_2',
   5: 'wii',

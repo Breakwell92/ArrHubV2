@@ -152,7 +152,7 @@ describe('get and game', () => {
       ['130', 'switch'],
       ['167', 'ps5'],
       ['169', 'xbox_series'],
-      ['34', 'other'],
+      ['34', 'android'],
     ]);
     expect(found?.platforms[0]).toEqual({
       providerId: '6',
@@ -173,7 +173,7 @@ describe('get and game', () => {
       ['ps4', 'europe', 'day', '2015-05-19'],
       ['switch', 'japan', 'month', 'Oct 2019'],
       ['xbox_series', 'worldwide', 'day', '2020-12-16'],
-      ['other', 'korea', 'quarter', 'Q3 2026'],
+      ['android', 'korea', 'quarter', 'Q3 2026'],
       // A region number past those IGDB documents.
       ['ps5', 'other', 'unknown', 'TBD'],
     ]);

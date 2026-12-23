@@ -40,6 +40,7 @@ import TitleMoreMenu from '@/features/library/TitleMoreMenu.vue';
 import ToggleSwitch from '@/features/library/ToggleSwitch.vue';
 import { useResource } from '@/stores/_base/resource';
 import { canDownload } from '@/stores/session';
+import AndroidWarning from './AndroidWarning.vue';
 import { useGamesStore } from './games-store';
 import PlatformBadge from './PlatformBadge.vue';
 import {
@@ -283,6 +284,7 @@ const onRemoved = () => {
         <AlertTitle>Couldn't save that</AlertTitle>
         <AlertDescription>{{ saveError }}</AlertDescription>
       </Alert>
+      <AndroidWarning v-if="savable.some(({ platform }) => platform === 'android')" />
       <Alert v-if="downloadError" variant="destructive" role="alert">
         <AlertTitle>Couldn't download that</AlertTitle>
         <AlertDescription>{{ downloadError }}</AlertDescription>

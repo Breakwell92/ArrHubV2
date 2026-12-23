@@ -119,6 +119,7 @@ export const GamePlatformSchema = z.enum([
   'windows',
   'macos',
   'linux',
+  'android',
   'switch',
   'switch_2',
   'wii',

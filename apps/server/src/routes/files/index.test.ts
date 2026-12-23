@@ -347,6 +347,7 @@ describe('a game', () => {
     await add(...release, 'setup.exe');
     await add(...release, 'Extras', 'manual.pdf');
     const rom = await add('Nintendo Switch', 'Starfall Drift (2023)', 'starfall.nsp');
+    await add('Android', 'Starfall Drift (2023)', 'starfall.apk');
     const link = (platform: string, titleId: string = id) =>
       app.inject({
         method: 'POST',
@@ -381,6 +382,15 @@ describe('a game', () => {
     expect(links.downloadUrl).toContain(`/api/files/${rom.id}/download?`);
     const part = await get(links.downloadUrl, { range: 'bytes=20-' });
     expect([part.statusCode, part.body]).toEqual([206, 'uvwxyz']);
+  });
+
+  it('saves an APK as a type Android can install', async () => {
+    const { get, link } = await game();
+    const { downloadUrl, fileName } = (await link('android')).json<GameDownload>();
+    const { headers } = await get(downloadUrl);
+    expect(fileName).toBe('starfall.apk');
+    expect(headers['content-type']).toBe('application/vnd.android.package-archive');
+    expect(headers['content-disposition']).toBe('attachment; filename="starfall.apk"');
   });
 
   it('takes only the link for its own platform, and only for games', async () => {

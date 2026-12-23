@@ -18,7 +18,7 @@ export const GamePlatformInfoSchema = z.strictObject({
   platform: GamePlatformSchema,
   name: NonEmptyStringSchema,
   folder: NonEmptyStringSchema,
-  family: z.enum(['pc', 'nintendo', 'playstation', 'xbox', 'sega', 'other']),
+  family: z.enum(['pc', 'mobile', 'nintendo', 'playstation', 'xbox', 'sega', 'other']),
 });
 export type GamePlatformInfo = z.infer<typeof GamePlatformInfoSchema>;
 

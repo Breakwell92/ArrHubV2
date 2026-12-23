@@ -155,3 +155,23 @@ it('offers no download to someone who may not download', async () => {
     session.value = before;
   }
 });
+
+it('warns about malware where an Android game is searched for or saved', async () => {
+  const warned = () => wrapper.text().includes('Check Android games before you install them');
+  const { wrapper, router } = await open('/games');
+  const titleId = await gameId(wrapper, 'Starfall Drift');
+  await router.push(`/games/${titleId}/search?platform=switch`);
+  await waitFor(() => wrapper.text().includes('2023 · Nintendo Switch'));
+  expect(warned()).toBe(false);
+  await router.replace({ query: { platform: 'android' } });
+  await waitFor(warned);
+
+  const detail = await api.library.get({ params: { titleId } });
+  vi.spyOn(api.library, 'get').mockResolvedValue({
+    ...detail,
+    platforms: [{ platform: 'android', monitored: true, status: 'downloaded' }],
+  });
+  await router.push(`/games/${titleId}`);
+  await waitFor(() => wrapper.find('[aria-label="Platforms"]').exists());
+  expect(warned()).toBe(true);
+});

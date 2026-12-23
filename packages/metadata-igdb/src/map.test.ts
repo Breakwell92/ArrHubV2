@@ -6,7 +6,9 @@ describe('platformOf', () => {
     expect(platformOf(6)).toBe('windows');
     expect(platformOf(167)).toBe('ps5');
     expect(platformOf(22)).toBe('game_boy');
-    expect(platformOf(34)).toBe('other');
+    expect(platformOf(34)).toBe('android');
+    // iOS.
+    expect(platformOf(39)).toBe('other');
   });
 });
 

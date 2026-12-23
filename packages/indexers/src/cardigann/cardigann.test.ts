@@ -113,7 +113,9 @@ describe('built-in definitions', () => {
     expect(tpb.PC).toEqual(['windows']);
     expect(tpb.Mac).toEqual(['macos']);
     expect(tpb.Wii).toEqual(['wii', 'wii_u', 'gamecube', 'switch', 'switch_2']);
-    expect(tpb.Android).toEqual(['other']);
+    expect(tpb.Android).toEqual(['android']);
+    expect(tpb['IOS (iPad/iPhone)']).toEqual(['other']);
+    expect(knaben.Android).toEqual(['android']);
     expect(Object.keys(await platformsOf('nyaasi'))).toEqual(['Software - Games']);
     // These sites have no game categories.
     for (const id of ['yts', 'nekobt', 'rutor']) expect(await platformsOf(id)).toEqual({});

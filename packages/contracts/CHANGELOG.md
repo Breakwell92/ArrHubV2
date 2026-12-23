@@ -4,6 +4,7 @@ All notable changes to `@arrhub/contracts` are documented here.
 
 ## [Unreleased]
 
+- Android is a `GamePlatform`, in the new family `mobile` of `GamePlatformInfo`.
 - Saving a game to a device: `files.createGameDownload` and `files.downloadGame` save a game's files
   for one platform, a lone file as it is and more as one ZIP (`GameDownload`).
 - Initial contract surface: core domain types in `src/domain/**`, exported

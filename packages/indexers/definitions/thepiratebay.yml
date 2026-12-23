@@ -129,7 +129,7 @@ caps:
         platforms: [nintendo_ds, nintendo_3ds, psp, ps_vita, game_boy, game_boy_advance],
       }
     - { id: 407, cat: Console/Other, desc: 'IOS (iPad/iPhone)', platforms: [other] }
-    - { id: 408, cat: Console/Other, desc: 'Android', platforms: [other] }
+    - { id: 408, cat: PC/Mobile-Android, desc: 'Android', platforms: [android] }
     - { id: 499, cat: Console/Other, desc: 'Games Other' }
     # Porn
     - { id: 500, cat: XXX, desc: 'Porn' }
