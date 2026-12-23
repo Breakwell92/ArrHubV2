@@ -15,6 +15,7 @@ import {
   MetadataAlbumSchema,
   MetadataGameSchema,
   MetadataTitleSchema,
+  MetadataTrackMatchSchema,
   PluginError,
   type AddTorrentRequest,
   type LanguageStageContext,
@@ -232,6 +233,15 @@ describe('FakeMetadataProvider for music', () => {
     const found = await provider.searchAlbums('k', 2000);
     expect(found.map(({ title }) => title.title)).toEqual(['Kid A', 'OK Computer']);
     for (const one of found) expect(MetadataAlbumSchema.parse(one)).toEqual(one);
+  });
+
+  it('finds tracks with the album they are on', async () => {
+    const [airbag, ...others] = await provider.searchTracks('airb');
+    expect(others).toEqual([]);
+    expect(MetadataTrackMatchSchema.parse(airbag)).toEqual(airbag);
+    expect(airbag).toMatchObject({ title: 'Airbag', artist: 'Radiohead', lengthSeconds: 284 });
+    expect(airbag?.albums.map(({ title }) => title.title)).toEqual(['OK Computer']);
+    expect(await provider.searchTracks(' ')).toEqual([]);
   });
 
   it('lists an artist’s studio albums unless asked for more', async () => {

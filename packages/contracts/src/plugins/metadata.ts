@@ -377,6 +377,20 @@ export const MetadataAlbumSchema = z.strictObject({
 });
 export type MetadataAlbum = z.infer<typeof MetadataAlbumSchema>;
 
+/** A song found by its name, with the albums, EPs and singles it is on. */
+export const MetadataTrackMatchSchema = z.strictObject({
+  /** The provider's id of the recording. One of them, when several recordings are told as one. */
+  recordingId: NonEmptyStringSchema,
+  title: NonEmptyStringSchema,
+  /** The artist credit as printed. */
+  artist: NonEmptyStringSchema.optional(),
+  artistIds: z.array(NonEmptyStringSchema),
+  lengthSeconds: z.number().int().min(0).optional(),
+  /** The artist's own albums first, then EPs, singles, and compilations and the like. */
+  albums: z.array(MetadataAlbumSchema).min(1),
+});
+export type MetadataTrackMatch = z.infer<typeof MetadataTrackMatchSchema>;
+
 /** One edition of an album, such as the 1997 Japanese CD or the 2008 vinyl. */
 export const MetadataAlbumEditionSchema = z.strictObject({
   id: NonEmptyStringSchema,
@@ -433,6 +447,11 @@ export interface MetadataMusicDescriber {
   artist(id: string, options?: CallOptions): Promise<MetadataArtist | undefined>;
   /** Albums with their artists, best match first. A year puts that year's first. */
   searchAlbums(text: string, year?: number, options?: CallOptions): Promise<MetadataAlbum[]>;
+  /**
+   * Songs whose title and artist hold the words, best match first, each once with the albums it is
+   * on. Songs on no album are left out.
+   */
+  searchTracks(text: string, options?: CallOptions): Promise<MetadataTrackMatch[]>;
   /** An album, as `get` gives it, with its artist. Nothing when there is no such album. */
   album(id: string, options?: CallOptions): Promise<MetadataAlbum | undefined>;
   /** An artist's albums, oldest first. Empty when there is no such artist. */

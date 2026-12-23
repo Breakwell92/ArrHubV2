@@ -13,6 +13,7 @@ import type {
   MetadataProvider,
   MetadataRef,
   MetadataTitle,
+  MetadataTrackMatch,
 } from '@arrhub/contracts';
 import { MusicBrainzClient } from './client.js';
 import type { MusicBrainzClientOptions } from './client.js';
@@ -24,11 +25,13 @@ import {
   posterOf,
   releaseDetailsOf,
   releaseOf,
+  trackMatchesOf,
 } from './map.js';
 import {
   ArtistSchema,
   ArtistSearchSchema,
   mbidPattern,
+  RecordingSearchSchema,
   ReleaseBrowseSchema,
   ReleaseGroupBrowseSchema,
   ReleaseGroupSchema,
@@ -48,6 +51,8 @@ export const cacheTtl = {
 
 /** Search results asked for. MusicBrainz gives at most 100. */
 const searchLimit = 25;
+/** Recordings asked for, which is the most. A known song has dozens, told as one. */
+const recordingLimit = 100;
 /** Browse pages are 100 entries, MusicBrainz's most. */
 const pageSize = 100;
 /** At most 1,000 editions or albums, ten requests at a second each. */
@@ -79,6 +84,39 @@ const unlessMissing = async <T>(work: Promise<T>): Promise<T | undefined> => {
  */
 const searchText = (text: string) =>
   text.toLowerCase().replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, '\\$&');
+
+/** "Don't" and the like as typed without the apostrophe, which MusicBrainz's search wants. */
+const withApostrophe = (word: string): string | undefined => {
+  if (/^(?:do|ca|wo|is|did|does|was|are|have|has|had|could|would|should|ai)nt$/i.test(word)) {
+    return `${word.slice(0, -1)}'t`;
+  }
+  const match =
+    /^(i(?=[mv])|you|we(?=ve)|they|that|what|it|let|she(?=s)|he(?=s))(m|re|ve|s)$/i.exec(word);
+  return match ? `${String(match[1])}'${String(match[2])}` : undefined;
+};
+
+/**
+ * A recording search for a song by the words of its title, its artist or both, as people type them.
+ * Every word has to be in one or the other, or in another name of the song, but for "by", as in
+ * "Creep by Radiohead". MusicBrainz gives only the first 100 of what can be thousands, so what marks
+ * a known song counts for more: being on a compilation, and having an ISRC and tags.
+ */
+const recordingQuery = (text: string) => {
+  const all = text.trim().split(/\s+/);
+  const words = all.filter((word) => /[\p{L}\p{N}]/u.test(word));
+  const needed = words.filter((word) => word.toLowerCase() !== 'by');
+  const asked = needed.length > 0 ? needed : words.length > 0 ? words : all;
+  return [
+    '+video:false',
+    ...asked.map((word) => {
+      const forms = [word, withApostrophe(word)].flatMap((form) => (form ? searchText(form) : []));
+      const fields = ['recording', 'alias', 'artist'];
+      return `+(${fields.flatMap((field) => forms.map((form) => `${field}:${form}`)).join(' ')})`;
+    }),
+    `recording:"${searchText(all.join(' '))}"^3`,
+    'secondarytype:compilation^2 isrc:*^2 tag:*^2',
+  ].join(' ');
+};
 
 /**
  * Music from MusicBrainz: albums (release groups), their editions (releases) and track lists, and
@@ -134,6 +172,27 @@ export class MusicBrainzMetadataProvider implements MetadataProvider, MetadataMu
       options,
     );
     return answer.artists.flatMap((artist) => artistOf(artist) ?? []);
+  }
+
+  /**
+   * Songs by title, artist or both, best match first, each once with the albums it is on. Live
+   * bootlegs outnumber the real releases of a known song, so official ones are asked for first.
+   */
+  async searchTracks(text: string, options?: CallOptions): Promise<MetadataTrackMatch[]> {
+    if (text.trim() === '') return [];
+    const query = recordingQuery(text);
+    for (const asked of [`+status:official ${query}`, query]) {
+      const answer = await this.#client.get(
+        'recording',
+        { query: asked, limit: recordingLimit },
+        RecordingSearchSchema,
+        cacheTtl.search,
+        options,
+      );
+      const found = trackMatchesOf(answer.recordings, text);
+      if (found.length > 0) return found.slice(0, searchLimit);
+    }
+    return [];
   }
 
   /** An album by its release group id, with its cover. */

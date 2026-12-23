@@ -45,6 +45,7 @@ const musicBrainzFrom = (registry: Registry): MusicProvider => {
     searchArtists: async (text, options) => provider().searchArtists(text, options),
     artist: async (id, options) => provider().artist(id, options),
     searchAlbums: async (text, year, options) => provider().searchAlbums(text, year, options),
+    searchTracks: async (text, options) => provider().searchTracks(text, options),
     album: async (id, options) => provider().album(id, options),
     artistAlbums: async (id, filter, options) => provider().artistAlbums(id, filter, options),
     releases: async (id, options) => provider().releases(id, options),
@@ -223,6 +224,23 @@ export const musicLibrary: LibraryKindFactory = (context: FeatureContext, { sear
         const known = database.musicArtists.findByMusicBrainzId(artist.id);
         return { ...artist, ...(known && { artistId: known.id }) };
       }),
+    };
+  });
+
+  route(musicRoutes.lookupTracks).handle(async ({ query }) => {
+    const found = await music.searchTracks(query.text).catch(asProblem('track'));
+    return {
+      items: found.map((track) => ({
+        ...track,
+        albums: track.albums.map((album) => {
+          const id = album.title.externalIds.musicbrainz;
+          const known =
+            id === undefined
+              ? undefined
+              : database.titles.listByExternalId('music', 'musicbrainz', id)[0];
+          return { ...album, ...(known && { titleId: known.id }) };
+        }),
+      })),
     };
   });
 

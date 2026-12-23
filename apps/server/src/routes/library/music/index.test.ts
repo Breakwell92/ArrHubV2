@@ -7,6 +7,7 @@ import type {
   MetadataAlbumEditionDetails,
   MusicAlbumDetail,
   MusicArtistDetail,
+  MusicTrackLookup,
   Problem,
   SearchTarget,
 } from '@arrhub/contracts';
@@ -279,6 +280,34 @@ describe('artists', () => {
     await fill(() => {
       expect(searches).toEqual([{ titleId: firstLight?.id }]);
     });
+  });
+});
+
+describe('looking up a track', () => {
+  it('gives the album it is on, and marks one already in the library', async () => {
+    const { send } = await start();
+    const lookup = async () =>
+      (await send('GET', '/api/music/lookup/tracks?text=low%20tide')).body as {
+        items: MusicTrackLookup[];
+      };
+    const { items } = await lookup();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ title: 'Low Tide', artist: 'Paper Lanterns' });
+    expect(items[0]?.albums[0]?.title.title).toBe('Glass Harbour');
+    expect(items[0]?.albums[0]).not.toHaveProperty('titleId');
+
+    const added = await send('POST', '/api/library', {
+      mediaType: 'music',
+      externalIds: { musicbrainz: groupId(1) },
+    });
+    expect((await lookup()).items[0]?.albums[0]?.titleId).toBe(
+      (added.body as LibraryTitleDetail).id,
+    );
+  });
+
+  it('answers 502 when MusicBrainz is not set up', async () => {
+    const { send } = await start({ musicbrainz: false });
+    expect((await send('GET', '/api/music/lookup/tracks?text=dawn')).status).toBe(502);
   });
 });
 

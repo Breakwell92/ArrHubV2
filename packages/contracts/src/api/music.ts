@@ -8,7 +8,11 @@ import {
   NonEmptyStringSchema,
   TitleIdSchema,
 } from '../domain/index.js';
-import { MetadataArtistSchema } from '../plugins/metadata.js';
+import {
+  MetadataAlbumSchema,
+  MetadataArtistSchema,
+  MetadataTrackMatchSchema,
+} from '../plugins/metadata.js';
 import { LibraryTitleSchema } from './library.js';
 import { defineRoute } from './route.js';
 
@@ -37,6 +41,12 @@ export const MusicArtistLookupSchema = MetadataArtistSchema.extend({
   artistId: MusicArtistIdSchema.optional(),
 });
 export type MusicArtistLookup = z.infer<typeof MusicArtistLookupSchema>;
+
+/** A song MusicBrainz knows, with the albums it is on, and the library title each already is. */
+export const MusicTrackLookupSchema = MetadataTrackMatchSchema.extend({
+  albums: z.array(MetadataAlbumSchema.extend({ titleId: TitleIdSchema.optional() })).min(1),
+});
+export type MusicTrackLookup = z.infer<typeof MusicTrackLookupSchema>;
 
 /**
  * Left out: monitored, albums and EPs without compilations or live albums, the default music
@@ -93,6 +103,16 @@ export const musicRoutes = {
     access: 'member',
     query: z.strictObject({ text: NonEmptyStringSchema }),
     responses: { 200: z.strictObject({ items: z.array(MusicArtistLookupSchema) }) },
+    errors: [502, 503],
+  }),
+  lookupTracks: defineRoute({
+    method: 'GET',
+    path: '/api/music/lookup/tracks',
+    summary: 'Search MusicBrainz for a song, to add an album, EP or single it is on',
+    auth: 'device',
+    access: 'member',
+    query: z.strictObject({ text: NonEmptyStringSchema }),
+    responses: { 200: z.strictObject({ items: z.array(MusicTrackLookupSchema) }) },
     errors: [502, 503],
   }),
   addArtist: defineRoute({

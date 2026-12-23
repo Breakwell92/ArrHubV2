@@ -4,6 +4,7 @@ import type {
   MetadataResult,
   MusicArtistDetail,
   MusicArtistLookup,
+  MusicTrackLookup,
 } from '@arrhub/contracts';
 import { ChevronLeftIcon, CircleCheckIcon, PlusIcon, SearchIcon, SearchXIcon } from '@lucide/vue';
 import { useDebounceFn, useMediaQuery } from '@vueuse/core';
@@ -35,9 +36,10 @@ import { useResource } from '@/stores/_base/resource';
 import AddMusicForm from './AddMusicForm.vue';
 import ArtistAvatar from './ArtistAvatar.vue';
 import { artistFacts } from './format';
+import TrackMatch from './TrackMatch.vue';
 import { useAlbumsStore, useArtistsStore } from './music-store';
 
-/** Looks up an artist or one album at MusicBrainz, and adds it. What is typed is in the address. */
+/** Looks up an artist, an album or a song at MusicBrainz, and adds the artist or an album. What is typed is in the address. */
 const route = useRoute();
 const router = useRouter();
 const ownRoute = route.name;
@@ -46,15 +48,19 @@ const first = (value: LocationQuery[string] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? undefined;
 
 const query = computed(() => (route.name === ownRoute ? (first(route.query['q']) ?? '') : ''));
-const kind = computed(() => (first(route.query['kind']) === 'album' ? 'album' : 'artist'));
+type Kind = 'artist' | 'album' | 'track';
+const kind = computed<Kind>(() => {
+  const asked = first(route.query['kind']);
+  return asked === 'album' || asked === 'track' ? asked : 'artist';
+});
 
-const change = (next: { q?: string; kind?: 'artist' | 'album' }) => {
+const change = (next: { q?: string; kind?: Kind }) => {
   const q = next.q ?? query.value;
   const chosen = next.kind ?? kind.value;
-  void router.replace({ query: { ...(q && { q }), ...(chosen === 'album' && { kind: chosen }) } });
+  void router.replace({ query: { ...(q && { q }), ...(chosen !== 'artist' && { kind: chosen }) } });
 };
 const chooseKind = (value: unknown) => {
-  if (value === 'artist' || value === 'album') change({ kind: value });
+  if (value === 'artist' || value === 'album' || value === 'track') change({ kind: value });
 };
 
 const typed = shallowRef(query.value);
@@ -64,7 +70,9 @@ const searchSoon = useDebounceFn((value: string) => {
 watch(typed, (value) => void searchSoon(value));
 
 type Found =
-  { kind: 'artist'; items: MusicArtistLookup[] } | { kind: 'album'; items: MetadataResult[] };
+  | { kind: 'artist'; items: MusicArtistLookup[] }
+  | { kind: 'album'; items: MetadataResult[] }
+  | { kind: 'track'; items: MusicTrackLookup[] };
 const results = useResource<Found>(
   async (signal) => {
     const text = query.value;
@@ -72,6 +80,11 @@ const results = useResource<Found>(
       if (!text) return { kind: 'artist', items: [] };
       const { items } = await api.music.lookupArtists({ query: { text }, signal });
       return { kind: 'artist', items };
+    }
+    if (kind.value === 'track') {
+      if (!text) return { kind: 'track', items: [] };
+      const { items } = await api.music.lookupTracks({ query: { text }, signal });
+      return { kind: 'track', items };
     }
     if (!text) return { kind: 'album', items: [] };
     const { results: found } = await api.metadata.search({
@@ -91,13 +104,18 @@ const artistsFound = computed(() =>
 const albumsFound = computed(() =>
   results.data.value?.kind === 'album' ? results.data.value.items : [],
 );
+const tracksFound = computed(() =>
+  results.data.value?.kind === 'track' ? results.data.value.items : [],
+);
 
 const albumKey = ({ externalIds }: MetadataResult) =>
   Object.entries(externalIds)
     .map(([source, value]) => `${source}=${value}`)
     .join(',');
 
-const chosen = shallowRef<{ artist: MusicArtistLookup } | { album: MetadataResult }>();
+type ChosenAlbum = Pick<MetadataResult, 'mediaType' | 'externalIds' | 'title'>;
+/** `track` is the song an album was found by. */
+const chosen = shallowRef<{ artist: MusicArtistLookup } | { album: ChosenAlbum; track?: string }>();
 const sheetOpen = computed({
   get: () => chosen.value !== undefined,
   set: (open) => {
@@ -108,6 +126,14 @@ const chosenName = computed(() => {
   const value = chosen.value;
   if (!value) return '';
   return 'artist' in value ? value.artist.name : value.album.title;
+});
+const chosenAbout = computed(() => {
+  const value = chosen.value;
+  if (!value) return '';
+  if ('artist' in value) return 'An artist and their albums';
+  return value.track === undefined
+    ? 'One album'
+    : `Everything on it is downloaded, not only “${value.track}”.`;
 });
 const wide = useMediaQuery('(min-width: 768px)');
 
@@ -125,7 +151,17 @@ const onAddedAlbum = (album: LibraryTitleDetail) => {
   void router.push(`/music/albums/${album.id}`);
 };
 
-const hint = computed(() => (kind.value === 'artist' ? 'Artist name' : 'Album title'));
+const hints: Record<Kind, string> = {
+  artist: 'Artist name',
+  album: 'Album title',
+  track: 'Track name, and artist if you know it',
+};
+const hint = computed(() => hints[kind.value]);
+const intros: Record<Kind, string> = {
+  artist: 'Add an artist to get their albums, and new ones as they come out.',
+  album: 'Add one album without its artist.',
+  track: 'Find a track, then add the album, EP or single it is on.',
+};
 const chipClass =
   'h-9 rounded-full px-3.5 text-muted-foreground data-[state=on]:border-brand/50 data-[state=on]:bg-primary/14 data-[state=on]:text-brand';
 </script>
@@ -153,6 +189,7 @@ const chipClass =
         >
           <ToggleGroupItem value="artist" :class="chipClass">An artist</ToggleGroupItem>
           <ToggleGroupItem value="album" :class="chipClass">One album</ToggleGroupItem>
+          <ToggleGroupItem value="track" :class="chipClass">A track</ToggleGroupItem>
         </ToggleGroup>
         <div class="relative">
           <SearchIcon
@@ -175,12 +212,8 @@ const chipClass =
           <EmptyMedia variant="icon"><SearchIcon /></EmptyMedia>
           <EmptyTitle>Look something up</EmptyTitle>
           <EmptyDescription>
-            {{
-              kind === 'artist'
-                ? 'Add an artist to get their albums, and new ones as they come out.'
-                : 'Add one album without its artist.'
-            }}
-            Both come from MusicBrainz.
+            {{ intros[kind] }}
+            Results come from MusicBrainz.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -243,6 +276,15 @@ const chipClass =
         </li>
       </ul>
 
+      <ul v-else-if="kind === 'track'" class="flex flex-col gap-3" aria-label="Tracks found">
+        <TrackMatch
+          v-for="track in tracksFound"
+          :key="track.recordingId"
+          :track
+          @add="chosen = { album: $event.title, track: track.title }"
+        />
+      </ul>
+
       <ul v-else class="-mx-2 flex flex-col" aria-label="Albums found">
         <li
           v-for="album in albumsFound"
@@ -282,7 +324,7 @@ const chipClass =
           <SheetHeader class="pr-12">
             <SheetTitle class="truncate">Add {{ chosenName }}</SheetTitle>
             <SheetDescription>
-              {{ 'artist' in chosen ? 'An artist and their albums' : 'One album' }}
+              {{ chosenAbout }}
             </SheetDescription>
           </SheetHeader>
           <div class="px-4">
