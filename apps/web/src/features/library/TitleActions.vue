@@ -13,6 +13,8 @@ const props = defineProps<{
   searching: 'idle' | 'busy' | 'started';
   /** Two even columns of big buttons, for a phone. */
   stacked?: boolean;
+  /** Leaves out search, for a title that has everything it needs. */
+  hideSearch?: boolean;
 }>();
 const emit = defineEmits<{ searchAutomatically: [] }>();
 
@@ -24,27 +26,31 @@ const size = computed((): ButtonVariants['size'] => (props.stacked ? 'lg' : 'def
 
 <template>
   <div :class="stacked ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-2'">
-    <ScreenLinkButton
-      :to="screenLinks.search({ titleId: title.id })"
-      :label="stacked ? 'Search' : 'Interactive search'"
-      :icon="SearchIcon"
-      :size
-    />
-    <Button
-      variant="outline"
-      :size
-      :disabled="searching !== 'idle'"
-      @click="emit('searchAutomatically')"
-    >
-      <SparklesIcon data-icon="inline-start" />
-      {{ searching === 'started' ? 'Searching' : stacked ? 'Auto search' : 'Search automatically' }}
-    </Button>
+    <template v-if="!hideSearch">
+      <ScreenLinkButton
+        :to="screenLinks.search({ titleId: title.id })"
+        :label="stacked ? 'Search' : 'Interactive search'"
+        :icon="SearchIcon"
+        :size
+      />
+      <Button
+        variant="outline"
+        :size
+        :disabled="searching !== 'idle'"
+        @click="emit('searchAutomatically')"
+      >
+        <SparklesIcon data-icon="inline-start" />
+        {{
+          searching === 'started' ? 'Searching' : stacked ? 'Auto search' : 'Search automatically'
+        }}
+      </Button>
+    </template>
     <template v-if="filmFile">
       <ScreenLinkButton
         :to="screenLinks.play(filmFile.id)"
         label="Play"
         :icon="PlayIcon"
-        variant="secondary"
+        :variant="hideSearch ? 'default' : 'secondary'"
         :size
       />
       <ScreenLinkButton

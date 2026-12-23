@@ -3,6 +3,7 @@ import type { Episode, MediaFile, TitleId } from '@arrhub/contracts';
 import { DownloadIcon, FileVideoIcon, PlayIcon } from '@lucide/vue';
 import { computed, watch } from 'vue';
 import { Badge } from '@/components/ui/badge';
+import VerdictButton from '@/features/language-verdict/VerdictButton.vue';
 import FindSubtitlesButton from './FindSubtitlesButton.vue';
 import { episodeCode, fileName, formatBytes, formatDate } from './format';
 import { screenLinks } from './links';
@@ -11,7 +12,13 @@ import { useTitleSubtitles } from './subtitles';
 import { canDownload, isAdmin } from '@/stores/session';
 
 /** The files of a title, newest first, each with play, download and a search for subtitles. */
-const props = defineProps<{ titleId: TitleId; files: MediaFile[]; episodes: Episode[] }>();
+const props = defineProps<{
+  titleId: TitleId;
+  files: MediaFile[];
+  episodes: Episode[];
+  /** Leaves out play and download, when the page already has them for its only file. */
+  hideActions?: boolean;
+}>();
 
 const subtitles = useTitleSubtitles(() => props.titleId);
 subtitles.keepFresh();
@@ -59,6 +66,9 @@ const covers = (file: MediaFile) =>
             <span v-if="covers(file)">{{ covers(file) }}</span>
             <span>Added {{ formatDate(file.addedAt) }}</span>
           </span>
+          <div v-if="file.verdict">
+            <VerdictButton :verdict="file.verdict" :release-name="fileName(file.path)" />
+          </div>
           <FindSubtitlesButton
             v-if="subtitles.data.value"
             class="mt-1"
@@ -70,7 +80,7 @@ const covers = (file: MediaFile) =>
           />
         </div>
       </div>
-      <div class="flex shrink-0 gap-2 pl-7 sm:pl-0">
+      <div v-if="!hideActions" class="flex shrink-0 gap-2 pl-7 sm:pl-0">
         <ScreenLinkButton
           :to="screenLinks.play(file.id)"
           label="Play"
