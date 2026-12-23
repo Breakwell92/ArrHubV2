@@ -7,7 +7,9 @@ import {
 
 // The standard Newznab numbers, as in Prowlarr's NewznabStandardCategory.cs (GPL-3.0).
 const computers: readonly GamePlatform[] = ['windows', 'macos', 'linux'];
-const consoles = GamePlatformSchema.options.filter((platform) => !computers.includes(platform));
+const consoles = GamePlatformSchema.options.filter(
+  (platform) => !computers.includes(platform) && platform !== 'android',
+);
 const consolePlatforms: Readonly<Record<number, GamePlatform>> = {
   1010: 'nintendo_ds',
   1020: 'psp',
@@ -38,7 +40,8 @@ export const describeCategory = (id: number, name: string): IndexerCategory => (
 
 function mediaTypesOf(id: number): MediaType[] {
   if (id === 5070) return ['anime'];
-  if (id === 4050) return ['game'];
+  // 4070 is every Android app. Games have no category of their own, so matching sorts them out.
+  if (id === 4050 || id === 4070) return ['game'];
   // Audiobooks.
   if (id === 3030) return [];
   switch (Math.floor(id / 1000)) {
@@ -58,6 +61,7 @@ function mediaTypesOf(id: number): MediaType[] {
 
 function platformsOf(id: number): readonly GamePlatform[] {
   if (id === 4050) return computers;
+  if (id === 4070) return ['android'];
   if (id < 1000 || id > 1999) return [];
   if (id === 1000) return consoles;
   const platform = consolePlatforms[id];

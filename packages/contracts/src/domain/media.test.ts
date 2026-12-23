@@ -119,6 +119,7 @@ describe('GamePlatformSchema', () => {
       'windows',
       'macos',
       'linux',
+      'android',
       'switch',
       'switch_2',
       'wii',
@@ -152,7 +153,7 @@ describe('GamePlatformSchema', () => {
   it('rejects removed and unknown platforms', () => {
     expect(GamePlatformSchema.safeParse('stadium').success).toBe(false);
     expect(GamePlatformSchema.safeParse('playstation').success).toBe(false);
-    expect(GamePlatformSchema.safeParse('android').success).toBe(false);
+    expect(GamePlatformSchema.safeParse('ios').success).toBe(false);
     expect(GamePlatformSchema.safeParse('nintendo_switch').success).toBe(false);
   });
 });

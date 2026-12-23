@@ -10,6 +10,7 @@ import PosterImage from '@/features/library/PosterImage.vue';
 import SearchResults from '@/features/search/SearchResults.vue';
 import ScreenPage from '@/layouts/ScreenPage.vue';
 import { useResource } from '@/stores/_base/resource';
+import AndroidWarning from './AndroidWarning.vue';
 import { allPlatforms, platformName, platformStatusLabels, searchOrder } from './platforms';
 
 /**
@@ -109,6 +110,8 @@ const chipClass =
         </ToggleGroupItem>
       </ToggleGroup>
     </section>
+
+    <AndroidWarning v-if="platform === 'android'" />
 
     <SearchResults v-if="target" :key="target.platform" :target />
     <div

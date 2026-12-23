@@ -46,6 +46,7 @@ const regionHabits: Partial<Record<GameRegion, RegionHabit>> = {
 // Asia. Older cartridge and disc games for Japan seldom do.
 const sharedAsianImage = new Set<GamePlatform>([
   'windows',
+  'android',
   'switch',
   'switch_2',
   'ps3',

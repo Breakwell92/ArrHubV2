@@ -15043,6 +15043,7 @@
           "windows",
           "macos",
           "linux",
+          "android",
           "switch",
           "switch_2",
           "wii",
@@ -15087,6 +15088,7 @@
             "type": "string",
             "enum": [
               "pc",
+              "mobile",
               "nintendo",
               "playstation",
               "xbox",

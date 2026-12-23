@@ -1,7 +1,8 @@
 import type { GamePlatform, TitleStatus, WantedGamePlatform } from '@arrhub/contracts';
 import { GamePlatformSchema } from '@arrhub/contracts';
 
-export type PlatformFamily = 'pc' | 'nintendo' | 'playstation' | 'xbox' | 'sega' | 'other';
+export type PlatformFamily =
+  'pc' | 'mobile' | 'nintendo' | 'playstation' | 'xbox' | 'sega' | 'other';
 
 /**
  * Each platform's name, as ArrHub's games module names them, a short one for a badge on a cover,
@@ -14,6 +15,7 @@ export const platformNames: Record<
   windows: { name: 'Windows', short: 'PC', family: 'pc' },
   macos: { name: 'macOS', short: 'Mac', family: 'pc' },
   linux: { name: 'Linux', short: 'Linux', family: 'pc' },
+  android: { name: 'Android', short: 'Android', family: 'mobile' },
   switch: { name: 'Nintendo Switch', short: 'Switch', family: 'nintendo' },
   switch_2: { name: 'Nintendo Switch 2', short: 'Switch 2', family: 'nintendo' },
   wii: { name: 'Wii', short: 'Wii', family: 'nintendo' },
@@ -46,6 +48,7 @@ export const allPlatforms: readonly GamePlatform[] = GamePlatformSchema.options;
 
 const familyNames: Record<PlatformFamily, string> = {
   pc: 'Computers',
+  mobile: 'Phones and tablets',
   nintendo: 'Nintendo',
   playstation: 'PlayStation',
   xbox: 'Xbox',
