@@ -83,6 +83,7 @@ describe('the mock', () => {
       titleId: frieren,
       fileId: id('file', 1000),
       fileName: 'Film.en.srt',
+      platform: 'windows',
       imageId: 'title-7',
       searchId: (await client.search.start({ body: { titleId: frieren } })).id,
       handle:
@@ -111,6 +112,7 @@ describe('the mock', () => {
       [routes.files.stream.path]: '?signature=mock-signature',
       [routes.files.download.path]: '?signature=mock-signature',
       [routes.files.downloadAlbum.path]: '?signature=mock-signature',
+      [routes.files.downloadGame.path]: '?signature=mock-signature',
       [routes.copies.download.path]: '?signature=mock-signature',
     };
     // The copy is made, so it can be saved.
