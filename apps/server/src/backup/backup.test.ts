@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { migrateDatabase, openDatabase } from '@arrhub/db';
 import type { Database } from '@arrhub/db';
 import SqliteDatabase from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { backupNameAt, createBackup, listBackups, pruneBackups } from './backup.js';
 import { WrongPassphraseError } from './crypto.js';
@@ -26,6 +26,9 @@ import {
   RestoreRefusedError,
 } from './restore.js';
 import { notSecret, secretColumns } from './secrets.js';
+
+// These write whole databases to disk, which has taken over 20 seconds on a busy Windows runner.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -158,26 +161,33 @@ describe('backing up', () => {
       }
     });
 
-    // Writes between the backup's steps, until it ends.
+    // Writes between the steps of the copy, and stops with it, so a slow disk can't leave it running.
     let writes = 0;
-    const state = { done: false };
-    const writer = (async () => {
-      while (!state.done) {
-        database.cache.set('test', `during-${String(writes)}`, { big }, 3_600);
-        writes += 1;
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-    })();
+    const busy: Database = {
+      ...database,
+      backup: async (path) => {
+        const state = { copying: true };
+        const copy = database.backup(path).finally(() => {
+          state.copying = false;
+        });
+        const write = async () => {
+          while (state.copying) {
+            database.cache.set('test', `during-${String(writes)}`, { big }, 3_600);
+            writes += 1;
+            await new Promise((resolve) => setImmediate(resolve));
+          }
+        };
+        await Promise.all([copy, write()]);
+      },
+    };
     const folder = join(tempDir(), 'backups');
     const info = await createBackup({
-      database,
+      database: busy,
       folder,
       configPath: join(dataDir, 'config.json'),
       serverVersion: '1.0.0',
       trigger: 'scheduled',
     });
-    state.done = true;
-    await writer;
     expect(writes).toBeGreaterThan(0);
     expect(info).toMatchObject({ trigger: 'scheduled', secrets: 'none', hasConfig: false });
 

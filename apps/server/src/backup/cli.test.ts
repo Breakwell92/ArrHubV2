@@ -2,9 +2,12 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrateDatabase, openDatabase } from '@arrhub/db';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from './cli.js';
 import { applyPendingRestore, isRestorePending } from './restore.js';
+
+// These write whole databases to disk, which has taken over 20 seconds on a busy Windows runner.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
