@@ -1,5 +1,6 @@
 import { SettingsIcon } from '@lucide/vue';
 import { defineFeature } from '@/app/feature';
+import { useUpdateBadge } from './updates/badge';
 
 // The router adds /settings itself, as its sections come from every feature.
 export default defineFeature({
@@ -11,5 +12,6 @@ export default defineFeature({
     order: 80,
     phone: 'more',
     atFoot: true,
+    useBadge: useUpdateBadge,
   },
 });

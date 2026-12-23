@@ -70,6 +70,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
     'Backup and restore',
     'Feedback',
     'System status',
+    'Updates',
   ]);
   expect(links.map((link) => link.attributes('href'))).toEqual([
     '/settings/indexers',
@@ -90,6 +91,7 @@ it('lists every page, and shows the first beside the list on a wide screen', asy
     '/settings/backup',
     '/settings/feedback',
     '/settings/system',
+    '/settings/updates',
   ]);
 });
 

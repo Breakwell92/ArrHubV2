@@ -1,8 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-// The second test changes the worker that the first one uses.
+// Some tests change the build that the others use.
 test.describe.configure({ mode: 'default' });
 
 const workerFile = join(import.meta.dirname, '../node_modules/.e2e/sw.js');
@@ -78,8 +78,42 @@ test('shows a notification from the server', async ({ page, context }) => {
   await expect.poll(shown).toEqual([expect.objectContaining({ ...message, data: { path } })]);
 });
 
+test('offers a refresh when the server has a new version, and loads it', async ({ page }) => {
+  await page.goto('/films');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  const prompt = page.getByTestId('refresh-prompt');
+  const openAgain = () =>
+    page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await openAgain();
+  await expect(prompt).toHaveCount(0);
+
+  // A new build: the same page, whose script has another name.
+  const folder = join(workerFile, '..');
+  const html = await readFile(join(folder, 'index.html'), 'utf8');
+  const script = /assets\/index-[^"]+\.js/.exec(html)?.[0] ?? '';
+  const renamed = script.replace('.js', '-new.js');
+  await copyFile(join(folder, script), join(folder, renamed));
+  restoreBuild = async () => {
+    await writeFile(join(folder, 'index.html'), html);
+    await rm(join(folder, renamed));
+  };
+  await writeFile(join(folder, 'index.html'), html.replace(script, renamed));
+  await openAgain();
+  await expect(prompt).toContainText('ArrHub was updated');
+
+  await prompt.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.locator(`script[src="/${renamed}"]`)).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Films');
+  await openAgain();
+  await expect(prompt).toHaveCount(0);
+});
+
+let restoreBuild: (() => Promise<void>) | undefined;
 let restoreWorker: (() => Promise<void>) | undefined;
 test.afterEach(async () => {
+  await restoreBuild?.();
+  restoreBuild = undefined;
   await restoreWorker?.();
   restoreWorker = undefined;
 });

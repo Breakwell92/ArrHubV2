@@ -9,6 +9,7 @@ import PlayerBar from '@/features/music/PlayerBar.vue';
 import { isAdmin } from '@/stores/session';
 import AppSidebar from './AppSidebar.vue';
 import BottomNav from './BottomNav.vue';
+import RefreshPrompt from './RefreshPrompt.vue';
 import { useNavigation } from './useNavigation';
 
 const items = useNavigation();
@@ -16,6 +17,11 @@ const wide = useMediaQuery('(min-width: 768px)');
 
 // Only these screens have live events. Signing in opens the layout again, with a new connection.
 onScopeDispose(startLiveEvents());
+
+// A reload always gets the server's page, and the new service worker takes over by itself.
+const refresh = () => {
+  window.location.reload();
+};
 
 const player = useMusicPlayer();
 // Signing out leaves the layout, and the music stops with it.
@@ -62,5 +68,6 @@ const playerSpace = computed(() =>
       />
       <BottomNav :items />
     </template>
+    <RefreshPrompt @refresh="refresh" />
   </div>
 </template>
