@@ -157,7 +157,11 @@ it('lets a member add a title in one tap, and choose nothing about folders', asy
   ]);
   const { items } = await api.library.list({ query: { mediaType: ['film'] } });
   await router.push(`/library/${items[0]?.id ?? ''}`);
-  await shows('Auto search');
+  await vi.waitFor(() => {
+    const settings = document.querySelector<HTMLElement>('[data-testid="title-settings"]');
+    if (!settings) throw new Error('no settings yet');
+    settings.click();
+  });
   await vi.waitFor(() => {
     expect(document.querySelector('#title-quality')?.textContent).toContain('1080p');
   });
