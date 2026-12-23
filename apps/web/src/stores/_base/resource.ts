@@ -5,6 +5,11 @@ export interface ResourceOptions<T> {
   /** Events after which the data is out of date. `resync` always counts. */
   refetchOn?: ServerEventType[];
   isEmpty?: (data: T) => boolean;
+  /**
+   * The data answers what someone typed or chose, which changes. An empty answer to the last
+   * question then says nothing about this one: it isn't shown while loading, nor after a failure.
+   */
+  answersQuery?: boolean;
 }
 
 /**
@@ -13,7 +18,7 @@ export interface ResourceOptions<T> {
  */
 export const useResource = <T>(
   load: (signal: AbortSignal) => Promise<T>,
-  { refetchOn = [], isEmpty = () => false }: ResourceOptions<T> = {},
+  { refetchOn = [], isEmpty = () => false, answersQuery = false }: ResourceOptions<T> = {},
 ) => {
   const data = shallowRef<T>();
   const error = shallowRef<unknown>();
@@ -22,9 +27,12 @@ export const useResource = <T>(
   let again = false;
   let viewers = 0;
 
-  /** Old data stays on screen while it reloads, and after a reload fails. */
+  /** Old data stays on screen while it reloads, and after a reload fails, but see `answersQuery`. */
   const state = computed(() => {
-    if (data.value !== undefined) return isEmpty(data.value) ? 'empty' : 'ready';
+    if (data.value !== undefined) {
+      if (!isEmpty(data.value)) return 'ready';
+      return answersQuery && loading.value ? 'loading' : 'empty';
+    }
     return error.value === undefined || loading.value ? 'loading' : 'error';
   });
 
@@ -48,6 +56,7 @@ export const useResource = <T>(
       error.value = undefined;
     } catch (reason) {
       if (request !== current) return;
+      if (answersQuery) data.value = undefined;
       error.value = reason;
     }
     const repeat = again;
