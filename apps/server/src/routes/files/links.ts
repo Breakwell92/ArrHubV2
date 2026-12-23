@@ -8,6 +8,10 @@ export type LinkOwner = DeviceId | 'admin';
 /** What an album's link is signed for, so that no other link can stand in for it. */
 export const albumTarget = (titleId: TitleId | string) => `album:${titleId}`;
 
+/** The same for a game's files on one platform. */
+export const gameTarget = (titleId: TitleId | string, platform: string) =>
+  `game:${titleId}:${platform}`;
+
 /**
  * Signs links to files, for a `<video>` element or a download, which can't send a token. The
  * signature is `<expiry>.<owner>.<HMAC of target, expiry and owner>`, all in one query value.
@@ -34,7 +38,7 @@ export class LinkSigner {
       .digest('base64url');
   }
 
-  /** `target` is what the link is to: a file's id, or `albumTarget`. */
+  /** `target` is what the link is to: a file's id, `albumTarget` or `gameTarget`. */
   sign(target: string, owner: LinkOwner, ttlMs: number) {
     const expiresAt = Math.ceil((this.#now() + ttlMs) / 1000);
     const expires = String(expiresAt);

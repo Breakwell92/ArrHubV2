@@ -1,6 +1,7 @@
 import { DOMWrapper } from '@vue/test-utils';
 import { expect, it, vi } from 'vitest';
 import { api } from '@/api';
+import { session } from '@/stores/session';
 import { useTestApp, waitFor } from '../../../mock/test-app';
 
 const { open } = useTestApp();
@@ -113,4 +114,44 @@ it('adds a game only once a platform is chosen', async () => {
     }) as unknown,
   });
   await waitFor(() => wrapper.find('#game-name').text() === 'Copper Comet');
+});
+
+it('saves a game to this device, for a platform it has files for', async () => {
+  const saved: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  const create = vi.spyOn(api.files, 'createGameDownload');
+  const { wrapper, router } = await open('/games');
+  const titleId = await gameId(wrapper, 'Starfall Drift');
+  const without = await gameId(wrapper, 'Lantern Keep');
+  await router.push(`/games/${titleId}`);
+  const download = () => wrapper.findAll('button').find((one) => one.text() === 'Download');
+  await (await waitFor(download)).trigger('click');
+  await waitFor(() => saved.length === 1);
+  expect(create).toHaveBeenCalledWith({ params: { titleId, platform: 'windows' } });
+  await wrapper.get('[aria-label="Download Starfall Drift.iso"]').trigger('click');
+  await waitFor(() => saved.length === 2);
+  expect(saved).toEqual(['Starfall Drift.iso', 'Starfall Drift.iso']);
+
+  await router.push(`/games/${without}`);
+  await waitFor(() => wrapper.find('#game-name').text() === 'Lantern Keep');
+  expect(download()).toBeUndefined();
+});
+
+it('offers no download to someone who may not download', async () => {
+  const { wrapper, router } = await open('/games');
+  const titleId = await gameId(wrapper, 'Starfall Drift');
+  const before = session.value;
+  session.value = { role: 'member', canDownload: false };
+  try {
+    await router.push(`/games/${titleId}`);
+    await waitFor(() => wrapper.find('[aria-label="Files"]').exists());
+    expect(wrapper.findAll('button').some((one) => one.text() === 'Download')).toBe(false);
+    expect(wrapper.find('[aria-label^="Download "]').exists()).toBe(false);
+  } finally {
+    session.value = before;
+  }
 });

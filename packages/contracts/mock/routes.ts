@@ -1067,6 +1067,25 @@ export const createRouteHandlers = (
           },
         });
       },
+      // Each platform has one file, so it is saved as it is.
+      createGameDownload: ({ params }) => {
+        const file =
+          find(state.titles, params.titleId).files.find(({ path }) =>
+            path.includes(`/${params.platform}/`),
+          ) ?? fail(404, 'Nothing of this game is downloaded for that platform');
+        const { fileName, sizeBytes, downloadUrl, expiresAt } = linksTo(file);
+        return { fileName, sizeBytes, downloadUrl, expiresAt, fileCount: 1 };
+      },
+      downloadGame: ({ query, params }) => {
+        checkSignature(query.signature);
+        find(state.titles, params.titleId);
+        return new HttpResponse(fileBytes, {
+          headers: {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': 'attachment; filename="game.zip"',
+          },
+        });
+      },
     },
     subtitles: {
       getTitle: ({ params }) => ({

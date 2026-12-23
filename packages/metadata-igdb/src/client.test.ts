@@ -112,6 +112,8 @@ describe('IgdbClient', () => {
     const wrongShape = fakeServices(() => [{ id: 'one' }]);
     const mismatch = await failureOf(clientWith(wrongShape).query('games', body, schema, 60));
     expect(mismatch.kind).toBe('bad_response');
+    // Says where, but not what IGDB sent.
+    expect(mismatch.message).toBe('IGDB sent something unexpected in 0.id');
   });
 
   it('reports a network failure by its code only', async () => {

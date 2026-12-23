@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { GamePlatform, TitleId } from '@arrhub/contracts';
+import type { GamePlatform, MediaFileId, TitleId } from '@arrhub/contracts';
 import { ApiError } from '@arrhub/contracts/client';
 import {
   ChevronLeftIcon,
+  DownloadIcon,
   FileIcon,
   PlusIcon,
   RotateCwIcon,
@@ -30,6 +31,7 @@ import {
 import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { saveFile } from '@/features/downloads/links';
 import { fileName, formatBytes, formatDate } from '@/features/library/format';
 import PosterImage from '@/features/library/PosterImage.vue';
 import RemoveTitleDialog from '@/features/library/RemoveTitleDialog.vue';
@@ -37,9 +39,16 @@ import StatusBadge from '@/features/library/StatusBadge.vue';
 import TitleMoreMenu from '@/features/library/TitleMoreMenu.vue';
 import ToggleSwitch from '@/features/library/ToggleSwitch.vue';
 import { useResource } from '@/stores/_base/resource';
+import { canDownload } from '@/stores/session';
 import { useGamesStore } from './games-store';
 import PlatformBadge from './PlatformBadge.vue';
-import { allPlatforms, platformName, platformStatusLabels, withPlatform } from './platforms';
+import {
+  allPlatforms,
+  platformName,
+  platformNames,
+  platformStatusLabels,
+  withPlatform,
+} from './platforms';
 
 /** One game: the platforms it is wanted on, each searched for on its own, and its files. */
 const props = defineProps<{ titleId: string }>();
@@ -122,6 +131,27 @@ const searchAutomatically = async () => {
     saveError.value = error instanceof Error ? error.message : 'The search did not start';
   }
 };
+
+// Saving to this device, one platform at a time: each has its own files, and they are large.
+const savable = computed(() =>
+  canDownload.value ? platforms.value.filter(({ status }) => status === 'downloaded') : [],
+);
+const preparing = shallowRef(false);
+const downloadError = shallowRef<string>();
+const save = async (link: () => Promise<Parameters<typeof saveFile>[0]>) => {
+  preparing.value = true;
+  downloadError.value = undefined;
+  try {
+    saveFile(await link());
+  } catch (error) {
+    downloadError.value = error instanceof Error ? error.message : 'The server did not answer';
+  } finally {
+    preparing.value = false;
+  }
+};
+const savePlatform = (platform: GamePlatform) =>
+  save(() => api.files.createGameDownload({ params: { titleId: id.value, platform } }));
+const saveOne = (fileId: MediaFileId) => save(() => api.files.createLinks({ params: { fileId } }));
 
 const filesSummary = computed(() => {
   const files = detail.value?.files ?? [];
@@ -232,6 +262,18 @@ const onRemoved = () => {
             searching === 'started' ? 'Searching' : wide ? 'Search automatically' : 'Auto search'
           }}
         </Button>
+        <Button
+          v-for="{ platform } in savable"
+          :key="platform"
+          variant="outline"
+          :size="wide ? 'default' : 'lg'"
+          :disabled="preparing"
+          :title="`Saves the ${platformName(platform)} files to this device`"
+          @click="savePlatform(platform)"
+        >
+          <DownloadIcon data-icon="inline-start" />
+          {{ savable.length === 1 ? 'Download' : `Download ${platformNames[platform].short}` }}
+        </Button>
       </div>
       <p v-if="!wide && detail.overview" class="leading-relaxed text-muted-foreground">
         {{ detail.overview }}
@@ -240,6 +282,10 @@ const onRemoved = () => {
       <Alert v-if="saveError" variant="destructive" role="alert">
         <AlertTitle>Couldn't save that</AlertTitle>
         <AlertDescription>{{ saveError }}</AlertDescription>
+      </Alert>
+      <Alert v-if="downloadError" variant="destructive" role="alert">
+        <AlertTitle>Couldn't download that</AlertTitle>
+        <AlertDescription>{{ downloadError }}</AlertDescription>
       </Alert>
       <Alert v-if="searching === 'started'" role="status">
         <SparklesIcon />
@@ -344,7 +390,14 @@ const onRemoved = () => {
                 {{ detail.files.length === 0 ? 'Nothing is downloaded yet.' : filesSummary }}
               </CardDescription>
             </CardHeader>
-            <CardContent v-if="detail.files.length > 0">
+            <CardContent v-if="detail.files.length > 0" class="flex flex-col gap-3">
+              <p
+                v-if="canDownload && detail.files.length > 1"
+                class="text-xs text-muted-foreground"
+              >
+                Download saves a platform's files together as one ZIP, which starts again if the
+                connection drops. A file saved from this list can carry on.
+              </p>
               <ul class="flex flex-col divide-y" aria-label="Files">
                 <li
                   v-for="file in detail.files"
@@ -355,13 +408,25 @@ const onRemoved = () => {
                     class="mt-0.5 size-4 shrink-0 text-muted-foreground"
                     aria-hidden="true"
                   />
-                  <span class="flex min-w-0 flex-col gap-1">
+                  <span class="flex min-w-0 flex-1 flex-col gap-1">
                     <span class="text-sm break-all">{{ fileName(file.path) }}</span>
                     <span class="text-xs break-all text-muted-foreground">{{ file.path }}</span>
                     <span class="text-xs text-muted-foreground">
                       {{ formatBytes(file.sizeBytes) }} · Added {{ formatDate(file.addedAt) }}
                     </span>
                   </span>
+                  <Button
+                    v-if="canDownload"
+                    variant="ghost"
+                    size="icon"
+                    class="size-11 md:size-9"
+                    :disabled="preparing"
+                    :aria-label="`Download ${fileName(file.path)}`"
+                    :title="`Download ${fileName(file.path)}`"
+                    @click="saveOne(file.id)"
+                  >
+                    <DownloadIcon />
+                  </Button>
                 </li>
               </ul>
             </CardContent>

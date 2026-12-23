@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { fileRoutes } from '@arrhub/contracts';
-import type { FileLinks, MediaFile, MediaFileId, TitleId } from '@arrhub/contracts';
+import type { FileLinks, GamePlatform, MediaFile, MediaFileId, TitleId } from '@arrhub/contracts';
 import {
   archiveNames,
   cleanFileName,
@@ -15,13 +15,14 @@ import {
   respondWithFile,
 } from '@arrhub/media-files';
 import type { ProbeOptions } from '@arrhub/media-files';
+import { gameFolderOfFiles, platformInfo, platformOfFile } from '@arrhub/media-games';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { defineFeature } from '../../app/feature.js';
 import type { Feature } from '../../app/feature.js';
 import { fail, sendProblem } from '../../app/problem.js';
 import { mayDownload } from '../../auth/auth.js';
 import { isFromFamilyEntrance } from '../../auth/entrance.js';
-import { albumTarget, LinkSigner } from './links.js';
+import { albumTarget, gameTarget, LinkSigner } from './links.js';
 import type { LinkOwner } from './links.js';
 import { registerCopies } from './transcode/index.js';
 import type { CopiesOptions } from './transcode/index.js';
@@ -52,8 +53,14 @@ export const createFilesFeature = ({
     auth.setSignedVerifier((request) => {
       const outside = isFromFamilyEntrance(request);
       if (open && !outside) return true;
-      const { fileId, titleId } = request.params as { fileId?: string; titleId?: string };
-      const target = fileId ?? (titleId === undefined ? undefined : albumTarget(titleId));
+      const { fileId, titleId, platform } = request.params as {
+        fileId?: string;
+        titleId?: string;
+        platform?: string;
+      };
+      const ofTitle = (id: string) =>
+        platform === undefined ? albumTarget(id) : gameTarget(id, platform);
+      const target = fileId ?? (titleId === undefined ? undefined : ofTitle(titleId));
       const { signature } = request.query as { signature?: unknown };
       if (target === undefined || typeof signature !== 'string') return false;
       const owner = signer.verify(target, signature);
@@ -206,8 +213,12 @@ export const createFilesFeature = ({
       };
     });
 
-    route(fileRoutes.downloadAlbum).handle(async ({ params }, request, reply) => {
-      const { files, name } = albumOf(params.titleId);
+    /** Sends the files as one ZIP, made as it is read. */
+    const sendArchive = async (
+      { files, name }: { files: readonly MediaFile[]; name: string },
+      request: FastifyRequest,
+      reply: FastifyReply,
+    ) => {
       const checked = await checkFiles(files);
       const names = archiveNames(
         name,
@@ -234,7 +245,61 @@ export const createFilesFeature = ({
       if (request.method !== 'HEAD') return reply.send(body);
       body.destroy();
       return reply.send(Readable.from([]));
+    };
+
+    route(fileRoutes.downloadAlbum).handle(({ params }, request, reply) =>
+      sendArchive(albumOf(params.titleId), request, reply),
+    );
+
+    /** A game's files for one platform, by path, and what their ZIP is called. */
+    const gameOf = (titleId: TitleId, platform: GamePlatform) => {
+      const title = database.titles.get(titleId);
+      if (title?.mediaType !== 'game') return fail(404, 'No such game');
+      const files = database.files
+        .listByTitle(titleId)
+        .filter(({ path, releaseId }) => {
+          const release = releaseId === undefined ? undefined : database.releases.get(releaseId);
+          return platformOfFile(path, release?.parsed.platform) === platform;
+        })
+        .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }));
+      if (files.length === 0) {
+        return fail(404, `Nothing of this game is downloaded for ${platformInfo(platform).name}`);
+      }
+      // Named by its folder: the library doesn't store IGDB's name for it.
+      const folder = gameFolderOfFiles(files.map(({ path }) => path)) ?? 'Game';
+      return { files, name: cleanFileName(`${folder} - ${platformInfo(platform).name}`) };
+    };
+
+    route(fileRoutes.createGameDownload).handle(async ({ params }, request) => {
+      const { titleId, platform } = params;
+      const { files, name } = gameOf(titleId, platform);
+      const checked = await checkFiles(files);
+      const owner = ownerOf(request);
+      const fileCount = checked.length;
+      const sizeBytes = checked.reduce((total, { size }) => total + size, 0);
+      const [only] = files;
+      // One file is saved as it is, so a dropped download can carry on.
+      if (fileCount === 1 && only) {
+        const { fileName, downloadUrl, expiresAt } = linksTo(only, owner);
+        return { fileName, sizeBytes, downloadUrl, expiresAt, fileCount };
+      }
+      const { signature, expiresAt } = signer.sign(
+        gameTarget(titleId, platform),
+        owner,
+        linkLifetimeMs,
+      );
+      return {
+        fileName: `${name}.zip`,
+        sizeBytes,
+        downloadUrl: `/api/files/games/${titleId}/${platform}/download?signature=${encodeURIComponent(signature)}`,
+        expiresAt,
+        fileCount,
+      };
     });
+
+    route(fileRoutes.downloadGame).handle(({ params }, request, reply) =>
+      sendArchive(gameOf(params.titleId, params.platform), request, reply),
+    );
 
     registerCopies(
       context,

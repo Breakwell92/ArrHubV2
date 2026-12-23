@@ -56,6 +56,25 @@ it('goes from loading to ready or empty', async () => {
   expect(resource.state.value).toBe('ready');
 });
 
+it('does not show an empty answer to an earlier query', async () => {
+  const { load, requests, answer } = manual();
+  const resource = useResource(load, {
+    isEmpty: (items) => items.length === 0,
+    answersQuery: true,
+  });
+  void resource.refresh();
+  await answer(0, []);
+  expect(resource.state.value).toBe('empty');
+  void resource.refresh();
+  expect(resource.state.value).toBe('loading');
+  requests[1]?.reject(new Error('no'));
+  await flushPromises();
+  expect(resource.state.value).toBe('error');
+  void resource.refresh();
+  await answer(2, []);
+  expect(resource.state.value).toBe('empty');
+});
+
 it('shows an error only when there is no older data', async () => {
   const { load, requests } = manual();
   const resource = useResource(load);

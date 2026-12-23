@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import type { IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -372,6 +372,38 @@ describe('signing in', () => {
     expect(statuses.slice(0, 20)).toEqual(Array.from({ length: 20 }, () => 401));
     expect(statuses[20]).toBe(429);
   }, 60_000);
+
+  it("saves a game's ZIP only for those who may download", async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'arrhub-entrance-'));
+    closers.push(() => rm(folder, { recursive: true, force: true }));
+    const { app, database, outside, join: joinAs } = await start({ mediaRoots: [folder] });
+    const { member, headers } = await joinAs('member');
+    const { id: titleId } = database.titles.create({
+      title: 'Game 900101',
+      mediaType: 'game',
+      externalIds: { igdb: '900101' },
+      alternativeTitles: [],
+      monitored: true,
+      waitForMatch: false,
+    });
+    await mkdir(join(folder, 'Windows', 'Starfall'), { recursive: true });
+    for (const name of ['setup.exe', 'setup.bin']) {
+      const path = join(folder, 'Windows', 'Starfall', name);
+      await writeFile(path, 'game');
+      database.files.create({ titleId, episodeIds: [], path, sizeBytes: 4 });
+    }
+    const answer = await outside('POST', `/api/files/games/${titleId}/windows/links`, { headers });
+    expect(answer.status).toBe(201);
+    const { downloadUrl } = JSON.parse(answer.body) as { downloadUrl: string };
+    expect(downloadUrl).toContain(`/games/${titleId}/windows/download?`);
+    expect((await outside('GET', downloadUrl)).status).toBe(200);
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/members/${member.id}`,
+      payload: { canDownload: false },
+    });
+    expect((await outside('GET', downloadUrl)).status).toBe(401);
+  });
 
   it('acts at once on a new role and a removed person', async () => {
     const { app, outside, join } = await start();

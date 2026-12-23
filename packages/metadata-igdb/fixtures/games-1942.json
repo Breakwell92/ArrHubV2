@@ -31,7 +31,7 @@
         "region": 8,
         "release_region": { "id": 8, "region": "worldwide" },
         "category": 0,
-        "date_format": { "id": 1, "format": "YYYYMMMMDD" },
+        "date_format": { "id": 0, "format": "YYYYMMMMDD" },
         "platform": { "id": 169, "name": "Xbox Series X|S", "abbreviation": "Series X|S" }
       },
       {
@@ -43,7 +43,7 @@
         "region": 2,
         "release_region": { "id": 2, "region": "north_america" },
         "category": 0,
-        "date_format": { "id": 1, "format": "YYYYMMMMDD" },
+        "date_format": { "id": 0, "format": "YYYYMMMMDD" },
         "platform": { "id": 6, "name": "PC (Microsoft Windows)", "abbreviation": "PC" }
       },
       {
@@ -63,7 +63,7 @@
         "y": 2019,
         "m": 10,
         "release_region": { "id": 5, "region": "japan" },
-        "date_format": { "id": 2, "format": "YYYYMMMM" },
+        "date_format": { "id": 1, "format": "YYYYMMMM" },
         "platform": { "id": 130, "name": "Nintendo Switch", "abbreviation": "Switch" }
       },
       {
@@ -72,7 +72,7 @@
         "human": "Q3 2026",
         "y": 2026,
         "release_region": { "id": 9, "region": "korea" },
-        "date_format": { "id": 6, "format": "YYYYQ3" },
+        "date_format": { "id": 5, "format": "YYYYQ3" },
         "platform": { "id": 34, "name": "Android", "abbreviation": "Android" }
       },
       {

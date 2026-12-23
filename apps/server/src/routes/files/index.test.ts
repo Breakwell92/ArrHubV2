@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AlbumDownload, FileLinks, MediaFile } from '@arrhub/contracts';
+import type { AlbumDownload, FileLinks, GameDownload, MediaFile } from '@arrhub/contracts';
 import { ProbeFailedError, ProbeMissingError } from '@arrhub/media-files';
 import type { ProbeRunner } from '@arrhub/media-files';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -326,6 +326,74 @@ describe('an album', () => {
     expect((await app.inject({ method: 'POST', url: notMusic, headers })).statusCode).toBe(404);
     later(linkLifetimeMs + 1000);
     expect((await get(downloadUrl)).statusCode).toBe(401);
+  });
+});
+
+describe('a game', () => {
+  const game = async (options?: StartOptions) => {
+    const server = await start(options);
+    const { app, database, addFile, library } = server;
+    const { id } = database.titles.create({
+      ...title,
+      title: 'Game 900101',
+      mediaType: 'game',
+      externalIds: { igdb: '900101' },
+    });
+    const add = async (...path: string[]) => {
+      await mkdir(join(library, ...path.slice(0, -1)), { recursive: true });
+      return addFile(join(library, ...path), { titleId: id });
+    };
+    const release = ['Windows', 'Starfall Drift (2023)', 'Starfall.Drift-GRP'];
+    await add(...release, 'setup.exe');
+    await add(...release, 'Extras', 'manual.pdf');
+    const rom = await add('Nintendo Switch', 'Starfall Drift (2023)', 'starfall.nsp');
+    const link = (platform: string, titleId: string = id) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/files/games/${titleId}/${platform}/links`,
+        headers: server.headers,
+      });
+    return { ...server, id, rom, link };
+  };
+
+  it("saves one platform's files as one ZIP, with their folders", async () => {
+    const { get, link } = await game();
+    const answer = await link('windows');
+    expect(answer.statusCode).toBe(201);
+    const links = answer.json<GameDownload>();
+    expect(links).toMatchObject({
+      fileName: 'Starfall Drift (2023) - Windows.zip',
+      sizeBytes: 52,
+      fileCount: 2,
+    });
+    const zip = await get(links.downloadUrl);
+    expect(zip.statusCode).toBe(200);
+    expect(zip.headers['content-length']).toBe(String(zip.rawPayload.length));
+    expect(zip.body).toContain('Starfall Drift (2023) - Windows/setup.exe');
+    expect(zip.body).toContain('Starfall Drift (2023) - Windows/Extras/manual.pdf');
+    expect(zip.body).not.toContain('starfall.nsp');
+  });
+
+  it('saves a lone file as it is, so it can resume', async () => {
+    const { get, link, rom } = await game();
+    const links = (await link('switch')).json<GameDownload>();
+    expect(links).toMatchObject({ fileName: 'starfall.nsp', sizeBytes: 26, fileCount: 1 });
+    expect(links.downloadUrl).toContain(`/api/files/${rom.id}/download?`);
+    const part = await get(links.downloadUrl, { range: 'bytes=20-' });
+    expect([part.statusCode, part.body]).toEqual([206, 'uvwxyz']);
+  });
+
+  it('takes only the link for its own platform, and only for games', async () => {
+    const { get, link, id, film } = await game();
+    const { downloadUrl } = (await link('windows')).json<GameDownload>();
+    const other = downloadUrl.replace('/windows/', '/switch/');
+    expect(other).not.toBe(downloadUrl);
+    expect((await get(other)).statusCode).toBe(401);
+    expect(
+      (await get(downloadUrl.replace(/games.*download/, `albums/${id}/download`))).statusCode,
+    ).toBe(401);
+    expect((await link('ps5')).statusCode).toBe(404);
+    expect((await link('windows', film.titleId)).statusCode).toBe(404);
   });
 });
 

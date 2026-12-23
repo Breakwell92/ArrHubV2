@@ -54,7 +54,7 @@ const results = useResource(
     });
     return found.filter(({ mediaType }) => mediaType === 'game');
   },
-  { isEmpty: (found) => found.length === 0 },
+  { isEmpty: (found) => found.length === 0, answersQuery: true },
 );
 results.keepFresh();
 watch(query, () => void results.refresh());

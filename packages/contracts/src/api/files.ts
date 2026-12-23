@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  GamePlatformSchema,
   IsoDateTimeSchema,
   LanguageCodeSchema,
   MediaFileIdSchema,
@@ -63,7 +64,18 @@ export const AlbumDownloadSchema = FileLinksSchema.pick({
 });
 export type AlbumDownload = z.infer<typeof AlbumDownloadSchema>;
 
+/**
+ * A signed link that saves a game's files for one platform: the file itself when there is one, which
+ * can resume, and otherwise all of them as one ZIP, which can't.
+ */
+export const GameDownloadSchema = AlbumDownloadSchema.extend({
+  /** How many files it saves. More than one makes a ZIP. */
+  fileCount: z.number().int().positive(),
+});
+export type GameDownload = z.infer<typeof GameDownloadSchema>;
+
 const albumParams = z.strictObject({ titleId: TitleIdSchema });
+const gameParams = z.strictObject({ titleId: TitleIdSchema, platform: GamePlatformSchema });
 const params = z.strictObject({ fileId: MediaFileIdSchema });
 const signature = z.strictObject({ signature: NonEmptyStringSchema });
 // 206 answers a Range header, so playback can seek and downloads can resume.
@@ -139,6 +151,27 @@ export const fileRoutes = {
     auth: 'signed',
     access: 'member',
     params: albumParams,
+    query: signature,
+    responses: { 200: { contentType: 'application/zip' } },
+    errors: [404],
+  }),
+  createGameDownload: defineRoute({
+    method: 'POST',
+    path: '/api/files/games/:titleId/:platform/links',
+    summary: "Create a short-lived link that saves a game's files for one platform",
+    auth: 'device',
+    access: 'member',
+    params: gameParams,
+    responses: { 201: GameDownloadSchema },
+    errors: [404],
+  }),
+  downloadGame: defineRoute({
+    method: 'GET',
+    path: '/api/files/games/:titleId/:platform/download',
+    summary: "Save a game's files for one platform as one ZIP, made as it is sent. No Range",
+    auth: 'signed',
+    access: 'member',
+    params: gameParams,
     query: signature,
     responses: { 200: { contentType: 'application/zip' } },
     errors: [404],
