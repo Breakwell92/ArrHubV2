@@ -1,6 +1,6 @@
 import { PluginError, problemTypes } from '@arrhub/contracts';
 import type { GrabSummary, Search } from '@arrhub/contracts';
-import { grabTag } from '@arrhub/search';
+import { fileCheckTag, grabTag } from '@arrhub/search';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startSearchServer } from '../search/testing.js';
 
@@ -26,9 +26,9 @@ describe('grabbing from an interactive search', () => {
     expect(grabbed.body).not.toHaveProperty('magnetUri');
     expect(adds()).toEqual([
       expect.objectContaining({
-        mode: 'start',
+        mode: 'metadata_only',
         category: 'arrhub-films',
-        tags: [grabTag(grab.id)],
+        tags: [grabTag(grab.id), fileCheckTag],
       }),
     ]);
     expect(database.picks.listRecent('user', 10)).toEqual([

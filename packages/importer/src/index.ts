@@ -22,6 +22,10 @@ export { FailureError, FailureHandler, failureTimeouts } from './failures/failur
 export type { FailureTimeouts } from './failures/failures.js';
 export { categoryPrefix, isOurs } from './failures/ports.js';
 export type { FailureDeps, FailureStore } from './failures/ports.js';
+export { FileTypeCheck } from './filetypes/check.js';
+export type { FileTypeDeps } from './filetypes/check.js';
+export { decideFiles } from './filetypes/policy.js';
+export type { FileDecision } from './filetypes/policy.js';
 export { SeedingCleaner } from './seeding/seeding.js';
 export type { SeedingDeps, SeedTarget } from './seeding/seeding.js';
 export {

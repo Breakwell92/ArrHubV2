@@ -46,6 +46,7 @@ export {
 } from './orchestrator/evaluate.js';
 export type { EvaluateContext, Evaluation, Found } from './orchestrator/evaluate.js';
 export {
+  fileCheckTag,
   grabTag,
   maxSearches,
   searchLifetimeMs,

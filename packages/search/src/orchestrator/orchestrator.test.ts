@@ -38,7 +38,7 @@ import { MemoryAttentionStore } from '../attention/testing.js';
 import { LanguageGate } from '../language-gate/gate.js';
 import { languagePipelines } from '../language-gate/pipelines.js';
 import { defaultProfiles } from '../quality/defaults.js';
-import { grabTag, SearchOrchestrator } from './orchestrator.js';
+import { fileCheckTag, grabTag, SearchOrchestrator } from './orchestrator.js';
 import { rulePick } from './pick.js';
 import type { CompareInput, PickInput, PickStep } from './pick.js';
 import type { FanOut, LanguagePort, OrchestratorStore } from './ports.js';
@@ -331,9 +331,9 @@ describe('interactive search', () => {
     expect(adds(client)).toEqual([
       [
         expect.objectContaining({
-          mode: 'start',
+          mode: 'metadata_only',
           category: 'arrhub-films',
-          tags: [grabTag(grab.id)],
+          tags: [grabTag(grab.id), fileCheckTag],
         }),
       ],
     ]);

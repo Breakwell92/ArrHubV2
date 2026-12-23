@@ -44,6 +44,12 @@ import { wantedTargets } from './wanted.js';
 /** The tag on every torrent ArrHub sends, which names its grab. */
 export const grabTag = (grabId: GrabId): string => `arrhub-grab-${grabId}`;
 
+/**
+ * On a grab's torrent that is stopped, or stops once its file list arrives, until the importer has
+ * checked its file types and starts it.
+ */
+export const fileCheckTag = 'arrhub-check-files';
+
 /** How long an interactive search is kept for its grab, and how many at most. */
 export const searchLifetimeMs = 6 * 60 * 60_000;
 export const maxSearches = 100;
@@ -641,8 +647,8 @@ export class SearchOrchestrator {
   }
 
   /**
-   * Checks the VPN, sends the torrent with the media type's category and a tag naming the grab,
-   * records the grab and announces it. `makePick` records the choice once the checks pass.
+   * Checks the VPN, sends the torrent with the media type's category and a tag naming the grab, to
+   * wait for the check of its file types, records the grab and announces it. `makePick` records the choice once the checks pass.
    */
   async #grab(
     { item }: Loaded,
@@ -687,11 +693,17 @@ export class SearchOrchestrator {
       let infoHash: InfoHash;
       if (held) {
         ({ infoHash } = held);
-        await adopt(client, infoHash, { tags, ...(category && { category }) }, options);
+        const waiting = [...tags, fileCheckTag];
+        await adopt(client, infoHash, { tags: waiting, ...(category && { category }) }, options);
       } else {
         const source = await provider.fetchTorrent(release.downloadUrl, options);
         const added = await client.add(
-          { source, mode: 'start', ...(category && { category }), tags },
+          {
+            source,
+            mode: 'metadata_only',
+            ...(category && { category }),
+            tags: [...tags, fileCheckTag],
+          },
           options,
         );
         ({ infoHash } = added);
@@ -957,7 +969,7 @@ export class SearchOrchestrator {
   }
 }
 
-/** Starts a torrent the language check left stopped, as the grab's own. */
+/** Takes over a torrent the language check left stopped. One to be file checked stays stopped. */
 async function adopt(
   client: DownloadClient,
   infoHash: InfoHash,
@@ -967,7 +979,7 @@ async function adopt(
   await client.removeTags(infoHash, [fileListTag], options);
   if (category) await client.setCategory(infoHash, category, options);
   await client.addTags(infoHash, tags, options);
-  await client.start(infoHash, options);
+  if (!tags.includes(fileCheckTag)) await client.start(infoHash, options);
 }
 
 /**
