@@ -52,6 +52,35 @@ export type MusicBrainzArtistAnswer = z.infer<typeof ArtistSchema>;
 
 export const ArtistSearchSchema = z.object({ artists: z.array(ArtistSchema) });
 
+/** A recording search's answer. Each release says which release group it is an edition of. */
+export const RecordingSearchSchema = z.object({
+  recordings: z.array(
+    z.object({
+      id: mbid,
+      title: text,
+      length: count,
+      'artist-credit': ArtistCreditSchema.nullish(),
+      releases: z
+        .array(
+          z.object({
+            id: mbid,
+            status: text,
+            date: text,
+            'artist-credit': ArtistCreditSchema.nullish(),
+            'release-group': ReleaseGroupSchema.pick({
+              id: true,
+              title: true,
+              'primary-type': true,
+              'secondary-types': true,
+            }).nullish(),
+          }),
+        )
+        .nullish(),
+    }),
+  ),
+});
+export type MusicBrainzRecordings = z.infer<typeof RecordingSearchSchema>['recordings'];
+
 const ReleaseSummarySchema = z.object({
   id: mbid,
   title: text,

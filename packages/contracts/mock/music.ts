@@ -8,6 +8,7 @@ import type {
   LibraryTitle,
   LibraryTitleDetail,
   MetadataArtist,
+  MetadataTrackMatch,
   MusicAlbum,
   MusicAlbumDetail,
   MusicArtist,
@@ -46,6 +47,55 @@ const known: MetadataArtist[] = [
     type: 'Group',
     country: 'NZ',
     beginYear: 2017,
+  },
+];
+
+const albumNamed = (
+  n: string,
+  title: string,
+  year: number,
+  primaryType: string,
+  artist: string,
+) => ({
+  title: {
+    mediaType: 'music' as const,
+    title,
+    year,
+    alternativeTitles: [],
+    externalIds: { musicbrainz: `5b0f8a52-31c1-4d1e-9f57-0c1a2b3c4d${n}` },
+  },
+  artist,
+  artistIds: [],
+  primaryType,
+  secondaryTypes: [],
+});
+
+// Songs the lookup knows, made up. The first is on an album in the library and on one that isn't.
+const songs: MetadataTrackMatch[] = [
+  {
+    recordingId: '8e1d2e3f-0000-4000-8000-000000000001',
+    title: 'Paper Boats',
+    artist: 'The Paper Lanterns',
+    artistIds: ['7c1d2e3f-0000-4000-8000-000000000001'],
+    lengthSeconds: 214,
+    albums: [
+      albumNamed('01', 'Harbour Lights', 2016, 'Album', 'The Paper Lanterns'),
+      albumNamed('11', 'Paper Moons', 2021, 'Album', 'Various Artists'),
+    ],
+  },
+  {
+    recordingId: '8e1d2e3f-0000-4000-8000-000000000002',
+    title: 'Paper Moons',
+    artist: 'Velvet Orchard',
+    artistIds: ['7c1d2e3f-0000-4000-8000-000000000003'],
+    lengthSeconds: 187,
+    albums: [
+      albumNamed('11', 'Paper Moons', 2021, 'Album', 'Velvet Orchard'),
+      albumNamed('21', 'Paper Moons', 2020, 'Single', 'Velvet Orchard'),
+      albumNamed('22', 'Orchard Sessions', 2022, 'EP', 'Velvet Orchard'),
+      albumNamed('23', 'Night Drive Favourites', 2023, 'Album', 'Various Artists'),
+      albumNamed('24', 'Best of the Decade', 2024, 'Album', 'Various Artists'),
+    ],
   },
 ];
 
@@ -103,6 +153,19 @@ export const createMockMusic = (
           const added = state.artists.find(({ musicbrainzId }) => musicbrainzId === artist.id);
           return added ? { ...artist, artistId: added.id } : artist;
         }),
+    }),
+    lookupTracks: ({ query }: Input<'lookupTracks'>) => ({
+      items: songs
+        .filter(({ title }) => title.toLowerCase().includes(query.text.toLowerCase()))
+        .map((song) => ({
+          ...song,
+          albums: song.albums.map((album) => {
+            const added = state.titles.find(
+              ({ externalIds }) => externalIds.musicbrainz === album.title.externalIds.musicbrainz,
+            );
+            return added ? { ...album, titleId: added.id } : album;
+          }),
+        })),
     }),
     addArtist: ({ body }: Input<'addArtist'>) => {
       const found =

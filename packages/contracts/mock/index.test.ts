@@ -106,6 +106,7 @@ describe('the mock', () => {
     };
     const queries: Record<string, string> = {
       [routes.music.lookupArtists.path]: '?text=radio',
+      [routes.music.lookupTracks.path]: '?text=paper',
       [routes.calendar.list.path]: '?from=2000-01-01&to=2100-01-01&pageSize=200',
       [routes.metadata.search.path]: '?query=e',
       [routes.libraryImport.unmapped.path]: '?mediaType=film',
@@ -547,6 +548,17 @@ describe('the mock', () => {
     expect(await names()).toEqual(['Mira Okafor', 'The Paper Lanterns', 'Radiohead']);
     await client.music.removeArtist({ params: { artistId: added.id } });
     expect(await names()).toEqual(['Mira Okafor', 'The Paper Lanterns']);
+  });
+
+  it('finds songs with the albums they are on, and which are in the library', async () => {
+    const { items } = await client.music.lookupTracks({ query: { text: 'paper boats' } });
+    expect(items.map(({ title, artist }) => [title, artist])).toEqual([
+      ['Paper Boats', 'The Paper Lanterns'],
+    ]);
+    expect(items[0]?.albums.map(({ title, titleId }) => [title.title, titleId])).toEqual([
+      ['Harbour Lights', id('title', 11)],
+      ['Paper Moons', undefined],
+    ]);
   });
 
   it('has made-up artists with their albums, and each album its tracks', async () => {

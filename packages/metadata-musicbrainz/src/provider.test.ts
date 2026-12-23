@@ -7,6 +7,7 @@ import {
   MetadataAlbumSchema,
   MetadataChildrenSchema,
   MetadataTitleSchema,
+  MetadataTrackMatchSchema,
 } from '@arrhub/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { Clock } from './client.js';
@@ -100,6 +101,115 @@ describe('MusicBrainzMetadataProvider', () => {
     await expect(provider.search({ mediaType: 'film', text: 'OK Computer' })).resolves.toEqual([]);
     await expect(provider.search({ mediaType: 'music', text: '  ' })).resolves.toEqual([]);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  describe('searching tracks', () => {
+    const id = (n: number) => `22222222-2222-4222-8222-${String(n).padStart(12, '0')}`;
+    const credit = (n: number, name: string) => [{ name, artist: { id: id(n), name } }];
+    const release = (group: number, title: string, more: object = {}, types: object = {}) => ({
+      id: id(900 + group),
+      status: 'Official',
+      'release-group': { id: id(group), title, 'primary-type': 'Album', ...types },
+      ...more,
+    });
+    const recording = (n: number, title: string, releases: object[], more: object = {}) => ({
+      id: id(500 + n),
+      title,
+      'artist-credit': credit(1, 'Paper Lanterns'),
+      releases,
+      ...more,
+    });
+
+    it('tells recordings of one song as one, its own albums first', async () => {
+      const { provider, urls } = fake({
+        '/ws/2/recording?': {
+          recordings: [
+            recording(1, 'Low Tide', [
+              release(
+                10,
+                'Now 50',
+                { date: '2018', 'artist-credit': credit(9, 'Various Artists') },
+                { 'secondary-types': ['Compilation'] },
+              ),
+              release(11, 'Low Tide', { date: '2018-02' }, { 'primary-type': 'Single' }),
+              release(13, 'Pier Bootleg', { status: 'Bootleg' }),
+            ]),
+            recording(2, 'low tide', [release(12, 'Glass Harbour', { date: '2019-05-03' })], {
+              length: 214_400,
+            }),
+            recording(3, 'Low Tide', [], { 'artist-credit': credit(2, 'Someone Else') }),
+          ],
+        },
+      });
+      const found = await provider.searchTracks('Low Tide');
+      expect(found).toHaveLength(1);
+      expect(MetadataTrackMatchSchema.parse(found[0])).toEqual(found[0]);
+      expect(found[0]).toMatchObject({
+        title: 'Low Tide',
+        artist: 'Paper Lanterns',
+        lengthSeconds: 214,
+      });
+      expect(
+        found[0]?.albums.map(({ title, artist }) => [title.title, title.year, artist]),
+      ).toEqual([
+        ['Glass Harbour', 2019, 'Paper Lanterns'],
+        ['Low Tide', 2018, 'Paper Lanterns'],
+        ['Now 50', 2018, 'Various Artists'],
+      ]);
+      expect(urls).toHaveLength(1);
+      expect(urls[0]?.searchParams.get('limit')).toBe('100');
+    });
+
+    it('puts the song with the most editions first of equals', async () => {
+      const { provider } = fake({
+        '/ws/2/recording?': {
+          recordings: [
+            recording(1, 'Dawn', [release(10, 'Obscure')]),
+            recording(2, 'Dawn', [release(11, 'Known'), release(12, 'Known Too')], {
+              'artist-credit': credit(2, 'Well Known'),
+            }),
+          ],
+        },
+      });
+      const found = await provider.searchTracks('dawn');
+      expect(found.map(({ artist }) => artist)).toEqual(['Well Known', 'Paper Lanterns']);
+    });
+
+    it('puts what was asked for before longer titles, and knows other names of a song', async () => {
+      const many = [release(10, 'One'), release(11, 'Two'), release(12, 'Three')];
+      const { provider, urls } = fake({
+        '/ws/2/recording?': {
+          recordings: [
+            recording(1, 'Don’t Stop (live)', many),
+            recording(2, 'Don’t Stop', [release(13, 'Four')]),
+            recording(3, '紅蓮華', [release(14, 'Five'), release(15, 'Six')]),
+          ],
+        },
+      });
+      const titles = async (text: string) =>
+        (await provider.searchTracks(text)).map(({ title }) => title);
+      expect((await titles('dont stop')).indexOf('Don’t Stop')).toBeLessThan(
+        (await titles('dont stop')).indexOf('Don’t Stop (live)'),
+      );
+      expect(urls[0]?.searchParams.get('query')).toContain("recording:don't");
+      const gurenge = await titles('gurenge');
+      expect(gurenge).toContain('紅蓮華');
+    });
+
+    it('wants each word in the title or artist, and asks again without official releases', async () => {
+      const { provider, urls } = fake({ '/ws/2/recording?': { recordings: [] } });
+      await expect(provider.searchTracks(' Creep by AC/DC - ')).resolves.toEqual([]);
+      const needed =
+        '+video:false +(recording:creep alias:creep artist:creep) ' +
+        '+(recording:ac\\/dc alias:ac\\/dc artist:ac\\/dc) ' +
+        'recording:"creep by ac\\/dc \\-"^3 secondarytype:compilation^2 isrc:*^2 tag:*^2';
+      expect(urls.map((url) => url.searchParams.get('query'))).toEqual([
+        `+status:official ${needed}`,
+        needed,
+      ]);
+      await expect(provider.searchTracks('  ')).resolves.toEqual([]);
+      expect(urls).toHaveLength(2);
+    });
   });
 
   it('searches artists', async () => {

@@ -14,6 +14,7 @@ await musicbrainz.getChildren({ mediaType: 'music', source: 'musicbrainz', id: r
 await musicbrainz.searchAlbums('OK Computer'); // with the artist credit and album types
 await musicbrainz.album(releaseGroupId);
 await musicbrainz.coverArt(releaseGroupId);
+await musicbrainz.searchTracks('karma police radiohead'); // songs, with the albums they are on
 await musicbrainz.searchArtists('Radiohead');
 await musicbrainz.artist(artistId);
 await musicbrainz.artistAlbums(artistId, { types: ['album', 'ep'], includeSecondary: false });
@@ -29,6 +30,7 @@ It answers for `music` only, and looks up MusicBrainz ids (UUIDs) only.
 - **Cover.** `posterUrl` is the front cover's 500 pixel copy from the Cover Art Archive. Only `get` and `album` ask for it, as search would need a request for each result.
 - **getChildren** gives the tracks of the edition that stands for the album: an official one with the track count most editions have, so bonus tracks and deluxe discs are left out, then the fewest discs, then the earliest. Discs and tracks are numbered by position, so vinyl's A1 is disc 1, track 1. A hidden track in the pregap is left out. Each track has its length when MusicBrainz knows it.
 - **artistAlbums** gives studio albums and EPs unless asked for more. A filter for compilations, live albums and the like matters: Radiohead have nearly 400 albums in MusicBrainz, most of them bootleg live recordings.
+- **searchTracks** wants every word in the song's title or its artist's name. MusicBrainz has a recording for each take and remaster of a song, so those with the same title and artist are given as one, with the albums of all of them: the artist's own first, then EPs, singles, and compilations, 30 at most. Songs called exactly what was asked for come first, those with the most editions on top, as MusicBrainz's own order puts covers and namesakes above a known song. It asks for songs with an official release, and for any only when there are none. An album's year is that of its earliest edition in the answer, which can be later than its first.
 - **discover** gives nothing: MusicBrainz has no charts or recommendations.
 - Search text is lower-cased and Lucene's operators escaped, so a title like `AC/DC: Live` is searched as words.
 

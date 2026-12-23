@@ -105,6 +105,7 @@ describe('routes', () => {
           "push.test",
           "music.listArtists",
           "music.lookupArtists",
+          "music.lookupTracks",
           "music.addArtist",
           "music.getArtist",
           "music.updateArtist",

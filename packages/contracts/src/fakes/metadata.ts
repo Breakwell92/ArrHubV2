@@ -18,6 +18,7 @@ import type {
   MetadataRef,
   MetadataSource,
   MetadataTitle,
+  MetadataTrackMatch,
 } from '../plugins/index.js';
 import { Fake } from './fake.js';
 
@@ -39,7 +40,14 @@ const keyOf = (ref: MetadataRef) => `${ref.source}:${ref.mediaType}:${ref.id}`;
 const onlyInDetails = new Set(['artist', 'artistIds', 'tracks']);
 
 type MusicMethod =
-  'searchArtists' | 'artist' | 'searchAlbums' | 'album' | 'artistAlbums' | 'releases' | 'release';
+  | 'searchArtists'
+  | 'artist'
+  | 'searchAlbums'
+  | 'searchTracks'
+  | 'album'
+  | 'artistAlbums'
+  | 'releases'
+  | 'release';
 
 export class FakeMetadataProvider
   extends Fake<'search' | 'get' | 'getMany' | 'getChildren' | 'discover' | 'game' | MusicMethod>
@@ -165,6 +173,30 @@ export class FakeMetadataProvider
         ...found.filter(({ title }) => title.year !== year),
       ];
     });
+  }
+
+  /** Tracks of the seeded editions whose title holds the text, each with the album it is on. */
+  searchTracks(text: string, options?: CallOptions): Promise<MetadataTrackMatch[]> {
+    const words = text.trim().toLowerCase();
+    return this.respond('searchTracks', [text], options, () =>
+      this.entries.flatMap(({ title, album, editions }) => {
+        if (title.mediaType !== 'music' || words === '') return [];
+        const on: MetadataAlbum = { artistIds: [], secondaryTypes: [], ...album, title };
+        return (editions?.[0]?.tracks ?? [])
+          .filter((track) => track.title.toLowerCase().includes(words))
+          .map((track) => {
+            const artist = track.artist ?? on.artist;
+            return {
+              recordingId: track.recordingId ?? track.title,
+              title: track.title,
+              ...(artist !== undefined && { artist }),
+              artistIds: on.artistIds,
+              ...(track.lengthSeconds !== undefined && { lengthSeconds: track.lengthSeconds }),
+              albums: [on],
+            };
+          });
+      }),
+    );
   }
 
   album(id: string, options?: CallOptions): Promise<MetadataAlbum | undefined> {

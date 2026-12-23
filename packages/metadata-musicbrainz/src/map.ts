@@ -6,11 +6,13 @@ import type {
   MetadataArtist,
   MetadataTitle,
   MetadataTrack,
+  MetadataTrackMatch,
 } from '@arrhub/contracts';
 import type {
   CoverArt,
   MusicBrainzArtistAnswer,
   MusicBrainzArtistCredit,
+  MusicBrainzRecordings,
   MusicBrainzReleaseAnswer,
   MusicBrainzReleaseGroup,
   MusicBrainzReleaseSummary,
@@ -190,3 +192,108 @@ export const metadataTracks = (tracks: readonly MetadataAlbumTrack[]): MetadataT
     title,
     ...optional('lengthSeconds', lengthSeconds),
   }));
+
+/** Albums given for a song. Stand by Me is on hundreds, nearly all of them compilations. */
+const maxAlbums = 30;
+
+const typeOrder = ['Album', 'EP', 'Single'];
+
+/** The artist's own albums, then EPs, singles and the rest, then compilations and the like. */
+const albumRank = (album: MetadataAlbum, artistIds: readonly string[]) => {
+  const type = typeOrder.indexOf(album.primaryType ?? '');
+  const own = album.artistIds.some((id) => artistIds.includes(id));
+  return (
+    (own ? 0 : 20) +
+    (album.secondaryTypes.length > 0 ? 10 : 0) +
+    (type === -1 ? typeOrder.length : type)
+  );
+};
+
+/** The words of a name for comparing, without case, accents, apostrophes or punctuation. */
+export const wordsOf = (text: string): string[] =>
+  text
+    .normalize('NFKD')
+    .replace(/[\p{M}'’‘`]/gu, '')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether the title is what was asked for, with no words of its own, so that "Creep" comes before
+ * "Creep (acoustic)" and "Creep Creep". A word in neither the title nor the artist means MusicBrainz
+ * matched another name of the song, such as "Gurenge" for 紅蓮華, which is as good.
+ */
+const isAskedFor = (asked: readonly string[], title: string, artist: string | undefined) => {
+  const own = wordsOf(title);
+  const known = new Set([...own, ...wordsOf(artist ?? '')]);
+  if (asked.some((word) => word !== 'by' && !known.has(word))) return true;
+  const left = [...asked];
+  return own.every((word) => {
+    const at = left.indexOf(word);
+    if (at !== -1) left.splice(at, 1);
+    return at !== -1;
+  });
+};
+
+/**
+ * The songs of a recording search. MusicBrainz has a recording for each take, remaster and live
+ * version, so those with the same title and artist are told as one song, with the albums of all of
+ * them. Songs called what was asked for come first, and of those the one with the most editions,
+ * which is the best known: MusicBrainz's own score puts covers and namesakes above it. Bootlegs count only for a song that has nothing else.
+ */
+export const trackMatchesOf = (
+  recordings: MusicBrainzRecordings,
+  text: string,
+): MetadataTrackMatch[] => {
+  const asked = wordsOf(text);
+  const songs = new Map<string, MusicBrainzRecordings>();
+  for (const recording of recordings) {
+    const title = present(recording.title);
+    if (!title) continue;
+    const key = `${wordsOf(title).join(' ') || title}\n${artistIdsOf(recording['artist-credit']).join()}`;
+    songs.set(key, [...(songs.get(key) ?? []), recording]);
+  }
+  return [...songs.values()]
+    .flatMap((takes) => {
+      const [best] = takes;
+      const title = present(best?.title);
+      if (!best || !title) return [];
+      const artistIds = artistIdsOf(best['artist-credit']);
+      const all = takes.flatMap((take) => take.releases ?? []);
+      const released = all.filter(({ status }) => status !== 'Bootleg');
+      const releases = released.length > 0 ? released : all;
+
+      const albums = new Map<string, MetadataAlbum>();
+      // Earliest first, so an album has the date of its first edition with the song.
+      for (const release of releases.toSorted((a, b) =>
+        compare(dateOrder(a.date ?? undefined), dateOrder(b.date ?? undefined)),
+      )) {
+        const group = release['release-group'];
+        if (!group || albums.has(group.id)) continue;
+        const album = albumOf({
+          ...group,
+          disambiguation: undefined,
+          'first-release-date': release.date,
+          // Given only when it isn't the song's, as on a compilation.
+          'artist-credit': release['artist-credit'] ?? best['artist-credit'],
+        });
+        if (album) albums.set(group.id, album);
+      }
+      if (albums.size === 0) return [];
+      // Stable, so the oldest comes first of each kind.
+      const sorted = [...albums.values()].sort(
+        (a, b) => albumRank(a, artistIds) - albumRank(b, artistIds),
+      );
+      const length = takes.find((take) => (take.length ?? 0) > 0)?.length;
+      const match: MetadataTrackMatch = {
+        recordingId: best.id,
+        title,
+        ...optional('artist', creditOf(best['artist-credit'])),
+        artistIds,
+        ...optional('lengthSeconds', length ? Math.round(length / 1000) : undefined),
+        albums: sorted.slice(0, maxAlbums),
+      };
+      return [{ match, exact: isAskedFor(asked, title, match.artist), editions: releases.length }];
+    })
+    .sort((a, b) => Number(b.exact) - Number(a.exact) || b.editions - a.editions)
+    .map(({ match }) => match);
+};

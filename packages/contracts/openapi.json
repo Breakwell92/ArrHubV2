@@ -12066,6 +12066,107 @@
         }
       }
     },
+    "/api/music/lookup/tracks": {
+      "get": {
+        "operationId": "music.lookupTracks",
+        "tags": [
+          "music"
+        ],
+        "summary": "Search MusicBrainz for a song, to add an album, EP or single it is on",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MusicTrackLookup"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/music/artists/{artistId}": {
       "get": {
         "operationId": "music.getArtist",
@@ -17062,6 +17163,175 @@
           "titleId",
           "discNumber",
           "trackNumber"
+        ],
+        "additionalProperties": false
+      },
+      "MusicTrackLookup": {
+        "type": "object",
+        "properties": {
+          "recordingId": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "title": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "artist": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "artistIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonEmptyString"
+            }
+          },
+          "lengthSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "albums": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "object",
+                  "properties": {
+                    "mediaType": {
+                      "$ref": "#/components/schemas/MediaType"
+                    },
+                    "title": {
+                      "$ref": "#/components/schemas/NonEmptyString"
+                    },
+                    "originalTitle": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "year": {
+                      "type": "integer",
+                      "minimum": 1800,
+                      "maximum": 9999
+                    },
+                    "releaseDate": {
+                      "$ref": "#/components/schemas/IsoDate"
+                    },
+                    "runtimeMinutes": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "originalLanguage": {
+                      "$ref": "#/components/schemas/LanguageCode"
+                    },
+                    "overview": {
+                      "type": "string"
+                    },
+                    "externalIds": {
+                      "$ref": "#/components/schemas/ExternalIds"
+                    },
+                    "alternativeTitles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "posterUrl": {
+                      "$ref": "#/components/schemas/Url"
+                    },
+                    "backdropUrl": {
+                      "$ref": "#/components/schemas/Url"
+                    },
+                    "format": {
+                      "$ref": "#/components/schemas/TitleFormat"
+                    },
+                    "episodeCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "studios": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NonEmptyString"
+                      }
+                    },
+                    "relations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "$ref": "#/components/schemas/NonEmptyString"
+                          },
+                          "externalIds": {
+                            "$ref": "#/components/schemas/ExternalIds"
+                          },
+                          "relation": {
+                            "type": "string",
+                            "enum": [
+                              "prequel",
+                              "sequel"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "externalIds",
+                          "relation"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "mediaType",
+                    "title",
+                    "externalIds",
+                    "alternativeTitles"
+                  ],
+                  "additionalProperties": false
+                },
+                "artist": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "artistIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NonEmptyString"
+                  }
+                },
+                "primaryType": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "secondaryTypes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NonEmptyString"
+                  }
+                },
+                "disambiguation": {
+                  "$ref": "#/components/schemas/NonEmptyString"
+                },
+                "titleId": {
+                  "$ref": "#/components/schemas/TitleId"
+                }
+              },
+              "required": [
+                "title",
+                "artistIds",
+                "secondaryTypes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "recordingId",
+          "title",
+          "artistIds",
+          "albums"
         ],
         "additionalProperties": false
       },

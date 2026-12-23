@@ -49,6 +49,25 @@ test('goes from an artist to an album and its tracks, and searches for it', asyn
   expect(problems).toEqual([]);
 });
 
+test('finds a track, and adds the album it is on', async ({ page }) => {
+  const problems = watchProblems(page);
+  await page.goto('/music/add');
+  await page.getByRole('button', { name: 'A track' }).click();
+  await page.getByRole('searchbox').fill('paper');
+  const albums = page.getByRole('list', { name: 'Albums with Paper Moons' });
+  await expect(albums.getByRole('listitem')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Show 2 more' }).click();
+  await expect(albums.getByRole('listitem')).toHaveCount(5);
+  await noSideScroll(page);
+
+  await albums.getByRole('button', { name: 'Add Paper Moons (Album · 2021)' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('not only “Paper Moons”');
+  await sheet.getByRole('button', { name: 'Add album' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Paper Moons' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test('asks for the platform before searching for a game', async ({ page }) => {
   const problems = watchProblems(page);
   await page.goto('/games');

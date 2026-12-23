@@ -153,6 +153,10 @@ All notable changes to `@arrhub/contracts` are documented here.
     seeded `artists` and each entry's `album` and `editions`.
   - `music` routes: list, look up (at MusicBrainz), add, get, change, refresh and remove artists, and
     `getAlbum`, an album's credit, edition and tracks. Single albums use `library.add`.
+- `music.lookupTracks` (`GET /api/music/lookup/tracks`): songs at MusicBrainz by title and artist,
+  each with the albums, EPs and singles it is on (`MetadataTrackMatch`), and the library title of
+  those already added. `MetadataMusicDescriber` gained `searchTracks`. Additive for the REST API;
+  a provider of music has to implement it.
 - The mock has music and games (DEV-388), with made-up names: two artists and three albums with
   their tracks, three games wanted on their platforms, music qualities and two music profiles, and
   releases for an album and a game. A game search asks only for the platform it names, and

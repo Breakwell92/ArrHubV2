@@ -33,7 +33,10 @@ import { isAdmin } from '@/stores/session';
  * The choices for adding an artist or one album: quality profile, folder, monitoring and searching
  * now. An artist also has which of their albums to add.
  */
-const props = defineProps<{ artist?: MusicArtistLookup; album?: MetadataResult }>();
+const props = defineProps<{
+  artist?: MusicArtistLookup;
+  album?: Pick<MetadataResult, 'mediaType' | 'externalIds'>;
+}>();
 const kind = computed(() => (props.artist ? 'artist' : 'album'));
 const emit = defineEmits<{
   addedArtist: [artist: MusicArtistDetail];
