@@ -77,7 +77,7 @@ const results = useResource(
         (!section || librarySectionOf(result) === section.id),
     );
   },
-  { isEmpty: (found) => found.length === 0 },
+  { isEmpty: (found) => found.length === 0, answersQuery: true },
 );
 results.keepFresh();
 watch([query, mediaType], () => void results.refresh());

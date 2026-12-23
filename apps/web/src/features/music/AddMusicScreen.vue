@@ -80,7 +80,7 @@ const results = useResource<Found>(
     });
     return { kind: 'album', items: found.filter(({ mediaType }) => mediaType === 'music') };
   },
-  { isEmpty: ({ items }) => items.length === 0 },
+  { isEmpty: ({ items }) => items.length === 0, answersQuery: true },
 );
 results.keepFresh();
 watch([query, kind], () => void results.refresh());

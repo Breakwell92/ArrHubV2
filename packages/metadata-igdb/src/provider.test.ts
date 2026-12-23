@@ -57,6 +57,43 @@ describe('search', () => {
     expect(sent?.body).toContain('where version_parent = null;');
   });
 
+  it('finds games whose date format or region is numbered 0', async () => {
+    const { provider } = providerFor(() => [
+      {
+        id: 9,
+        name: 'Dated Game',
+        release_dates: [
+          {
+            id: 1,
+            date: 1_431_993_600,
+            release_region: { id: 0, region: 'europe' },
+            date_format: { id: 0, format: 'YYYYMMMMDD' },
+          },
+        ],
+      },
+    ]);
+    const titles = await provider.search({ mediaType: 'game', text: 'Dated Game' });
+    expect(titles.map(({ title }) => title)).toEqual(['Dated Game']);
+    expect((await provider.game(game('9')))?.releaseDates).toEqual([
+      { region: 'europe', precision: 'day', date: '2015-05-19', year: 2015, month: 5 },
+    ]);
+  });
+
+  it('leaves out a release date it cannot read, and keeps the game', async () => {
+    const { provider } = providerFor(() => [
+      {
+        id: 9,
+        name: 'Dated Game',
+        release_dates: [
+          { id: 1, m: 13 },
+          { id: 2, y: 2015 },
+        ],
+      },
+    ]);
+    expect(await provider.search({ mediaType: 'game', text: 'Dated Game' })).toHaveLength(1);
+    expect((await provider.game(game('9')))?.releaseDates.map(({ year }) => year)).toHaveLength(1);
+  });
+
   it('limits to the year, in UTC', async () => {
     const { provider, igdbRequests } = providerFor(() => []);
     await provider.search({ mediaType: 'game', text: 'Witcher', year: 2015 });

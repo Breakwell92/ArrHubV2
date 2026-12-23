@@ -139,9 +139,15 @@ export class IgdbClient {
     }
     const result = schema.safeParse(json);
     if (result.success) return result.data;
-    throw new PluginError('bad_response', 'IGDB sent something unexpected', {
-      cause: result.error,
-    });
+    // Where it went wrong, for the log. Never what IGDB sent.
+    const where = result.error.issues[0]?.path.join('.');
+    throw new PluginError(
+      'bad_response',
+      `IGDB sent something unexpected${where ? ` in ${where}` : ''}`,
+      {
+        cause: result.error,
+      },
+    );
   }
 
   /** One request, in its turn. */

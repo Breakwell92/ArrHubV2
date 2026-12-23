@@ -67,6 +67,7 @@ Taken from the docs, or from memory of them where the docs page was too long to 
 - That IGDB answers an expired token with 401, and whether it sends `Retry-After` with a 429.
 - The nested expansions `release_dates.release_region.region`, `release_dates.date_format.format` and `release_dates.platform.name` in one query.
 - `release_region` and `date_format` replace the deprecated `region` and `category`. Both are asked for, and the new ones win. The region names and numbers (1 europe to 10 brazil) and the date formats (`YYYYMMMMDD`, `YYYYMMMM`, `YYYY`, `YYYYQ1`–`YYYYQ4`, `TBD`, numbered 0 to 7) are from memory of the docs.
+- The ids of `date_formats` and `release_date_regions`. Live lookups failed for games with a release date until these ids stopped being read, most likely because a full date's format is number 0. The fixtures now number the formats from 0.
 - The platform ids in `map.ts`, such as 6 for Windows, 167 for PS5, 169 for Xbox Series X|S and 508 for Switch 2.
 - 42 as the id of the Erotic theme.
 - That `search` and `where` can go together, and that an unknown id gives an empty list.
