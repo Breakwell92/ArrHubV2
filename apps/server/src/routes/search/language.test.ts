@@ -1,6 +1,7 @@
 import type { Search } from '@arrhub/contracts';
 import { FakeIndexerProvider } from '@arrhub/contracts/fakes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fileCheckTag } from '@arrhub/search';
 import { fileListTag } from '@arrhub/language';
 import { fileListSweepJob } from './orchestrator.js';
 import { indexerId, result, startSearchServer } from './testing.js';
@@ -75,7 +76,7 @@ describe('the language filter in a search', () => {
     });
   });
 
-  it('looks inside an unsure pick before grabbing it, and starts the same torrent', async () => {
+  it('looks inside an unsure pick before grabbing it, and grabs the same torrent', async () => {
     const { send, database, client, adds, anime, episode } = await start();
     client.setFiles(dualHash, [
       { path: 'Frieren - 01.mkv', sizeBytes: gb },
@@ -88,11 +89,15 @@ describe('the language filter in a search', () => {
         expect.objectContaining({ status: 'sent', infoHash: dualHash }),
       ]);
     });
-    // Added once, stopped, for its file list; then started as the grab's, not added again.
+    // Added once, stopped, for its file list; then the grab's, not added again. It stays
+    // stopped until its file types are checked.
     expect(adds()).toEqual([expect.objectContaining({ mode: 'metadata_only' })]);
     const calls = client.calls.map(({ method, args }) => [method, args[1]]);
     expect(calls).toContainEqual(['removeTags', ['arrhub-file-list']]);
-    expect(calls.map(([method]) => method)).toContain('start');
+    expect(calls.map(([method]) => method)).not.toContain('start');
+    expect(await client.listByTag(fileCheckTag)).toEqual([
+      expect.objectContaining({ infoHash: dualHash, status: 'paused' }),
+    ]);
     expect(database.attention.listOpen(anime.id)).toEqual([]);
   });
 

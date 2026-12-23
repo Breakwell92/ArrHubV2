@@ -1,5 +1,5 @@
 import { blocklistRoutes, SettingsSchema } from '@arrhub/contracts';
-import { FailureHandler, SeedingCleaner } from '@arrhub/importer';
+import { FailureHandler, FileTypeCheck, SeedingCleaner } from '@arrhub/importer';
 import type { FailureDeps, FailureTimeouts } from '@arrhub/importer';
 import { OrchestratorError } from '@arrhub/search';
 import { z } from 'zod';
@@ -13,11 +13,14 @@ declare module 'fastify' {
   interface FastifyInstance {
     /** The language engine calls `failures.failRelease` in phase 2 for a wrong-language file. */
     failures: FailureHandler;
+    fileTypes: FileTypeCheck;
   }
 }
 
 /** How often ArrHub's downloads are checked for stalls and errors. */
 export const checkFailuresEveryMs = 60_000;
+/** How often grabs are checked for unwanted file types. A grab waits for it to start downloading. */
+export const checkFileTypesEveryMs = 5_000;
 /** How often finished torrents are checked against the seeding target. */
 export const checkSeedingEveryMs = 5 * 60_000;
 
@@ -68,7 +71,13 @@ export const createBlocklistFeature = (
       pathMappings: () => general().pathMappings ?? [],
       ...deps,
     });
+    const fileTypes = new FileTypeCheck({ ...shared, ...deps, failures });
     app.decorate('failures', failures);
+    app.decorate('fileTypes', fileTypes);
+    jobs.every(checkFileTypesEveryMs, {
+      name: 'file-types.check',
+      run: ({ signal }) => fileTypes.check({ signal }),
+    });
     jobs.every(checkFailuresEveryMs, {
       name: 'failures.check',
       run: ({ signal }) => failures.check({ signal }),

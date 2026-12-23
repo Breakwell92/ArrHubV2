@@ -135,6 +135,19 @@ describe('the blocklist', () => {
     });
   });
 
+  it('refuses a grab with no video in it, with the reason on the blocklist', async () => {
+    const { app, database, client, grab } = await start();
+    client.setFiles(hash, [{ path: 'Heat.1995.mkv.exe', sizeBytes: 10 }]);
+    await app.fileTypes.check();
+    expect(database.grabs.get(grab.id)?.status).toBe('failed');
+    expect(database.blocklist.list()).toEqual([
+      expect.objectContaining({
+        reason: 'wrong_release',
+        note: 'It has no video files, only .exe',
+      }),
+    ]);
+  });
+
   it('gives the language engine failRelease', async () => {
     const { app, database, grab } = await start();
     await app.failures.failRelease(grab.id, 'The audio is French');
