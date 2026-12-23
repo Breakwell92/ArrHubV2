@@ -387,6 +387,71 @@ describe('interactive search', () => {
   });
 });
 
+describe('a grab of a torrent qBittorrent already has', () => {
+  const searched = async () => {
+    const world = setUp();
+    const title = world.store.addFilm();
+    const { id } = world.orchestrator.startInteractive({ titleId: title.id });
+    const releaseId = (await settle(world.orchestrator, id))?.entries[0]?.releaseId;
+    const magnetUri = world.store.releaseRows.find((r) => r.id === releaseId)?.downloadUrl;
+    if (!releaseId || !magnetUri) throw new Error('no entry');
+    const leave = (category: string, tags: string[]) =>
+      world.client.add({
+        source: { kind: 'magnet', magnetUri },
+        mode: 'start',
+        category,
+        tags,
+      });
+    return { ...world, leave, grab: () => world.orchestrator.grabFromSearch(id, releaseId) };
+  };
+
+  it('takes over one left by a title that was removed, so it is imported', async () => {
+    const { client, leave, grab } = await searched();
+    const { infoHash } = await leave('arrhub-old', ['arrhub-grab-old']);
+    client.update(infoHash, { status: 'paused', progress: 1 });
+
+    const { id } = await grab();
+    expect(await client.listByTag(grabTag(id))).toEqual([
+      expect.objectContaining({ infoHash, category: 'arrhub-films', status: 'seeding' }),
+    ]);
+  });
+
+  it("only tags another app's torrent, which keeps its category and state", async () => {
+    const { client, leave, grab } = await searched();
+    const { infoHash } = await leave('tv-sonarr', ['theirs']);
+    client.update(infoHash, { status: 'paused', progress: 1 });
+
+    const { id } = await grab();
+    expect(await client.listByTag('theirs')).toEqual([
+      expect.objectContaining({
+        category: 'tv-sonarr',
+        status: 'paused',
+        tags: ['theirs', grabTag(id)],
+      }),
+    ]);
+  });
+
+  it('grabs again when the last grab has no torrent, and refuses while it has one', async () => {
+    const { store, client, grab } = await searched();
+    const first = await grab();
+    await expect(grab()).rejects.toMatchObject({ kind: 'conflict' });
+
+    if (!first.infoHash) throw new Error('no hash');
+    await client.removeTags(first.infoHash, [grabTag(first.id)]);
+    const second = await grab();
+    expect(await client.listByTag(grabTag(second.id))).toHaveLength(1);
+    expect(store.grabRows.map(({ status }) => status)).toEqual(['failed', 'sent']);
+  });
+
+  it('keeps the last grab when qBittorrent does not answer', async () => {
+    const { store, client, grab } = await searched();
+    await grab();
+    client.fail('listByTag', new PluginError('unreachable', 'no answer'));
+    await expect(grab()).rejects.toMatchObject({ kind: 'unreachable', message: 'no answer' });
+    expect(store.grabRows.map(({ status }) => status)).toEqual(['sent']);
+  });
+});
+
 describe('a game search', () => {
   it('searches the platform chosen, and files a release without one under it', async () => {
     const queried: (string | undefined)[] = [];
