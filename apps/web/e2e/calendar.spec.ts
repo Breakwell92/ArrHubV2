@@ -86,6 +86,10 @@ test('has a week and a month on a wider screen', async ({ page }) => {
   await expect(month.locator('[data-entry]').first()).toBeVisible();
   await page.getByRole('button', { name: 'Previous month' }).click();
   await expect(page).toHaveURL(/date=\d{4}-\d{2}-01/);
+  // Two months back, as last month's grid can end with the first days of this one.
+  const lastMonth = page.url();
+  await page.getByRole('button', { name: 'Previous month' }).click();
+  await expect(page).not.toHaveURL(lastMonth);
   await expect(month.locator('[aria-current="date"]')).toHaveCount(0);
 });
 
