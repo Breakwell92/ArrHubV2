@@ -7,7 +7,12 @@ export {
   type FileFacts,
   type ReadFile,
 } from './cleanup.js';
-export { CleanupError, removeSupersededFile, type RemoveFileOptions } from './remove.js';
+export {
+  CleanupError,
+  deleteLibraryFile,
+  removeSupersededFile,
+  type RemoveFileOptions,
+} from './remove.js';
 export {
   defaultDiskWarningGb,
   diskWarningBytes,

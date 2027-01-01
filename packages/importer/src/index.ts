@@ -39,6 +39,7 @@ export {
   isLow,
   lowSpaceMessage,
   markLow,
+  deleteLibraryFile,
   removeSupersededFile,
   seedingDone,
 } from './disk/index.js';

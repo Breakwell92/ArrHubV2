@@ -131,6 +131,7 @@ describe('routes', () => {
       'quality.listQualities',
       'quality.listProfiles',
       'language.reputation',
+      'health.libraryFiles',
     ]);
     for (const { route } of lists) {
       const answer = route.responses[200];

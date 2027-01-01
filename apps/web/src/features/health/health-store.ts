@@ -3,8 +3,10 @@ import type {
   CleanupSuggestion,
   HealthSummary,
   IndexerHealthEntry,
+  LibraryFile,
 } from '@arrhub/contracts';
 import { defineStore } from 'pinia';
+import { computed, shallowRef } from 'vue';
 import { api } from '@/api';
 import { useResource } from '@/stores/_base/resource';
 
@@ -71,4 +73,109 @@ export const useCleanupStore = defineStore('health-cleanup', () => {
   };
 
   return { ...resource, removeTorrent, removeFile };
+});
+
+/** How many files the cleanup section lists, and how many more the full page loads at a time. */
+export const oldestCount = 10;
+export const filesPerPage = 50;
+// The most one request may delete.
+const deletesAtOnce = 200;
+
+export interface DeletedFiles {
+  ids: LibraryFile['id'][];
+  failed: { id: LibraryFile['id']; message: string }[];
+  freedBytes: number;
+}
+
+/** Deletes library files for good. ArrHub then stops looking for what they held. */
+const deleteFiles = async (files: readonly LibraryFile[]): Promise<DeletedFiles> => {
+  const result: DeletedFiles = { ids: [], failed: [], freedBytes: 0 };
+  for (let start = 0; start < files.length; start += deletesAtOnce) {
+    const fileIds = files.slice(start, start + deletesAtOnce).map(({ id }) => id);
+    const answer = await api.health.deleteLibraryFiles({
+      body: { fileIds, deletePermanently: true },
+    });
+    result.ids.push(...answer.deleted);
+    result.failed.push(...answer.failed);
+    result.freedBytes += answer.freedBytes;
+  }
+  return result;
+};
+
+interface FileList {
+  items: LibraryFile[];
+  total: number;
+}
+
+/** The oldest few files in the library, for the cleanup section. */
+export const useOldestFilesStore = defineStore('health-oldest-files', () => {
+  const resource = useResource<FileList>((signal) =>
+    api.health.libraryFiles({ query: { pageSize: oldestCount }, signal }),
+  );
+
+  /** Loads again after, so the next oldest take the places of the deleted ones. */
+  const remove = async (files: readonly LibraryFile[]) => {
+    try {
+      return await deleteFiles(files);
+    } finally {
+      void resource.refresh();
+    }
+  };
+
+  return { ...resource, remove };
+});
+
+/** Every file in the library, the oldest first, a page at a time. */
+export const useLibraryFilesStore = defineStore('health-library-files', () => {
+  const resource = useResource<FileList>((signal) =>
+    api.health.libraryFiles({ query: { pageSize: filesPerPage }, signal }),
+  );
+  const loadingMore = shallowRef(false);
+  const moreError = shallowRef<unknown>();
+  const hasMore = computed(() => {
+    const list = resource.data.value;
+    return list !== undefined && list.items.length < list.total;
+  });
+
+  const loadMore = async () => {
+    const before = resource.data.value;
+    if (!before || loadingMore.value) return;
+    loadingMore.value = true;
+    moreError.value = undefined;
+    try {
+      // After a delete the list isn't whole pages, so this can hold some that are shown already.
+      const page = Math.floor(before.items.length / filesPerPage) + 1;
+      const next = await api.health.libraryFiles({ query: { page, pageSize: filesPerPage } });
+      // Changed meanwhile, so the page may not follow what is shown.
+      if (resource.data.value !== before) return;
+      const shown = new Set(before.items.map(({ id }) => id));
+      const added = next.items.filter(({ id }) => !shown.has(id));
+      if (added.length === 0) void resource.refresh();
+      else resource.set({ items: [...before.items, ...added], total: next.total });
+    } catch (error) {
+      moreError.value = error;
+    } finally {
+      loadingMore.value = false;
+    }
+  };
+
+  const remove = async (files: readonly LibraryFile[]) => {
+    try {
+      const result = await deleteFiles(files);
+      const gone = new Set(result.ids);
+      const list = resource.data.value;
+      if (list) {
+        const items = list.items.filter(({ id }) => !gone.has(id));
+        resource.set({ items, total: list.total - gone.size });
+        if (items.length === 0) void resource.refresh();
+      }
+      return result;
+    } catch (error) {
+      // Some may have gone before the request failed.
+      void resource.refresh();
+      throw error;
+    }
+  };
+
+  return { ...resource, hasMore, loadingMore, moreError, loadMore, remove };
 });

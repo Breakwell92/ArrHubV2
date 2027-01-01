@@ -5,6 +5,7 @@ import {
   type CalendarEntry,
   MemberSchema,
   type DiscoverSection,
+  type DeletedLibraryFiles,
   DownloadClientConfigSchema,
   type ExternalIds,
   type Copy,
@@ -1291,6 +1292,48 @@ export const createRouteHandlers = (
         }
         state.cleanup.splice(index, 1);
         return { path: body.path, outcome: 'deleted', freedBytes: found.reclaimableBytes };
+      },
+      // The mock has no disk, so a file was created when it was added.
+      libraryFiles: ({ query }) => {
+        const direction = query.sort === 'createdAt' ? 1 : -1;
+        const files = state.titles
+          .flatMap((title) => title.files.map((file) => ({ title, file })))
+          .sort(
+            (a, b) =>
+              direction * a.file.addedAt.localeCompare(b.file.addedAt) ||
+              a.file.path.localeCompare(b.file.path),
+          )
+          .map(({ title, file }) => ({
+            id: file.id,
+            titleId: title.id,
+            titleName: title.title,
+            mediaType: title.mediaType,
+            path: file.path,
+            createdAt: file.addedAt,
+            sizeBytes: file.sizeBytes,
+            reclaimableBytes: file.sizeBytes,
+          }));
+        const { page, pageSize } = query;
+        return { items: files.slice((page - 1) * pageSize, page * pageSize), total: files.length };
+      },
+      deleteLibraryFiles: ({ body }) => {
+        const result: DeletedLibraryFiles = { deleted: [], failed: [], freedBytes: 0 };
+        for (const id of body.fileIds) {
+          const title = state.titles.find(({ files }) => files.some((file) => file.id === id));
+          const file = title?.files.find((one) => one.id === id);
+          if (!title || !file) {
+            result.failed.push({ id, message: 'The file is no longer in the library' });
+            continue;
+          }
+          title.files = title.files.filter((one) => one !== file);
+          for (const episode of title.episodes) {
+            if (file.episodeIds.includes(episode.id)) episode.monitored = false;
+          }
+          if (title.mediaType === 'film' && title.files.length === 0) title.monitored = false;
+          result.deleted.push(id);
+          result.freedBytes += file.sizeBytes;
+        }
+        return result;
       },
     },
     events: {

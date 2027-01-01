@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CleanupError, removeSupersededFile } from './remove.js';
+import { CleanupError, deleteLibraryFile, removeSupersededFile } from './remove.js';
 
 let temp: string;
 let media: string;
@@ -89,5 +89,48 @@ describe('removeSupersededFile', () => {
     expect(await refusal(removeSupersededFile('Heat.mkv', options))).toBe('not_allowed');
     expect(await refusal(removeSupersededFile(join(media, 'gone.mkv'), options))).toBe('not_found');
     expect(await exists(folder)).toBe(true);
+  });
+});
+
+describe('deleteLibraryFile', () => {
+  it('deletes the file and the folder it leaves empty, but not the folders above', async () => {
+    expect(await deleteLibraryFile(old, { mediaRoots: [media] })).toBe(8);
+    expect(await exists(join(media, 'Films', 'Heat (1995)'))).toBe(false);
+    expect(await exists(join(media, 'Films'))).toBe(true);
+  });
+
+  it('keeps a folder that holds something else, a media root and a root folder', async () => {
+    const other = join(media, 'Films', 'Heat (1995)', 'Heat.srt');
+    await writeFile(other, 'x');
+    await deleteLibraryFile(old, { mediaRoots: [media] });
+    expect(await exists(other)).toBe(true);
+
+    const loose = join(media, 'Loose', 'a.mkv');
+    await mkdir(join(media, 'Loose'));
+    await writeFile(loose, 'x');
+    await deleteLibraryFile(loose, { mediaRoots: [media], keepFolders: [join(media, 'Loose')] });
+    expect(await exists(join(media, 'Loose'))).toBe(true);
+
+    const root = join(temp, 'root');
+    await mkdir(root);
+    await writeFile(join(root, 'a.mkv'), 'x');
+    await deleteLibraryFile(join(root, 'a.mkv'), { mediaRoots: [root] });
+    expect(await exists(root)).toBe(true);
+  });
+
+  it('frees nothing while another name shares the data', async () => {
+    await link(old, join(temp, 'seeding.mkv'));
+    expect(await deleteLibraryFile(old, { mediaRoots: [media] })).toBe(0);
+    expect(await exists(join(temp, 'seeding.mkv'))).toBe(true);
+  });
+
+  it('refuses a file outside the media roots, a folder and a missing file', async () => {
+    const outside = join(temp, 'outside.mkv');
+    await writeFile(outside, 'x');
+    const options = { mediaRoots: [media] };
+    expect(await refusal(deleteLibraryFile(outside, options))).toBe('not_allowed');
+    expect(await refusal(deleteLibraryFile(join(media, 'Films'), options))).toBe('not_allowed');
+    expect(await refusal(deleteLibraryFile(`${old}.gone`, options))).toBe('not_found');
+    expect(await exists(outside)).toBe(true);
   });
 });

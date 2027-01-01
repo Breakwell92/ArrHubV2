@@ -27,9 +27,9 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const openHealth = async () => {
+const openHealth = async (path = '/health') => {
   const router = createAppRouter(createMemoryHistory());
-  await router.push('/health');
+  await router.push(path);
   const wrapper = mount(RouterView, {
     global: { plugins: [createPinia(), router] },
     attachTo: document.body,
@@ -189,4 +189,79 @@ it('says why a removal failed and keeps the dialog open', async () => {
   const alert = await waitFor(() => dialog()?.querySelector('[role="alert"]'));
   expect(alert.textContent).toContain("The server didn't answer");
   expect(wrapper.find('[data-suggestion="superseded_file"]').exists()).toBe(true);
+});
+
+it('lists the ten oldest files, and deletes one after a confirm', async () => {
+  const deleteFiles = vi.spyOn(api.health, 'deleteLibraryFiles');
+  const { items } = await api.health.libraryFiles({ query: { pageSize: 11 } });
+  const wrapper = await openHealth();
+  await waitFor(() => wrapper.find('[data-file]').exists());
+  const listed = () => wrapper.findAll('[data-file]').map((row) => row.attributes('data-file'));
+  expect(listed()).toEqual(items.slice(0, 10).map(({ id }) => id));
+
+  await wrapper.get('[data-file] button').trigger('click');
+  await waitFor(() => dialog());
+  expect(dialog()?.textContent).toContain('The delete is permanent');
+  expect(dialog()?.textContent).toContain("isn't downloaded again");
+  expect(deleteFiles).not.toHaveBeenCalled();
+  dialogButton('Delete for good')?.click();
+
+  // The next oldest takes its place.
+  await waitFor(() => listed()[0] === items[1]?.id && listed().length === 10);
+  expect(listed()).toEqual(items.slice(1, 11).map(({ id }) => id));
+  expect(deleteFiles).toHaveBeenCalledWith({
+    body: { fileIds: [items[0]?.id], deletePermanently: true },
+  });
+  expect(wrapper.get('[data-testid="files-announcement"]').text()).toContain('Deleted 1 file');
+});
+
+it('deletes several files at once from the full page, and keeps the ones that failed', async () => {
+  const { items, total } = await api.health.libraryFiles({ query: { pageSize: 50 } });
+  const [first, second, third] = items;
+  if (!first || !second || !third) throw new Error('too few files');
+  const wrapper = await openHealth('/health/files');
+  await waitFor(() => wrapper.find('[data-file]').exists());
+  const button = () => wrapper.findAll('button').find((one) => one.text() === 'Delete');
+  expect(button()?.attributes('disabled')).toBeDefined();
+
+  for (const { id } of [first, second]) {
+    await wrapper.get(`[data-file="${id}"] input`).setValue(true);
+  }
+  expect(wrapper.get('[data-testid="selection"]').text()).toContain('2 selected');
+  vi.spyOn(api.health, 'deleteLibraryFiles').mockResolvedValue({
+    deleted: [first.id],
+    failed: [{ id: second.id, message: 'The file is no longer there' }],
+    freedBytes: first.sizeBytes,
+  });
+  await button()?.trigger('click');
+  await waitFor(() => dialog());
+  expect(dialog()?.textContent).toContain('Delete 2 files for good?');
+  dialogButton('Delete for good')?.click();
+
+  await waitFor(() => !wrapper.find(`[data-file="${first.id}"]`).exists());
+  expect(wrapper.find(`[data-file="${second.id}"]`).exists()).toBe(true);
+  const announcement = wrapper.get('[data-testid="files-announcement"]').text();
+  expect(announcement).toContain('Deleted 1 file');
+  expect(announcement).toContain('1 file could not be deleted: The file is no longer there.');
+  expect(wrapper.get('[data-testid="files-shown"]').text()).toContain(
+    `of ${(total - 1).toLocaleString()} files`,
+  );
+});
+
+it('selects everything shown, and loads more without losing the selection', async () => {
+  const { total } = await api.health.libraryFiles({ query: { pageSize: 1 } });
+  const wrapper = await openHealth('/health/files');
+  await waitFor(() => wrapper.find('[data-file]').exists());
+  const before = wrapper.findAll('[data-file]').length;
+  expect(before).toBe(Math.min(50, total));
+  await wrapper.get('[data-testid="select-all"]').trigger('change');
+  expect(wrapper.get('[data-testid="selection"]').text()).toContain(`${String(before)} selected`);
+  if (total > 50) {
+    await wrapper
+      .findAll('button')
+      .find((one) => one.text() === 'Show more')
+      ?.trigger('click');
+    await waitFor(() => wrapper.findAll('[data-file]').length === Math.min(100, total));
+    expect(wrapper.get('[data-testid="selection"]').text()).toContain(`${String(before)} selected`);
+  }
 });
