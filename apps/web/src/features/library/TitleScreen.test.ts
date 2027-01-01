@@ -253,3 +253,14 @@ it.each([
   await back?.trigger('click');
   await waitFor(() => router.currentRoute.value.path === path);
 });
+
+it('offers a magnet link for a downloaded film, to admins only', async () => {
+  const { wrapper } = await openTitle('Dune: Part Two');
+  await waitFor(() => buttonNamed(wrapper, 'Copy magnet link'));
+  unmount?.();
+
+  setSession({ ...(await api.session.get()), role: 'member' });
+  const asMember = await openTitle('Dune: Part Two');
+  await flushPromises();
+  expect(buttonNamed(asMember.wrapper, 'Copy magnet link')).toBeUndefined();
+});

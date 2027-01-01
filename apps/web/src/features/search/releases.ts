@@ -8,6 +8,7 @@ import type {
   SearchRelease,
   ShortlistRejected,
 } from '@arrhub/contracts';
+import { api } from '@/api';
 import { encodingOf } from '@/features/music/format';
 
 /** One release as the screen shows it, shortlisted or rejected. */
@@ -39,6 +40,10 @@ export interface ReleaseRow {
   encoding?: string | undefined;
   lossless?: boolean | undefined;
 }
+
+/** A magnet link for a release. The server may have to ask the indexer for it. */
+export const magnetOf = async (releaseId: ReleaseId): Promise<string> =>
+  (await api.search.magnet({ params: { releaseId } })).magnetUri;
 
 export interface RejectedGroup {
   code: RejectionCode;

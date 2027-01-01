@@ -4,9 +4,11 @@ import { DownloadIcon, FileVideoIcon, PlayIcon } from '@lucide/vue';
 import { computed, watch } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import VerdictButton from '@/features/language-verdict/VerdictButton.vue';
+import CopyMagnetButton from './CopyMagnetButton.vue';
 import FindSubtitlesButton from './FindSubtitlesButton.vue';
 import { episodeCode, fileName, formatBytes, formatDate } from './format';
 import { screenLinks } from './links';
+import { useTitleMagnets } from './magnets';
 import ScreenLinkButton from './ScreenLinkButton.vue';
 import { useTitleSubtitles } from './subtitles';
 import { canDownload, isAdmin } from '@/stores/session';
@@ -29,6 +31,8 @@ watch(
 const subtitlesById = computed(
   () => new Map(subtitles.data.value?.files.map((entry) => [entry.fileId, entry])),
 );
+
+const { magnetsOf } = useTitleMagnets(() => props.titleId);
 
 const byId = computed(() => new Map(props.episodes.map((episode) => [episode.id, episode])));
 const sorted = computed(() => [...props.files].sort((a, b) => b.addedAt.localeCompare(a.addedAt)));
@@ -69,15 +73,22 @@ const covers = (file: MediaFile) =>
           <div v-if="file.verdict">
             <VerdictButton :verdict="file.verdict" :release-name="fileName(file.path)" />
           </div>
-          <FindSubtitlesButton
-            v-if="subtitles.data.value"
-            class="mt-1"
-            :file-id="file.id"
-            :subtitles="subtitlesById.get(file.id)"
-            :enabled="subtitles.data.value.enabled"
-            :disabled-reason="subtitles.data.value.message"
-            @found="subtitles.replace"
-          />
+          <div class="mt-1 flex flex-wrap items-start gap-2 empty:hidden">
+            <FindSubtitlesButton
+              v-if="subtitles.data.value"
+              :file-id="file.id"
+              :subtitles="subtitlesById.get(file.id)"
+              :enabled="subtitles.data.value.enabled"
+              :disabled-reason="subtitles.data.value.message"
+              @found="subtitles.replace"
+            />
+            <CopyMagnetButton
+              v-for="magnet in magnetsOf(file.id)"
+              :key="magnet.magnetUri"
+              :release-name="magnet.releaseName"
+              :link="magnet.magnetUri"
+            />
+          </div>
         </div>
       </div>
       <div v-if="!hideActions" class="flex shrink-0 gap-2 pl-7 sm:pl-0">

@@ -10,9 +10,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import CopyMagnetButton from '@/features/library/CopyMagnetButton.vue';
+import { isAdmin } from '@/stores/session';
 import LanguageVerdict from './LanguageVerdict.vue';
 import ReleaseSize from './ReleaseSize.vue';
-import { formatAge, type ReleaseRow } from './releases';
+import { formatAge, magnetOf, type ReleaseRow } from './releases';
 
 /** Releases as a table, for a wide screen. The shortlist has a score column. */
 defineProps<{ rows: ReleaseRow[]; grabbed: ReadonlySet<string>; scored?: boolean }>();
@@ -75,18 +77,26 @@ const emit = defineEmits<{ grab: [row: ReleaseRow] }>();
         <TableCell class="text-right tabular-nums">{{ formatAge(row.publishDate) }}</TableCell>
         <TableCell><LanguageVerdict :row compact /></TableCell>
         <TableCell class="text-right">
-          <Button
-            size="sm"
-            :variant="row.isTop ? 'default' : 'outline'"
-            :disabled="grabbed.has(row.id)"
-            :aria-label="`Grab ${row.name}`"
-            @click="emit('grab', row)"
-          >
-            <template v-if="grabbed.has(row.id)">
-              <CheckIcon data-icon="inline-start" />Grabbed
-            </template>
-            <template v-else><DownloadIcon data-icon="inline-start" />Grab</template>
-          </Button>
+          <div class="flex flex-col items-end gap-1.5">
+            <Button
+              size="sm"
+              :variant="row.isTop ? 'default' : 'outline'"
+              :disabled="grabbed.has(row.id)"
+              :aria-label="`Grab ${row.name}`"
+              @click="emit('grab', row)"
+            >
+              <template v-if="grabbed.has(row.id)">
+                <CheckIcon data-icon="inline-start" />Grabbed
+              </template>
+              <template v-else><DownloadIcon data-icon="inline-start" />Grab</template>
+            </Button>
+            <CopyMagnetButton
+              v-if="isAdmin"
+              compact
+              :release-name="row.name"
+              :link="() => magnetOf(row.id)"
+            />
+          </div>
         </TableCell>
       </TableRow>
     </TableBody>

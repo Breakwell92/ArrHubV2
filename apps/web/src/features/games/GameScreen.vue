@@ -34,6 +34,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { saveFile } from '@/features/downloads/links';
 import { fileName, formatBytes, formatDate } from '@/features/library/format';
 import PosterImage from '@/features/library/PosterImage.vue';
+import ReleaseMagnets from '@/features/library/ReleaseMagnets.vue';
 import RemoveTitleDialog from '@/features/library/RemoveTitleDialog.vue';
 import StatusBadge from '@/features/library/StatusBadge.vue';
 import TitleMoreMenu from '@/features/library/TitleMoreMenu.vue';
@@ -431,6 +432,7 @@ const onRemoved = () => {
                   </Button>
                 </li>
               </ul>
+              <ReleaseMagnets :title-id="id" />
             </CardContent>
           </Card>
         </div>

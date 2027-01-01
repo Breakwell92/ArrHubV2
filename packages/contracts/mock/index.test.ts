@@ -86,6 +86,7 @@ describe('the mock', () => {
       platform: 'windows',
       imageId: 'title-7',
       searchId: (await client.search.start({ body: { titleId: frieren } })).id,
+      releaseId: id('release', 1),
       handle:
         (await client.discovery.findCandidates({ body: { query: 'e', mediaType: 'film' } }))
           .candidates[0]?.handle ?? '',

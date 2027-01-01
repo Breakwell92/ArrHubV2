@@ -200,3 +200,22 @@ it('lists the library to choose from when there is no title', async () => {
   const link = document.querySelector(`a[href="/search?titleId=${titleId}"]`);
   expect(link?.textContent).toContain('Frieren');
 });
+
+it('copies a magnet link for a release in the results', async () => {
+  const search = makeSearch();
+  vi.spyOn(api.search, 'start').mockResolvedValue(search);
+  const magnetUri = 'magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a';
+  const magnet = vi.spyOn(api.search, 'magnet').mockResolvedValue({ magnetUri });
+  const writeText = vi.fn(() => Promise.resolve());
+  vi.stubGlobal('navigator', { userAgent: navigator.userAgent, clipboard: { writeText } });
+  await open(`/search?titleId=${titleId}`);
+  const [release] = search.releases;
+  if (!release) throw new Error('no release');
+  releaseCard(release.releaseName)
+    .querySelector<HTMLElement>('[title="Copy magnet link"]')
+    ?.click();
+  await flushPromises();
+  expect(magnet).toHaveBeenCalledWith({ params: { releaseId: release.id } });
+  expect(writeText).toHaveBeenCalledWith(magnetUri);
+  vi.unstubAllGlobals();
+});

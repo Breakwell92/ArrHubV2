@@ -1,7 +1,15 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AlbumDownload, FileLinks, GameDownload, MediaFile } from '@arrhub/contracts';
+import type {
+  AlbumDownload,
+  FileLinks,
+  FileMagnet,
+  GameDownload,
+  IndexerId,
+  MediaFile,
+  ReleaseId,
+} from '@arrhub/contracts';
 import { ProbeFailedError, ProbeMissingError } from '@arrhub/media-files';
 import type { ProbeRunner } from '@arrhub/media-files';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -468,5 +476,107 @@ describe('media info', () => {
     const outsider = await addFile(join(outside, 'secret.mp4'));
     const response = await app.inject({ url: `/api/files/${outsider.id}/info`, headers });
     expect([response.statusCode, probed]).toEqual([404, false]);
+  });
+});
+
+describe('magnet links', () => {
+  const infoHash = 'c12fe1c06bba254a9dc9f519b335aa7c1367a88a';
+  const otherHash = 'd'.repeat(40);
+
+  const startWithReleases = async () => {
+    const server = await start();
+    const { app, database, library, addFile, headers } = server;
+    const { id: titleId } = database.titles.create({
+      ...title,
+      title: 'Grabbed',
+      mediaType: 'series',
+      externalIds: { tmdb: '5000' },
+    });
+    const addRelease = (releaseName: string, hash?: string) =>
+      database.releases.record({
+        titleId,
+        parsed: {
+          rawTitle: releaseName,
+          alternativeTitles: [],
+          seasons: [],
+          episodes: [],
+          absoluteEpisodes: [],
+          complete: false,
+          audioLanguages: [],
+          subtitleLanguages: [],
+          languageTokens: [],
+          proper: false,
+          repack: false,
+        },
+        releaseName,
+        indexerId: '00000000-0000-4000-8000-0000000000aa' as IndexerId,
+        downloadUrl: `https://indexer.example/${releaseName}.torrent?apikey=topsecret`,
+        sizeBytes: 26,
+        categories: [],
+        attributes: {},
+        ...(hash && { infoHash: hash }),
+      });
+    const add = (name: string, releaseId?: ReleaseId) =>
+      addFile(join(library, name), { titleId, ...(releaseId && { releaseId }) });
+    const magnets = async (id: string = titleId, as: Record<string, string> = headers) => {
+      const response = await app.inject({ url: `/api/files/titles/${id}/magnets`, headers: as });
+      return { status: response.statusCode, body: response.json<{ magnets: FileMagnet[] }>() };
+    };
+    return { ...server, titleId, addRelease, add, magnets };
+  };
+
+  it('gives one link for each torrent, with the files that came from it', async () => {
+    const { addRelease, add, magnets } = await startWithReleases();
+    const pack = addRelease('Show.S01.1080p', infoHash);
+    const first = await add('1.mkv', pack.id);
+    const second = await add('2.mkv', pack.id);
+    // Not downloaded by ArrHub, and a release whose hash nobody knows.
+    await add('3.mkv');
+    await add('4.mkv', addRelease('Show.S02.1080p').id);
+
+    const { status, body } = await magnets();
+    expect(status).toBe(200);
+    expect(body.magnets).toHaveLength(1);
+    expect(body.magnets[0]).toMatchObject({
+      releaseName: 'Show.S01.1080p',
+      fileIds: [first.id, second.id],
+    });
+    expect(body.magnets[0]?.magnetUri).toMatch(
+      `magnet:?xt=urn:btih:${infoHash}&dn=Show.S01.1080p&tr=`,
+    );
+  });
+
+  it("uses the grab's own link or hash, without an indexer's key", async () => {
+    const { database, titleId, addRelease, add, magnets } = await startWithReleases();
+    const grab = { titleId, status: 'grabbed' as const };
+    const byMagnet = addRelease('A');
+    const key = 'https://tracker.example/announce?passkey=topsecret';
+    database.grabs.create({
+      ...grab,
+      releaseId: byMagnet.id,
+      infoHash,
+      magnetUri: `magnet:?xt=urn:btih:${infoHash}&tr=${encodeURIComponent(key)}`,
+    });
+    const byFile = addRelease('B');
+    const torrentUrl = byFile.downloadUrl;
+    database.grabs.create({ ...grab, releaseId: byFile.id, infoHash: otherHash, torrentUrl });
+    // A later try that failed before the client had it.
+    database.grabs.create({ titleId, status: 'failed', releaseId: byFile.id, torrentUrl });
+    await add('1.mkv', byMagnet.id);
+    await add('2.mkv', byFile.id);
+
+    const { body } = await magnets();
+    expect(body.magnets.map(({ magnetUri }) => magnetUri.split('&')[0])).toEqual([
+      `magnet:?xt=urn:btih:${infoHash}`,
+      `magnet:?xt=urn:btih:${otherHash}`,
+    ]);
+    expect(JSON.stringify(body)).not.toContain('topsecret');
+  });
+
+  it('is for admins, and only for titles in the library', async () => {
+    const { magnets, pairDevice, titleId } = await startWithReleases();
+    const member = pairDevice(undefined, { role: 'member', canDownload: true });
+    expect((await magnets(titleId, member.headers)).status).toBe(403);
+    expect((await magnets('00000000-0000-4000-8000-0000000000bb')).status).toBe(404);
   });
 });

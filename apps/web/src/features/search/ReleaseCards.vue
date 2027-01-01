@@ -2,9 +2,11 @@
 import { CheckIcon, DownloadIcon, SparklesIcon } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import CopyMagnetButton from '@/features/library/CopyMagnetButton.vue';
+import { isAdmin } from '@/stores/session';
 import LanguageVerdict from './LanguageVerdict.vue';
 import ReleaseSize from './ReleaseSize.vue';
-import { formatAge, type ReleaseRow } from './releases';
+import { formatAge, magnetOf, type ReleaseRow } from './releases';
 
 /** Releases as cards, for a phone. */
 defineProps<{ rows: ReleaseRow[]; grabbed: ReadonlySet<string> }>();
@@ -80,17 +82,26 @@ const emit = defineEmits<{ grab: [row: ReleaseRow] }>();
         </div>
       </dl>
 
-      <Button
-        :variant="row.isTop ? 'default' : 'outline'"
-        :disabled="grabbed.has(row.id)"
-        :aria-label="`Grab ${row.name}`"
-        @click="emit('grab', row)"
-      >
-        <template v-if="grabbed.has(row.id)"
-          ><CheckIcon data-icon="inline-start" />Grabbed</template
+      <div class="flex items-start gap-2">
+        <Button
+          class="h-11 flex-1 md:h-8"
+          :variant="row.isTop ? 'default' : 'outline'"
+          :disabled="grabbed.has(row.id)"
+          :aria-label="`Grab ${row.name}`"
+          @click="emit('grab', row)"
         >
-        <template v-else><DownloadIcon data-icon="inline-start" />Grab</template>
-      </Button>
+          <template v-if="grabbed.has(row.id)"
+            ><CheckIcon data-icon="inline-start" />Grabbed</template
+          >
+          <template v-else><DownloadIcon data-icon="inline-start" />Grab</template>
+        </Button>
+        <CopyMagnetButton
+          v-if="isAdmin"
+          class="flex-1"
+          :release-name="row.name"
+          :link="() => magnetOf(row.id)"
+        />
+      </div>
     </li>
   </ul>
 </template>
