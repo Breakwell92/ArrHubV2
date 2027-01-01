@@ -21,6 +21,9 @@ export const InfoHashSchema = z
   .regex(/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/, 'expected a 40- or 64-character hex info hash');
 export type InfoHash = z.infer<typeof InfoHashSchema>;
 
+export const MagnetUriSchema = z.string().startsWith('magnet:?');
+export type MagnetUri = z.infer<typeof MagnetUriSchema>;
+
 export const ConfidenceSchema = z.number().min(0).max(1);
 export type Confidence = z.infer<typeof ConfidenceSchema>;
 

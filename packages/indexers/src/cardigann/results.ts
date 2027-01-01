@@ -5,6 +5,7 @@ import {
   type IndexerResult,
 } from '@arrhub/contracts';
 import { isMagnet, isWebUrl } from '../torznab/http.js';
+import { publicTrackers } from '../magnet.js';
 import { mayHoldSecret } from '../torznab/secrets.js';
 import type { SiteCategory } from './categories.js';
 import { readDate } from './dates.js';
@@ -13,17 +14,6 @@ import { applyFilters } from './filters.js';
 import { matchesSelector, selectValue, type Row } from './selectors.js';
 import { render, type Value } from './template.js';
 import { readCount, readSize } from './values.js';
-
-// Public trackers for magnet links built from a hash alone, from Prowlarr's MagnetLinkBuilder.cs
-// (GPL-3.0). Clients with DHT find peers without them, but these help.
-const trackers = [
-  'http://tracker.opentrackr.org:1337/announce',
-  'udp://open.demonii.com:1337/announce',
-  'udp://open.stealth.si:80/announce',
-  'udp://tracker.torrent.eu.org:451/announce',
-  'udp://explodie.org:6969/announce',
-  'udp://exodus.desync.com:6969/announce',
-];
 
 export interface ResultContext {
   indexerId: IndexerId;
@@ -173,7 +163,7 @@ function buildMagnet(infoHash: string, title: string): string {
   if (infoHash.length !== 40) return '';
   const parameters = new URLSearchParams([
     ['dn', title],
-    ...trackers.map((tracker): [string, string] => ['tr', tracker]),
+    ...publicTrackers.map((tracker): [string, string] => ['tr', tracker]),
   ]);
   return `magnet:?xt=urn:btih:${infoHash}&${parameters.toString()}`;
 }

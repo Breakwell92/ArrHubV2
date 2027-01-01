@@ -1,6 +1,15 @@
 import { Readable } from 'node:stream';
 import { fileRoutes } from '@arrhub/contracts';
-import type { FileLinks, GamePlatform, MediaFile, MediaFileId, TitleId } from '@arrhub/contracts';
+import type {
+  FileLinks,
+  FileMagnet,
+  GamePlatform,
+  MediaFile,
+  MediaFileId,
+  ReleaseId,
+  TitleId,
+} from '@arrhub/contracts';
+import { shareableMagnet } from '@arrhub/indexers';
 import {
   archiveNames,
   cleanFileName,
@@ -303,6 +312,35 @@ export const createFilesFeature = ({
     route(fileRoutes.downloadGame).handle(({ params }, request, reply) =>
       sendArchive(gameOf(params.titleId, params.platform), request, reply),
     );
+
+    route(fileRoutes.listMagnets).handle(({ params: { titleId } }) => {
+      if (!database.titles.get(titleId)) return fail(404, 'No such title');
+      const files = new Map<ReleaseId, MediaFileId[]>();
+      for (const { id, releaseId } of database.files.listByTitle(titleId)) {
+        if (releaseId) files.set(releaseId, [...(files.get(releaseId) ?? []), id]);
+      }
+      const grabs = database.grabs.list({ titleId });
+      const magnets: FileMagnet[] = [];
+      for (const [releaseId, fileIds] of files) {
+        const release = database.releases.get(releaseId);
+        if (!release) continue;
+        // The newest that got as far as the download client.
+        const grab = grabs.find((one) => one.releaseId === release.id && one.infoHash);
+        const magnetUri = shareableMagnet({
+          name: release.releaseName,
+          magnetUri: grab?.magnetUri,
+          // The client's own hash comes last: for a hybrid torrent it isn't one a link can use.
+          infoHash: release.infoHash ?? grab?.infoHash,
+        });
+        if (magnetUri === undefined) continue;
+        magnets.push({
+          releaseName: release.releaseName,
+          magnetUri,
+          fileIds,
+        });
+      }
+      return { magnets };
+    });
 
     registerCopies(
       context,

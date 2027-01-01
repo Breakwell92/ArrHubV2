@@ -41,14 +41,20 @@ describe('openapi.json', () => {
 
   it('never answers with a secret or an indexer download address', () => {
     for (const { responses } of operations) expect(reachable(responses)).not.toContain('Secret');
-    const answers = JSON.stringify(
-      operations.flatMap(({ responses }) =>
-        [...reachable(responses)].map((name) => document.components.schemas[name]),
-      ),
-    );
-    for (const field of ['apiKey', 'password', 'tokenHash', 'torrentUrl', 'magnetUri', 'guid']) {
-      expect(answers).not.toContain(`"${field}":`);
+    const withField = (field: string) =>
+      operations
+        .filter(({ responses }) => {
+          const schemas = [...reachable(responses)].map(
+            (name) => document.components.schemas[name],
+          );
+          return JSON.stringify([responses, schemas]).includes(`"${field}":`);
+        })
+        .map(({ operationId }) => operationId);
+    for (const field of ['apiKey', 'password', 'tokenHash', 'torrentUrl', 'guid']) {
+      expect(withField(field)).toEqual([]);
     }
+    // Only these, for admins, with links built by `shareableMagnet`, which leaves out any key.
+    expect(withField('magnetUri').sort()).toEqual(['files.listMagnets', 'search.magnet']);
     expect(document.components.schemas.Secret).toMatchObject({ writeOnly: true });
     expect(reachable(document.paths['/api/ai/settings'])).toContain('Secret');
   });

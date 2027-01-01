@@ -28,6 +28,7 @@ export {
   type SearchAllOptions,
   type SearchAllResult,
 } from './manager/search-all.js';
+export { shareableMagnet, type SharedTorrent } from './magnet.js';
 export { HealthRecordingProvider, nextHealth, type HealthStore } from './manager/health.js';
 export {
   backedOffUntil,

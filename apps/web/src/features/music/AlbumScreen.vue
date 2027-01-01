@@ -34,6 +34,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { fileName, formatBytes, formatDate } from '@/features/library/format';
 import { useLibraryOptionsStore } from '@/features/library/options-store';
 import PosterImage from '@/features/library/PosterImage.vue';
+import ReleaseMagnets from '@/features/library/ReleaseMagnets.vue';
 import RemoveTitleDialog from '@/features/library/RemoveTitleDialog.vue';
 import StatusBadge from '@/features/library/StatusBadge.vue';
 import TitleActions from '@/features/library/TitleActions.vue';
@@ -341,7 +342,7 @@ const narrow = useMediaQuery('(max-width: 639px)');
                 {{ detail.files.length === 0 ? 'Nothing is downloaded yet.' : filesSummary }}
               </CardDescription>
             </CardHeader>
-            <CardContent v-if="detail.files.length > 0">
+            <CardContent v-if="detail.files.length > 0" class="flex flex-col gap-3">
               <ul class="flex flex-col divide-y" aria-label="Files">
                 <li
                   v-for="file in detail.files"
@@ -375,6 +376,7 @@ const narrow = useMediaQuery('(max-width: 639px)');
                   </Button>
                 </li>
               </ul>
+              <ReleaseMagnets :title-id="id" />
             </CardContent>
           </Card>
         </div>

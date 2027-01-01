@@ -186,6 +186,10 @@ const linksTo = ({ id, episodeIds, sizeBytes, path }: MediaFile) => ({
   expiresAt: new Date(Date.now() + 4 * 3_600_000).toISOString(),
 });
 
+/** A well-formed link to nothing. */
+const mockMagnet = (id: string, name: string) =>
+  `magnet:?xt=urn:btih:${id.replace(/-/g, '').padEnd(40, '0')}&dn=${encodeURIComponent(name)}`;
+
 /** Whether a secret is stored after a PATCH: left out keeps it, null clears it. */
 const hasSecret = (had: boolean, change: string | null | undefined) =>
   change === undefined ? had : change !== null;
@@ -760,6 +764,13 @@ export const createRouteHandlers = (
             : { pickedBy: 'user' as const, reason: "You chose it over V2's pick" };
         return simulation.grab(find(state.titles, search.titleId), release, pick);
       },
+      magnet: ({ params }) => {
+        const { id, releaseName } = find(
+          [...state.searches, ...state.attention].flatMap(({ releases }) => releases),
+          params.releaseId,
+        );
+        return { magnetUri: mockMagnet(id, releaseName) };
+      },
     },
     queue: {
       list: ({ query }) =>
@@ -1027,6 +1038,22 @@ export const createRouteHandlers = (
     files: {
       info: ({ params }) => infoOf(findFile(params.fileId)),
       createLinks: ({ params }) => linksTo(findFile(params.fileId)),
+      listMagnets: ({ params }) => {
+        const { mediaType, title, files } = find(state.titles, params.titleId);
+        // An album came as one torrent, and any other file as one of its own.
+        if (mediaType === 'music' && files[0]) {
+          const magnetUri = mockMagnet(files[0].id, title);
+          return {
+            magnets: [{ releaseName: title, magnetUri, fileIds: files.map(({ id }) => id) }],
+          };
+        }
+        return {
+          magnets: files.map(({ id, path }) => {
+            const releaseName = (path.split('/').pop() ?? path).replace(/\.\w+$/, '');
+            return { releaseName, magnetUri: mockMagnet(id, releaseName), fileIds: [id] };
+          }),
+        };
+      },
       createSeasonLinks: ({ params }) => {
         const title =
           state.titles.find((entry) => entry.seasons.some(({ id }) => id === params.seasonId)) ??

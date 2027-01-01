@@ -6,6 +6,7 @@ import {
   IndexerIdSchema,
   LanguageMatchSchema,
   LanguageVerdictSchema,
+  MagnetUriSchema,
   NonEmptyStringSchema,
   ReleaseIdSchema,
   ReleasePickSchema,
@@ -112,6 +113,16 @@ export const searchRoutes = {
     access: 'member',
     body: z.strictObject({ searchId: ShortlistIdSchema, releaseId: ReleaseIdSchema }),
     responses: { 201: GrabSummarySchema },
+    errors: [404, 409, 502],
+  }),
+  // For admins, as for the files' links. A GET, though it may ask the indexer: nothing changes.
+  magnet: defineRoute({
+    method: 'GET',
+    path: '/api/releases/:releaseId/magnet',
+    summary: 'Get a magnet link for a release, to share. It holds no indexer key',
+    auth: 'device',
+    params: z.strictObject({ releaseId: ReleaseIdSchema }),
+    responses: { 200: z.strictObject({ magnetUri: MagnetUriSchema }) },
     errors: [404, 409, 502],
   }),
 };

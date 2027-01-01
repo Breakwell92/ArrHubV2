@@ -3923,6 +3923,124 @@
         }
       }
     },
+    "/api/releases/{releaseId}/magnet": {
+      "get": {
+        "operationId": "search.magnet",
+        "tags": [
+          "search"
+        ],
+        "summary": "Get a magnet link for a release, to share. It holds no indexer key",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "magnetUri": {
+                      "$ref": "#/components/schemas/MagnetUri"
+                    }
+                  },
+                  "required": [
+                    "magnetUri"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/queue": {
       "get": {
         "operationId": "queue.list",
@@ -8502,6 +8620,107 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/titles/{titleId}/magnets": {
+      "get": {
+        "operationId": "files.listMagnets",
+        "tags": [
+          "files"
+        ],
+        "summary": "List magnet links for the torrents a title's files came from. Files ArrHub didn't download have none",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "adminToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "titleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TitleId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "magnets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FileMagnet"
+                      }
+                    }
+                  },
+                  "required": [
+                    "magnets"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15081,6 +15300,30 @@
         ],
         "additionalProperties": false
       },
+      "FileMagnet": {
+        "type": "object",
+        "properties": {
+          "releaseName": {
+            "$ref": "#/components/schemas/NonEmptyString"
+          },
+          "magnetUri": {
+            "$ref": "#/components/schemas/MagnetUri"
+          },
+          "fileIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          }
+        },
+        "required": [
+          "releaseName",
+          "magnetUri",
+          "fileIds"
+        ],
+        "additionalProperties": false
+      },
       "FileSubtitles": {
         "type": "object",
         "properties": {
@@ -16455,6 +16698,11 @@
           "files"
         ],
         "additionalProperties": false
+      },
+      "MagnetUri": {
+        "type": "string",
+        "format": "starts_with",
+        "pattern": "^magnet:\\?.*"
       },
       "McpConfig": {
         "type": "object",

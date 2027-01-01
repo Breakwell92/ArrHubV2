@@ -3,6 +3,7 @@ import {
   GamePlatformSchema,
   IsoDateTimeSchema,
   LanguageCodeSchema,
+  MagnetUriSchema,
   MediaFileIdSchema,
   MediaFileSchema,
   NonEmptyStringSchema,
@@ -73,6 +74,15 @@ export const GameDownloadSchema = AlbumDownloadSchema.extend({
   fileCount: z.number().int().positive(),
 });
 export type GameDownload = z.infer<typeof GameDownloadSchema>;
+
+/** A link to the torrent some of a title's files came from, to share with someone else. */
+export const FileMagnetSchema = z.strictObject({
+  releaseName: NonEmptyStringSchema,
+  magnetUri: MagnetUriSchema,
+  /** The files that came from it. A season or an album is often one torrent. */
+  fileIds: z.array(MediaFileIdSchema).min(1),
+});
+export type FileMagnet = z.infer<typeof FileMagnetSchema>;
 
 const albumParams = z.strictObject({ titleId: TitleIdSchema });
 const gameParams = z.strictObject({ titleId: TitleIdSchema, platform: GamePlatformSchema });
@@ -174,6 +184,17 @@ export const fileRoutes = {
     params: gameParams,
     query: signature,
     responses: { 200: { contentType: 'application/zip' } },
+    errors: [404],
+  }),
+  // For admins: what a member may pass on is the admin's to decide.
+  listMagnets: defineRoute({
+    method: 'GET',
+    path: '/api/files/titles/:titleId/magnets',
+    summary:
+      "List magnet links for the torrents a title's files came from. Files ArrHub didn't download have none",
+    auth: 'device',
+    params: albumParams,
+    responses: { 200: z.strictObject({ magnets: z.array(FileMagnetSchema) }) },
     errors: [404],
   }),
 };
