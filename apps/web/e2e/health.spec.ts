@@ -79,3 +79,36 @@ test('removes cleanup suggestions only after a confirm', async ({ page }) => {
   await expect(file).toHaveCount(0);
   await expect(page.getByText('Nothing to clean up.')).toBeVisible();
 });
+
+test('deletes old files one at a time, or several from the full page', async ({ page }) => {
+  await openHealth(page);
+  const files = page.locator('[data-file]');
+  await expect(files).toHaveCount(10);
+  const oldest = (await files.first().getAttribute('data-file')) ?? '';
+  await files
+    .first()
+    .getByRole('button', { name: /^Delete/ })
+    .click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page.locator(`[data-file="${oldest}"]`)).toHaveCount(0);
+  await expect(files).toHaveCount(10);
+
+  await page.getByRole('link', { name: /^See all/ }).click();
+  await expect(page).toHaveURL('/health/files');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Oldest files');
+  const ids = await Promise.all(
+    [0, 1].map(async (index) => (await files.nth(index).getAttribute('data-file')) ?? ''),
+  );
+  for (const id of ids) await page.locator(`[data-file="${id}"]`).getByRole('checkbox').check();
+  await expect(page.getByTestId('selection')).toContainText('2 selected');
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toContainText('Delete 2 files for good?');
+  await dialog.getByRole('button', { name: 'Delete for good' }).click();
+  for (const id of ids) await expect(page.locator(`[data-file="${id}"]`)).toHaveCount(0);
+  await expect(page.getByTestId('files-announcement')).toContainText('Deleted 2 files');
+});

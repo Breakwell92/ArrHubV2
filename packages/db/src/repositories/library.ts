@@ -35,6 +35,11 @@ export class MediaFileRepository {
     return this.select(eq(mediaFiles.path, path))[0];
   }
 
+  /** Every file in the library. */
+  list(): MediaFile[] {
+    return this.select();
+  }
+
   listByTitle(titleId: TitleId): MediaFile[] {
     return this.select(eq(mediaFiles.titleId, titleId));
   }
@@ -63,7 +68,7 @@ export class MediaFileRepository {
       .run();
   }
 
-  private select(where: SQL): MediaFile[] {
+  private select(where?: SQL): MediaFile[] {
     return this.context.db
       .select({
         ...getColumns(mediaFiles),

@@ -10,6 +10,7 @@ import { formatBytes } from '@/features/library/format';
 import { formatAgo, formatDateTime } from '@/features/queue/format';
 import LoadState from '@/features/settings/_shared/LoadState.vue';
 import CleanupDialog from './CleanupDialog.vue';
+import OldestFiles from './OldestFiles.vue';
 import { useCleanupStore, useHealthSummaryStore } from './health-store';
 
 /** What could go to free space, each removed only after a confirm. */
@@ -138,6 +139,7 @@ const removed = (suggestion: CleanupSuggestion) => {
           </ul>
         </div>
       </LoadState>
+      <OldestFiles />
     </CardContent>
   </Card>
 

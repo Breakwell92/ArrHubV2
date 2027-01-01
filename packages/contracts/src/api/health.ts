@@ -3,9 +3,12 @@ import {
   DownloadItemIdSchema,
   IndexerHealthSchema,
   IsoDateTimeSchema,
+  MediaFileIdSchema,
+  MediaTypeSchema,
   NonEmptyStringSchema,
   TitleIdSchema,
 } from '../domain/index.js';
+import { listQuery, pageOf } from './common.js';
 import { defineRoute } from './route.js';
 import { DiskSpaceSchema } from './settings.js';
 
@@ -107,6 +110,35 @@ export const RemovedFileSchema = z.strictObject({
 });
 export type RemovedFile = z.infer<typeof RemovedFileSchema>;
 
+/** A file in the library, for choosing what to delete by age. */
+export const LibraryFileSchema = z.strictObject({
+  id: MediaFileIdSchema,
+  titleId: TitleIdSchema,
+  titleName: NonEmptyStringSchema.optional(),
+  mediaType: MediaTypeSchema,
+  path: NonEmptyStringSchema,
+  // When the file was created on the disk, which can be long before ArrHub knew of it.
+  createdAt: IsoDateTimeSchema,
+  sizeBytes: z.number().int().min(0),
+  // What deleting it would free: nothing while a torrent still shares its data.
+  reclaimableBytes: z.number().int().min(0),
+});
+export type LibraryFile = z.infer<typeof LibraryFileSchema>;
+
+export const DeleteLibraryFilesSchema = z.strictObject({
+  fileIds: z.array(MediaFileIdSchema).min(1).max(200),
+  // There is no recycle folder, so the request must say it knows.
+  deletePermanently: z.literal(true),
+});
+
+/** Each file goes on its own, so some can fail while the rest are deleted. */
+export const DeletedLibraryFilesSchema = z.strictObject({
+  deleted: z.array(MediaFileIdSchema),
+  failed: z.array(z.strictObject({ id: MediaFileIdSchema, message: NonEmptyStringSchema })),
+  freedBytes: z.number().int().min(0),
+});
+export type DeletedLibraryFiles = z.infer<typeof DeletedLibraryFilesSchema>;
+
 export const healthRoutes = {
   summary: defineRoute({
     method: 'GET',
@@ -138,5 +170,22 @@ export const healthRoutes = {
     body: RemoveFileSchema,
     responses: { 200: RemovedFileSchema },
     errors: [404],
+  }),
+  libraryFiles: defineRoute({
+    method: 'GET',
+    path: '/api/health/cleanup/library-files',
+    summary: 'List the files in the library by when they were created, the oldest first',
+    auth: 'device',
+    query: listQuery(['createdAt'], 'createdAt', {}),
+    responses: { 200: pageOf(LibraryFileSchema) },
+  }),
+  deleteLibraryFiles: defineRoute({
+    method: 'POST',
+    path: '/api/health/cleanup/delete-library-files',
+    summary:
+      'Delete library files for good. Their titles stay, and are no longer looked for without them',
+    auth: 'device',
+    body: DeleteLibraryFilesSchema,
+    responses: { 200: DeletedLibraryFilesSchema },
   }),
 };

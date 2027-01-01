@@ -11,6 +11,7 @@ import { gameDetailsOf, withGameDetailsIn } from '../library/games/details.js';
 import { readSettings } from '../settings/general.js';
 import { measureDisks } from '../system/disks.js';
 import { createDiskWatch } from './disks.js';
+import { deleteLibraryFiles, listLibraryFiles } from './library-files.js';
 import { indexerEntry, retryIndexer, watchIndexerHealth } from './indexers.js';
 
 declare module 'fastify' {
@@ -166,6 +167,11 @@ export const createHealthFeature = ({
           : fail(400, error.message, problemTypes.validationFailed);
       }
     });
+
+    route(healthRoutes.libraryFiles).handle(({ query }) => listLibraryFiles(context, query));
+    route(healthRoutes.deleteLibraryFiles).handle(({ body }) =>
+      deleteLibraryFiles(context, body.fileIds),
+    );
   });
 
 export default createHealthFeature();
